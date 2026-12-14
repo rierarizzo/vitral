@@ -7,12 +7,14 @@ pub use gpui;
 
 pub mod components;
 pub mod motion;
+pub mod scroll;
 pub mod theme;
 
 /// Installs Vitral's global theme and wires Tab / Shift-Tab to focus traversal.
 /// Call once, before opening a window.
 pub fn init(cx: &mut gpui::App) {
     theme::init(cx);
+    scroll::init(cx);
     cx.observe_keystrokes(|event, window, cx| {
         if event.action.is_some() {
             return;
@@ -45,6 +47,7 @@ pub mod prelude {
         FontIcon, IconButton, MenuFlyoutItem, NavigationView, NavigationViewItem, ProgressBar,
         Segmented, Slider, Switch, TextField, TitleBar,
     };
+    pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::theme::{DisplayFont, Theme, ThemeMode, UiFont};
     pub use gpui::prelude::*;
 }

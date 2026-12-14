@@ -1,10 +1,8 @@
-use std::time::Instant;
-
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, ElementId, Entity, FontWeight,
-    IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, Window,
-    WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, point, prelude::*, px,
-    size,
+    IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, Subscription,
+    Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, point,
+    prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -182,17 +180,12 @@ impl Page {
     }
 }
 
-#[derive(Clone, Copy)]
-struct ScrollTween {
-    from: Pixels,
-    to: Pixels,
-    at: Instant,
-}
-
 struct Gallery {
     page: Page,
     mode: ThemeMode,
     nav_open: bool,
+    window_width: Pixels,
+    _window_bounds: Subscription,
     menu: Entity<DropDownButton>,
     demo_menu: Entity<DropDownButton>,
     clicks: usize,
@@ -204,14 +197,12 @@ struct Gallery {
     name: Entity<TextField>,
     search: Entity<TextField>,
     scroll: ScrollHandle,
-    scroll_tween: Option<ScrollTween>,
-    scroll_target: Pixels,
-    scroll_visual: Pixels,
+    smooth_scroll: SmoothScroll,
     scroll_page: Page,
 }
 
 impl Gallery {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| {
             let mut field = TextField::new(cx, "Tu nombre");
             field.set_text("Ada Lovelace");
@@ -272,10 +263,21 @@ impl Gallery {
                 .item(MenuFlyoutItem::new("Propiedades"))
         });
 
+        let window_width = window.bounds().size.width;
+        let window_bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
+            let width = window.bounds().size.width;
+            if this.window_width != width {
+                this.window_width = width;
+                cx.notify();
+            }
+        });
+
         Self {
             page: Page::Home,
             mode: cx.global::<Theme>().mode,
             nav_open: true,
+            window_width,
+            _window_bounds: window_bounds,
             menu,
             demo_menu,
             clicks: 0,
@@ -287,9 +289,7 @@ impl Gallery {
             name,
             search,
             scroll: ScrollHandle::new(),
-            scroll_tween: None,
-            scroll_target: px(0.),
-            scroll_visual: px(0.),
+            smooth_scroll: SmoothScroll::new(),
             scroll_page: Page::Home,
         }
     }
@@ -374,9 +374,10 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         self.animate_scroll(window, cx);
+        let columns = grid_columns(window.bounds().size.width.as_f32(), self.nav_open);
         let content = match self.page {
-            Page::Home => self.home_page(theme, cx),
-            Page::AllControls => self.all_controls_page(theme, cx),
+            Page::Home => self.home_page(theme, columns, cx),
+            Page::AllControls => self.all_controls_page(theme, columns, cx),
             Page::Design => self.design_page(theme),
             Page::About => self.about_page(theme),
             page => self.control_page(page, theme, cx),
@@ -395,68 +396,29 @@ impl Gallery {
             .overflow_y_scroll()
             .bg(theme.layer)
             .p(px(36.))
-            .child(
-                div()
-                    .id("page")
-                    .w_full()
-                    .max_w(px(1064.))
-                    .child(content)
-                    .with_animation(
-                        ("page-enter", self.page.index()),
-                        motion::enter(),
-                        |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
-                    ),
-            )
+            .child(div().id("page").w_full().child(content).with_animation(
+                ("page-enter", self.page.index()),
+                motion::enter(),
+                |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
+            ))
     }
 
     fn scroll_wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let delta = event.delta.pixel_delta(window.line_height());
-        let max = self.scroll.max_offset().y.max(px(0.));
-        let target = (self.scroll_target + delta.y).clamp(-max, px(0.));
-        // Undo GPUI's instant wheel step and ease from where we are.
-        self.scroll.set_offset(point(px(0.), self.scroll_visual));
-        if target == self.scroll_target {
-            return;
+        if self.smooth_scroll.on_wheel(&self.scroll, event, window, cx) {
+            cx.notify();
         }
-        self.scroll_target = target;
-        if cx.reduce_motion() {
-            self.scroll_visual = target;
-            self.scroll_tween = None;
-            self.scroll.set_offset(point(px(0.), target));
-        } else {
-            self.scroll_tween = Some(ScrollTween {
-                from: self.scroll_visual,
-                to: target,
-                at: Instant::now(),
-            });
-        }
-        cx.notify();
     }
 
     fn animate_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.page != self.scroll_page {
             self.scroll_page = self.page;
-            self.scroll_target = px(0.);
-            self.scroll_visual = px(0.);
-            self.scroll_tween = None;
+            self.smooth_scroll.reset();
+            self.scroll.set_offset(point(px(0.), px(0.)));
         }
-        let max = self.scroll.max_offset().y.max(px(0.));
-        if let Some(tween) = self.scroll_tween {
-            let t = tween.at.elapsed().as_secs_f32() / motion::BASE.as_secs_f32();
-            self.scroll_visual = scroll_step(tween.from, tween.to, t, max);
-            if cx.reduce_motion() || t >= 1. {
-                self.scroll_tween = None;
-            } else {
-                window.request_animation_frame();
-            }
-        } else {
-            self.scroll_target = self.scroll_target.clamp(-max, px(0.));
-            self.scroll_visual = self.scroll_visual.clamp(-max, px(0.));
-        }
-        self.scroll.set_offset(point(px(0.), self.scroll_visual));
+        self.smooth_scroll.advance(&self.scroll, window, cx);
     }
 
-    fn home_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn home_page(&mut self, theme: &Theme, columns: u16, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -464,11 +426,16 @@ impl Gallery {
             .w_full()
             .child(welcome(theme, cx))
             .child(section_title("Controles"))
-            .child(controls_grid(theme, cx))
+            .child(controls_grid(theme, columns, cx))
             .into_any_element()
     }
 
-    fn all_controls_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn all_controls_page(
+        &mut self,
+        theme: &Theme,
+        columns: u16,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -479,7 +446,7 @@ impl Gallery {
                 Page::AllControls.title(),
                 Page::AllControls.description(),
             ))
-            .child(controls_grid(theme, cx))
+            .child(controls_grid(theme, columns, cx))
             .into_any_element()
     }
 
@@ -1325,8 +1292,8 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
         )
 }
 
-fn controls_grid(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
-    let mut grid = div().flex().flex_wrap().gap(px(12.));
+fn controls_grid(theme: &Theme, columns: u16, cx: &mut Context<Gallery>) -> impl IntoElement {
+    let mut grid = div().grid().grid_cols(columns).gap(px(12.));
     for page in Page::CONTROLS {
         grid = grid.child(control_tile(theme, page, cx));
     }
@@ -1345,7 +1312,7 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
         .flex_col()
         .justify_between()
         .gap(px(12.))
-        .w(px(236.))
+        .w_full()
         .h(px(142.))
         .p(px(16.))
         .rounded(px(8.))
@@ -1549,10 +1516,11 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
         .child(div().text_size(px(12.)).child(label))
 }
 
-/// The eased scroll offset between \`from\` and \`to\`, clamped to the content.
-fn scroll_step(from: Pixels, to: Pixels, t: f32, max: Pixels) -> Pixels {
-    let t = t.clamp(0., 1.);
-    (from + (to - from) * motion::ease_out_soft(t)).clamp(-max, px(0.))
+/// How many 220 px minimum tiles fit in the page width, including 36 px page padding.
+fn grid_columns(window_width: f32, nav_open: bool) -> u16 {
+    let nav_width = if nav_open { 248. } else { 48. };
+    let available = (window_width - nav_width - 72.).max(0.);
+    (((available + 12.) / (220. + 12.)).floor() as i32).clamp(1, 6) as u16
 }
 
 fn main() {
@@ -1571,7 +1539,7 @@ fn main() {
                 window_background: gpui::WindowBackgroundAppearance::Opaque,
                 ..Default::default()
             },
-            |_window, cx| cx.new(Gallery::new),
+            |window, cx| cx.new(|cx| Gallery::new(window, cx)),
         )
         .detach_and_log_err(cx);
 
@@ -1584,12 +1552,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn scroll_step_lands_at_the_clamped_target() {
-        let max = px(80.);
-        assert_eq!(scroll_step(px(0.), px(-100.), 0., max), px(0.));
-        assert_eq!(scroll_step(px(0.), px(-100.), 1., max), px(-80.));
-        assert_eq!(scroll_step(px(-70.), px(-100.), 1., max), px(-80.));
-        assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) < px(0.));
-        assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) > px(-100.));
+    fn the_control_grid_adds_columns_with_the_window() {
+        assert_eq!(grid_columns(700., true), 1);
+        assert_eq!(grid_columns(1408., true), 4);
+        assert_eq!(grid_columns(1568., true), 5);
+        assert_eq!(grid_columns(700., false), 2);
     }
 }

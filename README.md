@@ -28,6 +28,16 @@ cargo run -p gallery    # the component gallery
 The window background is `WindowBackgroundAppearance::Opaque`, so GPUI can use
 ClearType; the palette and its layers composite over the opaque base.
 
+Wheel scrolling is eased globally in the gallery, navigation pane and menus.
+Apps configure it once after `init`:
+
+```rust
+vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
+    enabled: false,
+    ..Default::default()
+});
+```
+
 ## Components
 
 | | |

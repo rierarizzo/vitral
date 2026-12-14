@@ -9,11 +9,13 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    ScrollHandle, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
+    ScrollEvent, ScrollHandle, SharedString, Window, anchored, deferred, div, point, prelude::*,
+    px,
 };
 
 use crate::components::FontIcon;
 use crate::motion;
+use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
 
 /// What a menu item runs when chosen.
@@ -72,6 +74,7 @@ pub struct DropDownButton {
     at: Point<Pixels>,
     anchor: Anchor,
     scroll: ScrollHandle,
+    smooth_scroll: SmoothScroll,
 }
 
 impl DropDownButton {
@@ -87,6 +90,7 @@ impl DropDownButton {
             at: point(px(0.), px(0.)),
             anchor: Anchor::TopRight,
             scroll: ScrollHandle::new(),
+            smooth_scroll: SmoothScroll::new(),
         }
     }
 
@@ -122,6 +126,12 @@ impl DropDownButton {
 
 impl Render for DropDownButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let DropDownButton {
+            scroll,
+            smooth_scroll,
+            ..
+        } = self;
+        smooth_scroll.advance(scroll, window, cx);
         let theme = *Theme::global(cx);
         let entity_id = cx.entity_id();
         let open = self.open;
@@ -244,6 +254,11 @@ impl DropDownButton {
             .p(px(4.))
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                if this.smooth_scroll.on_wheel(&this.scroll, event, window, cx) {
+                    cx.notify();
+                }
+            }))
             .rounded(px(12.))
             .bg(theme.overlay)
             .border_1()

@@ -11,12 +11,20 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, Window, WindowId, div, prelude::*, px,
+    RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, Window, WindowId, div, prelude::*,
+    px,
 };
 
 use crate::components::IconButton;
 use crate::motion;
+use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
+
+#[derive(Default)]
+struct NavigationScroll {
+    handle: ScrollHandle,
+    smooth: SmoothScroll,
+}
 
 /// How far a pane is between its 48 px rail (0) and its expanded width (1).
 #[derive(Clone, Copy)]
@@ -141,6 +149,16 @@ impl RenderOnce for NavigationView {
 
         let window_id = window.window_handle().window_id();
         let items_id = ElementId::Name(format!("{id}-items").into());
+        let view_id = window.current_view();
+        let scroll_state = window.use_keyed_state((id.clone(), "navigation-scroll"), cx, |_, _| {
+            NavigationScroll::default()
+        });
+        scroll_state.update(cx, |state, cx| {
+            let NavigationScroll { handle, smooth } = state;
+            smooth.advance(handle, window, cx);
+        });
+        let scroll_handle = scroll_state.read(cx).handle.clone();
+        let scroll_wheel_state = scroll_state.clone();
         let now = Instant::now();
         let target = if open { 1. } else { 0. };
         let (fraction, animating) = PANES.with_borrow_mut(|panes| {
@@ -174,32 +192,28 @@ impl RenderOnce for NavigationView {
             window.request_animation_frame();
         }
 
-        // Keep the expanded layout while the pane narrows, so labels clip instead of jumping
-        // to the compact rail; the rail takes over once the slide ends.
-        let expanded = open || animating;
+        let f = fraction.clamp(0., 1.);
         let pane_w = pane_width(width, fraction);
-        let show_header = show_toggle || (expanded && pane_title.is_some());
+        let show_header = show_toggle || (pane_title.is_some() && f > 0.001);
         let header = show_header.then(|| {
             let mut header = div()
-                .h(px(48.))
+                .h(px(if show_toggle { 48. } else { 48. * f }))
                 .flex_none()
                 .flex()
                 .items_center()
-                .when(expanded, |header| header.gap(px(8.)).px(px(8.)))
-                .when(!expanded, |header| header.justify_center());
+                .px(px(8.))
+                .gap(px(8.));
             if show_toggle {
                 header = header.child(toggle_button(open, on_toggle.clone()));
             }
-            if expanded {
-                header = header.children(pane_title.map(|title| {
-                    div()
-                        .text_size(px(13.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.text)
-                        .opacity(fraction)
-                        .child(title)
-                }));
-            }
+            header = header.children(pane_title.map(|title| {
+                div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text)
+                    .opacity(f)
+                    .child(title)
+            }));
             header
         });
 
@@ -218,20 +232,30 @@ impl RenderOnce for NavigationView {
             .child(
                 div()
                     .id(items_id)
+                    .track_scroll(&scroll_handle)
+                    .on_scroll(move |event: &ScrollEvent, window, cx| {
+                        let state = scroll_wheel_state.clone();
+                        state.update(cx, |state, cx| {
+                            let NavigationScroll { handle, smooth } = state;
+                            if smooth.on_wheel(handle, event, window, cx) {
+                                window.on_next_frame(move |_, cx| cx.notify(view_id));
+                            }
+                        });
+                    })
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
                     .gap(px(2.))
-                    .px(if expanded { px(8.) } else { px(4.) })
+                    .px(px(4. + 4. * f))
                     .py(px(8.))
-                    .children(items.into_iter().map(|item| item.compact(!expanded))),
+                    .children(items.into_iter().map(|item| item.progress(f))),
             )
             .children(
                 footer
-                    .filter(|_| expanded)
-                    .map(|footer| div().p(px(12.)).opacity(fraction).child(footer)),
+                    .filter(|_| f > 0.001)
+                    .map(|footer| div().p(px(12.)).opacity(f).child(footer)),
             )
     }
 }
@@ -279,7 +303,7 @@ pub struct NavigationViewItem {
     icon: Option<AnyElement>,
     selected: bool,
     on_click: Option<NavigationClickHandler>,
-    compact: bool,
+    progress: f32,
     header: bool,
 }
 
@@ -291,7 +315,7 @@ impl NavigationViewItem {
             icon: None,
             selected: false,
             on_click: None,
-            compact: false,
+            progress: 1.,
             header: false,
         }
     }
@@ -323,8 +347,8 @@ impl NavigationViewItem {
         self
     }
 
-    fn compact(mut self, compact: bool) -> Self {
-        self.compact = compact;
+    fn progress(mut self, progress: f32) -> Self {
+        self.progress = progress.clamp(0., 1.);
         self
     }
 }
@@ -332,31 +356,37 @@ impl NavigationViewItem {
 impl RenderOnce for NavigationViewItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        let compact = self.compact;
+        let f = self.progress.clamp(0., 1.);
         if self.header {
-            return if compact {
-                div()
-                    .id(self.id)
-                    .flex_none()
-                    .h(px(9.))
-                    .px(px(4.))
-                    .child(div().h(px(1.)).w_full().bg(theme.line))
-                    .into_any_element()
-            } else {
-                div()
-                    .id(self.id)
-                    .flex_none()
-                    .h(px(34.))
-                    .px(px(8.))
-                    .pt(px(10.))
-                    .flex()
-                    .items_end()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_muted)
-                    .child(self.label)
-                    .into_any_element()
-            };
+            let height = 9. + 25. * f;
+            return div()
+                .id(self.id)
+                .relative()
+                .flex_none()
+                .h(px(height))
+                .px(px(4. + 4. * f))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .top(px(4.))
+                        .h(px(1.))
+                        .bg(theme.line)
+                        .opacity(1. - f),
+                )
+                .child(
+                    div().size_full().flex().items_end().pt(px(10. * f)).child(
+                        div()
+                            .text_size(px(12.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text_muted)
+                            .opacity(f)
+                            .child(self.label),
+                    ),
+                )
+                .into_any_element();
         }
         let selected = self.selected;
         let label = self.label.clone();
@@ -369,17 +399,26 @@ impl RenderOnce for NavigationViewItem {
         } else {
             theme.text_muted
         };
-        let icon = self.icon.map(|icon| {
-            div()
-                .flex_none()
-                .text_color(if selected {
-                    theme.text
-                } else {
-                    theme.text_muted
-                })
-                .child(icon)
-                .into_any_element()
-        });
+        let icon = div()
+            .flex_none()
+            .size(px(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(if selected {
+                theme.text
+            } else {
+                theme.text_muted
+            })
+            .child(match self.icon {
+                Some(icon) => icon,
+                None => div()
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .opacity(1. - f)
+                    .child(fallback)
+                    .into_any_element(),
+            });
 
         let mut item = div()
             .id(self.id)
@@ -389,6 +428,12 @@ impl RenderOnce for NavigationViewItem {
             .flex_none()
             .flex()
             .items_center()
+            .justify_start()
+            .w_full()
+            .h(px(40.))
+            .pl(px(12. - 4. * f))
+            .pr(px(8.))
+            .gap(px(10.))
             .rounded(px(8.))
             .text_size(px(14.))
             .text_color(text)
@@ -396,17 +441,13 @@ impl RenderOnce for NavigationViewItem {
                 item.font_weight(FontWeight::MEDIUM).child(
                     div()
                         .absolute()
-                        .left_0()
+                        .left(px(-4. * f))
                         .top(px(12.))
                         .w(px(3.))
                         .h(px(16.))
                         .rounded(px(2.))
                         .bg(theme.accent),
                 )
-            })
-            .when(compact, |item| item.size(px(40.)).justify_center())
-            .when(!compact, |item| {
-                item.h(px(40.)).w_full().gap(px(10.)).px(px(8.))
             })
             .when(clickable, |item| {
                 item.focusable()
@@ -416,18 +457,9 @@ impl RenderOnce for NavigationViewItem {
                     .hover(move |item| item.bg(hover).text_color(theme.text))
             });
 
-        if compact {
-            item = item.child(match icon {
-                Some(icon) => icon,
-                None => div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(fallback)
-                    .into_any_element(),
-            });
-        } else {
-            item = item.children(icon).child(div().truncate().child(label));
-        }
+        item = item
+            .child(icon)
+            .child(div().min_w_0().truncate().opacity(f).child(label));
 
         if let Some(handler) = on_click {
             item = item.on_click(move |event, window, cx| handler(event, window, cx));
