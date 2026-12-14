@@ -1,31 +1,31 @@
-//! The widgets Vitral provides.
+//! The WinUI-style components Vitral provides.
 
-mod badge;
 mod button;
 mod card;
-mod checkbox;
+mod check_box;
 mod drop_down_button;
 mod font_icon;
 mod icon_button;
+mod info_badge;
 mod navigation_view;
 mod progress;
-mod segmented;
+mod selector_bar;
 mod slider;
-mod switch;
-mod text_field;
+mod text_box;
 mod title_bar;
+mod toggle_switch;
 
-pub use badge::{Badge, BadgeVariant};
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
-pub use checkbox::Checkbox;
+pub use check_box::CheckBox;
 pub use drop_down_button::{DropDownButton, MenuFlyoutItem};
 pub use font_icon::FontIcon;
 pub use icon_button::IconButton;
+pub use info_badge::{InfoBadge, InfoBadgeVariant};
 pub use navigation_view::{NavigationView, NavigationViewItem};
 pub use progress::ProgressBar;
-pub use segmented::Segmented;
+pub use selector_bar::SelectorBar;
 pub use slider::Slider;
-pub use switch::Switch;
-pub use text_field::TextField;
+pub use text_box::TextBox;
 pub use title_bar::TitleBar;
+pub use toggle_switch::ToggleSwitch;

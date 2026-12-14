@@ -11,19 +11,19 @@ use crate::motion;
 use crate::theme::{self, Theme};
 
 /// What a segmented control runs when another segment is picked.
-pub type SelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+pub type SelectorBarHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 
 /// A segmented control.
 #[derive(IntoElement)]
-pub struct Segmented {
+pub struct SelectorBar {
     id: ElementId,
     items: Vec<SharedString>,
     selected: usize,
-    on_select: Option<SelectHandler>,
+    on_select: Option<SelectorBarHandler>,
     refine: StyleRefinement,
 }
 
-impl Segmented {
+impl SelectorBar {
     pub fn new(
         id: impl Into<ElementId>,
         items: impl IntoIterator<Item = impl Into<SharedString>>,
@@ -48,13 +48,13 @@ impl Segmented {
     }
 }
 
-impl Styled for Segmented {
+impl Styled for SelectorBar {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.refine
     }
 }
 
-impl RenderOnce for Segmented {
+impl RenderOnce for SelectorBar {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let selected = self.selected;

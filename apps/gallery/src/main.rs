@@ -17,12 +17,12 @@ enum Page {
     About,
     Buttons,
     CheckBox,
-    Switch,
+    ToggleSwitch,
     Slider,
-    TextField,
-    Segmented,
+    TextBox,
+    SelectorBar,
     Card,
-    Badge,
+    InfoBadge,
     Progress,
     Navigation,
     TitleBar,
@@ -36,12 +36,12 @@ impl Page {
     const CONTROLS: [Page; 14] = [
         Page::Buttons,
         Page::CheckBox,
-        Page::Switch,
+        Page::ToggleSwitch,
         Page::Slider,
-        Page::TextField,
-        Page::Segmented,
+        Page::TextBox,
+        Page::SelectorBar,
         Page::Card,
-        Page::Badge,
+        Page::InfoBadge,
         Page::Progress,
         Page::Navigation,
         Page::TitleBar,
@@ -49,6 +49,19 @@ impl Page {
         Page::DropDown,
         Page::FontIcon,
     ];
+
+    const BASIC_INPUT: [Page; 5] = [
+        Page::Buttons,
+        Page::CheckBox,
+        Page::ToggleSwitch,
+        Page::Slider,
+        Page::IconButton,
+    ];
+    const TEXT: [Page; 2] = [Page::TextBox, Page::FontIcon];
+    const STATUS: [Page; 2] = [Page::InfoBadge, Page::Progress];
+    const NAVIGATION: [Page; 2] = [Page::Navigation, Page::SelectorBar];
+    const FLYOUTS: [Page; 1] = [Page::DropDown];
+    const WINDOW_LAYOUT: [Page; 2] = [Page::Card, Page::TitleBar];
 
     fn index(self) -> usize {
         self as usize
@@ -60,20 +73,20 @@ impl Page {
             Page::AllControls => "Todos los controles",
             Page::Design => "Diseño",
             Page::About => "Acerca de",
-            Page::Buttons => "Botones",
-            Page::CheckBox => "Casillas",
-            Page::Switch => "Interruptores",
-            Page::Slider => "Deslizadores",
-            Page::TextField => "Campos de texto",
-            Page::Segmented => "Selector segmentado",
-            Page::Card => "Tarjetas",
-            Page::Badge => "Insignias",
-            Page::Progress => "Progreso",
-            Page::Navigation => "Navegación",
-            Page::TitleBar => "Barra de título",
-            Page::IconButton => "Botones de icono",
-            Page::DropDown => "Menú desplegable",
-            Page::FontIcon => "Iconos",
+            Page::Buttons => "Button",
+            Page::CheckBox => "CheckBox",
+            Page::ToggleSwitch => "ToggleSwitch",
+            Page::Slider => "Slider",
+            Page::TextBox => "TextBox",
+            Page::SelectorBar => "SelectorBar",
+            Page::Card => "Card",
+            Page::InfoBadge => "InfoBadge",
+            Page::Progress => "ProgressBar",
+            Page::Navigation => "NavigationView",
+            Page::TitleBar => "TitleBar",
+            Page::IconButton => "IconButton",
+            Page::DropDown => "DropDownButton",
+            Page::FontIcon => "FontIcon",
         }
     }
 
@@ -86,12 +99,12 @@ impl Page {
             Page::About => "El carácter de Vitral.",
             Page::Buttons => "Inician una acción; cinco estilos.",
             Page::CheckBox => "Eligen varias opciones de una lista.",
-            Page::Switch => "Activan o desactivan un ajuste.",
+            Page::ToggleSwitch => "Activan o desactivan un ajuste.",
             Page::Slider => "Ajustan un valor dentro de un rango.",
-            Page::TextField => "Entrada de texto real, de una línea.",
-            Page::Segmented => "Elige una opción entre pocas.",
+            Page::TextBox => "Entrada de texto real, de una línea.",
+            Page::SelectorBar => "Elige una opción entre pocas.",
             Page::Card => "Agrupan contenido relacionado.",
-            Page::Badge => "Comunican un estado breve.",
+            Page::InfoBadge => "Comunican un estado breve.",
             Page::Progress => "Muestran el avance de una tarea.",
             Page::Navigation => "Organizan las secciones de la app.",
             Page::TitleBar => "El nombre y los controles de ventana.",
@@ -117,22 +130,22 @@ impl Page {
             Page::CheckBox => {
                 "Las casillas permiten elegir varias opciones de forma independiente y muestran su estado con una marca que se desvanece."
             }
-            Page::Switch => {
+            Page::ToggleSwitch => {
                 "Los interruptores cambian un ajuste al instante. El pulgar se desliza y el color acompaña el cambio."
             }
             Page::Slider => {
                 "Los deslizadores ajustan un valor continuo. La pista se llena con el color de acento hasta el valor elegido."
             }
-            Page::TextField => {
+            Page::TextBox => {
                 "Campos de una línea con teclado, IME, selección y portapapeles; el foco dibuja un borde de acento."
             }
-            Page::Segmented => {
+            Page::SelectorBar => {
                 "Un selector segmentado reparte pocas opciones en una fila y eleva la elegida sobre una pista hundida."
             }
             Page::Card => {
                 "Las tarjetas reúnen contenido relacionado en una superficie con título, descripción y acciones."
             }
-            Page::Badge => {
+            Page::InfoBadge => {
                 "Las insignias etiquetan estados con color semántico: neutral, acento, éxito o peligro."
             }
             Page::Progress => {
@@ -164,12 +177,12 @@ impl Page {
             Page::About => "\u{E946}",
             Page::Buttons => "\u{EDE3}",
             Page::CheckBox => "\u{E73A}",
-            Page::Switch => "\u{EC12}",
+            Page::ToggleSwitch => "\u{EC12}",
             Page::Slider => "\u{EC13}",
-            Page::TextField => "\u{E70F}",
-            Page::Segmented => "\u{E8A9}",
+            Page::TextBox => "\u{E70F}",
+            Page::SelectorBar => "\u{E8A9}",
             Page::Card => "\u{ECA5}",
-            Page::Badge => "\u{EC1B}",
+            Page::InfoBadge => "\u{EC1B}",
             Page::Progress => "\u{E895}",
             Page::Navigation => "\u{E700}",
             Page::TitleBar => "\u{E8BA}",
@@ -194,8 +207,8 @@ struct Gallery {
     auto_save: bool,
     opacity: f32,
     view: usize,
-    name: Entity<TextField>,
-    search: Entity<TextField>,
+    name: Entity<TextBox>,
+    search: Entity<TextBox>,
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
     scroll_page: Page,
@@ -204,11 +217,11 @@ struct Gallery {
 impl Gallery {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let name = cx.new(|cx| {
-            let mut field = TextField::new(cx, "Tu nombre");
+            let mut field = TextBox::new(cx, "Tu nombre");
             field.set_text("Ada Lovelace");
             field
         });
-        let search = cx.new(|cx| TextField::new(cx, "Buscar componentes"));
+        let search = cx.new(|cx| TextBox::new(cx, "Buscar componentes"));
 
         let gallery = cx.entity().downgrade();
         let menu = cx.new(|cx| {
@@ -327,7 +340,7 @@ impl Gallery {
                                     .text_color(theme.text_muted)
                                     .child("Tema oscuro"),
                             )
-                            .child(Switch::new("theme", dark).on_change({
+                            .child(ToggleSwitch::new("theme", dark).on_change({
                                 let gallery = cx.entity();
                                 move |on, _, cx| {
                                     gallery.update(cx, |this, cx| {
@@ -360,8 +373,22 @@ impl Gallery {
             selected_page == Page::AllControls,
             cx,
         ));
-        for page in Page::CONTROLS {
-            nav = nav.item(Self::nav_item(page, selected_page == page, cx));
+        let groups: [(&str, &[Page]); 6] = [
+            ("Entrada básica", &Page::BASIC_INPUT),
+            ("Texto e iconos", &Page::TEXT),
+            ("Estado", &Page::STATUS),
+            ("Navegación", &Page::NAVIGATION),
+            ("Flyouts", &Page::FLYOUTS),
+            ("Ventana y diseño", &Page::WINDOW_LAYOUT),
+        ];
+        for (title, pages) in groups {
+            nav = nav.item(NavigationViewItem::header(
+                format!("nav-group-{title}"),
+                title,
+            ));
+            for &page in pages {
+                nav = nav.item(Self::nav_item(page, selected_page == page, cx));
+            }
         }
 
         nav
@@ -662,13 +689,13 @@ impl Gallery {
     fn samples(&mut self, page: Page, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         match page {
             Page::Buttons => self.button_samples(theme, cx),
-            Page::CheckBox => self.checkbox_samples(theme, cx),
-            Page::Switch => self.switch_samples(theme, cx),
+            Page::CheckBox => self.check_box_samples(theme, cx),
+            Page::ToggleSwitch => self.toggle_switch_samples(theme, cx),
             Page::Slider => self.slider_samples(theme, cx),
-            Page::TextField => self.text_field_samples(theme),
-            Page::Segmented => self.segmented_samples(theme, cx),
+            Page::TextBox => self.text_box_samples(theme),
+            Page::SelectorBar => self.selector_bar_samples(theme, cx),
             Page::Card => self.card_samples(theme),
-            Page::Badge => self.badge_samples(theme),
+            Page::InfoBadge => self.info_badge_samples(theme),
             Page::Progress => self.progress_samples(theme),
             Page::Navigation => self.navigation_samples(theme),
             Page::TitleBar => self.title_bar_samples(theme),
@@ -747,13 +774,13 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn checkbox_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn check_box_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let checks = div()
             .flex()
             .flex_col()
             .gap(px(8.))
             .child(
-                Checkbox::new("thumbnails", "Mostrar miniaturas")
+                CheckBox::new("thumbnails", "Mostrar miniaturas")
                     .checked(self.thumbnails)
                     .on_change({
                         let gallery = cx.entity();
@@ -765,20 +792,20 @@ impl Gallery {
                         }
                     }),
             )
-            .child(Checkbox::new("hidden", "Elementos ocultos").disabled(true));
+            .child(CheckBox::new("hidden", "Elementos ocultos").disabled(true));
 
         div()
             .child(example(theme, "Estados", checks))
             .into_any_element()
     }
 
-    fn switch_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn toggle_switch_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let switches = div()
             .flex()
             .flex_col()
             .gap(px(12.))
             .child(
-                Switch::new("animations", self.animations)
+                ToggleSwitch::new("animations", self.animations)
                     .label("Animaciones")
                     .on_change({
                         let gallery = cx.entity();
@@ -792,7 +819,7 @@ impl Gallery {
                     }),
             )
             .child(
-                Switch::new("autosave", self.auto_save)
+                ToggleSwitch::new("autosave", self.auto_save)
                     .label("Guardado automático")
                     .on_change({
                         let gallery = cx.entity();
@@ -842,7 +869,7 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn text_field_samples(&mut self, theme: &Theme) -> AnyElement {
+    fn text_box_samples(&mut self, theme: &Theme) -> AnyElement {
         let fields = div()
             .flex()
             .flex_wrap()
@@ -866,7 +893,7 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn segmented_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn selector_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let view = div()
             .flex()
             .items_center()
@@ -878,7 +905,7 @@ impl Gallery {
                     .child("Vista"),
             )
             .child(
-                Segmented::new("view", ["Detalles", "Mosaico", "Columnas"])
+                SelectorBar::new("view", ["Detalles", "Mosaico", "Columnas"])
                     .selected(self.view)
                     .on_select({
                         let gallery = cx.entity();
@@ -907,7 +934,7 @@ impl Gallery {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(Badge::new("Activo").variant(BadgeVariant::Success))
+                    .child(InfoBadge::new("Activo").variant(InfoBadgeVariant::Success))
                     .child(
                         div()
                             .text_size(px(13.))
@@ -932,16 +959,16 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn badge_samples(&mut self, theme: &Theme) -> AnyElement {
+    fn info_badge_samples(&mut self, theme: &Theme) -> AnyElement {
         let badges = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .child(Badge::new("Borrador"))
-            .child(Badge::new("Actualizado").variant(BadgeVariant::Accent))
-            .child(Badge::new("Sincronizado").variant(BadgeVariant::Success))
-            .child(Badge::new("Error").variant(BadgeVariant::Danger));
+            .child(InfoBadge::new("Borrador"))
+            .child(InfoBadge::new("Actualizado").variant(InfoBadgeVariant::Accent))
+            .child(InfoBadge::new("Sincronizado").variant(InfoBadgeVariant::Success))
+            .child(InfoBadge::new("Error").variant(InfoBadgeVariant::Danger));
 
         div()
             .child(example(theme, "Estados", badges))
@@ -1232,9 +1259,9 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .flex()
                 .flex_wrap()
                 .gap(px(8.))
-                .child(Badge::new("Fluent 2"))
-                .child(Badge::new("Windows 11"))
-                .child(Badge::new("GPUI 0.3")),
+                .child(InfoBadge::new("Fluent 2"))
+                .child(InfoBadge::new("Windows 11"))
+                .child(InfoBadge::new("GPUI 0.3")),
         )
 }
 

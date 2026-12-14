@@ -1,12 +1,13 @@
 //! Vitral: a small, Windows-first design system for GPUI.
 //!
-//! The theme lives in [`theme`]; the widgets in [`components`]. An app calls
-//! [`init`] once, then imports [`prelude`].
+//! Foundations live in [`theme`], [`motion`] and [`scroll`], reusable behavior
+//! primitives in [`primitives`], and WinUI-style controls in [`components`].
 
 pub use gpui;
 
 pub mod components;
 pub mod motion;
+pub mod primitives;
 pub mod scroll;
 pub mod theme;
 
@@ -43,9 +44,9 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
     pub use crate::components::{
-        Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Card, Checkbox, DropDownButton,
-        FontIcon, IconButton, MenuFlyoutItem, NavigationView, NavigationViewItem, ProgressBar,
-        Segmented, Slider, Switch, TextField, TitleBar,
+        Button, ButtonSize, ButtonVariant, Card, CheckBox, DropDownButton, FontIcon, IconButton,
+        InfoBadge, InfoBadgeVariant, MenuFlyoutItem, NavigationView, NavigationViewItem,
+        ProgressBar, SelectorBar, Slider, TextBox, TitleBar, ToggleSwitch,
     };
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::theme::{DisplayFont, Theme, ThemeMode, UiFont};

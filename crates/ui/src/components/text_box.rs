@@ -21,8 +21,8 @@ use crate::theme::{self, Theme, UiFont};
 /// The field's horizontal padding; text starts at this x.
 const PADDING: f32 = 10.;
 
-/// A text field. Build it with `cx.new(|cx| TextField::new(cx, "Placeholder"))`.
-pub struct TextField {
+/// A text field. Build it with `cx.new(|cx| TextBox::new(cx, "Placeholder"))`.
+pub struct TextBox {
     text: String,
     /// The selected range in UTF-16 units; an empty range is a caret.
     selection: Range<usize>,
@@ -40,7 +40,7 @@ pub struct TextField {
     drag_anchor: Option<usize>,
 }
 
-impl TextField {
+impl TextBox {
     pub fn new(cx: &mut Context<Self>, placeholder: impl Into<SharedString>) -> Self {
         Self {
             text: String::new(),
@@ -291,7 +291,7 @@ impl TextField {
     }
 }
 
-impl Render for TextField {
+impl Render for TextBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let focused = self.focus.is_focused(window);
@@ -508,7 +508,7 @@ impl Render for TextField {
     }
 }
 
-impl EntityInputHandler for TextField {
+impl EntityInputHandler for TextBox {
     fn text_for_range(
         &mut self,
         range: Range<usize>,

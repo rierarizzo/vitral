@@ -1,4 +1,4 @@
-//! An on/off switch, as in Windows settings.
+//! An on/off switch, composed from the ToggleButton primitive.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::motion::{self, Recent};
+use crate::primitives::ToggleButton;
 use crate::theme::{self, Theme};
 
 thread_local! {
@@ -22,20 +23,20 @@ thread_local! {
 const TRAVEL: f32 = 18.;
 
 /// What a switch runs when its state changes.
-pub type SwitchHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
+pub type ToggleSwitchHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// A switch with an optional label.
 #[derive(IntoElement)]
-pub struct Switch {
+pub struct ToggleSwitch {
     id: ElementId,
     on: bool,
     label: Option<SharedString>,
     disabled: bool,
-    on_change: Option<SwitchHandler>,
+    on_change: Option<ToggleSwitchHandler>,
     refine: StyleRefinement,
 }
 
-impl Switch {
+impl ToggleSwitch {
     pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
         Self {
             id: id.into(),
@@ -63,13 +64,13 @@ impl Switch {
     }
 }
 
-impl Styled for Switch {
+impl Styled for ToggleSwitch {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.refine
     }
 }
 
-impl RenderOnce for Switch {
+impl RenderOnce for ToggleSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let id = self.id;
@@ -136,10 +137,10 @@ impl RenderOnce for Switch {
                 .into_any_element(),
         };
 
-        let mut row = div()
-            .id(id)
+        let label = self.label;
+        let mut row = ToggleButton::new(id, on)
             .role(Role::Switch)
-            .aria_toggled(on.into())
+            .disabled(disabled)
             .flex()
             .flex_none()
             .items_center()
@@ -149,25 +150,25 @@ impl RenderOnce for Switch {
                 theme.text_disabled
             } else {
                 theme.text
-            })
-            .children(self.label)
-            .child(track);
+            });
+        if let Some(label) = label.clone() {
+            row = row.accessibility_label(label);
+        }
+        row = row.children(label).child(track);
 
         if !disabled {
             row = row
-                .focusable()
-                .tab_stop(true)
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
-                .cursor_pointer()
-                .on_click(move |_, window, cx| {
-                    LAST_TOGGLE.with_borrow_mut(|last| {
-                        last.note(window.window_handle().window_id(), &toggle_id)
-                    });
-                    if let Some(handler) = &on_change {
-                        handler(!on, window, cx);
-                    }
-                });
+                .cursor_pointer();
         }
+        row = row.on_change(move |next, window, cx| {
+            LAST_TOGGLE.with_borrow_mut(|last| {
+                last.note(window.window_handle().window_id(), &toggle_id);
+            });
+            if let Some(handler) = &on_change {
+                handler(next, window, cx);
+            }
+        });
 
         row.style().refine(&self.refine);
         row

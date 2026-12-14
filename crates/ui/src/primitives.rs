@@ -1,0 +1,14 @@
+//! Reusable behavior primitives, analogous to WinUI's Controls.Primitives.
+//!
+//! Primitives own interaction, focus and accessibility semantics. Visual style
+//! stays in the components that compose them.
+
+mod button_base;
+mod popup;
+mod range_base;
+mod toggle_button;
+
+pub use button_base::ButtonBase;
+pub use popup::Popup;
+pub use range_base::{RangeBase, RangeBaseHandler};
+pub use toggle_button::ToggleButton;

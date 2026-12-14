@@ -9,12 +9,12 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    ScrollEvent, ScrollHandle, SharedString, Window, anchored, deferred, div, point, prelude::*,
-    px,
+    ScrollEvent, ScrollHandle, SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
 use crate::motion;
+use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
 
@@ -196,7 +196,7 @@ impl Render for DropDownButton {
         }
 
         if !open {
-            return div().relative().child(button);
+            return div().relative().child(button).into_any_element();
         }
 
         let size = window.bounds().size;
@@ -204,32 +204,25 @@ impl Render for DropDownButton {
         let anchor = self.anchor;
         let menu = self.render_menu(theme, entity_id, size.height - px(16.), cx);
 
-        div().relative().child(button).child(
-            deferred(
-                anchored().child(
-                    div()
-                        .w(size.width)
-                        .h(size.height)
-                        .occlude()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| {
-                                this.close(cx);
-                                window.focus(&this.button_focus, cx);
-                            }),
-                        )
-                        .child(
-                            anchored()
-                                .position(at)
-                                .anchor(anchor)
-                                .offset(point(px(0.), px(6.)))
-                                .snap_to_window_with_margin(px(8.))
-                                .child(menu),
-                        ),
-                ),
+        let entity = cx.entity().downgrade();
+        div()
+            .relative()
+            .child(button)
+            .child(
+                Popup::new(("dropdown-popup", entity_id))
+                    .open(true)
+                    .at(at)
+                    .anchor(anchor)
+                    .offset(point(px(0.), px(6.)))
+                    .on_dismiss(move |window, cx| {
+                        let _ = entity.update(cx, |this, cx| {
+                            this.close(cx);
+                            window.focus(&this.button_focus, cx);
+                        });
+                    })
+                    .content(menu),
             )
-            .with_priority(100),
-        )
+            .into_any_element()
     }
 }
 
@@ -318,9 +311,10 @@ impl DropDownButton {
             let danger = item.danger;
             let handler = item.on_click.clone();
             menu = menu.child(
-                div()
-                    .id(ElementId::named_usize("menu-item", ix))
+                ButtonBase::new(ElementId::named_usize("menu-item", ix))
                     .role(Role::MenuItem)
+                    .focusable(false)
+                    .tab_stop(false)
                     .when(highlighted == Some(ix), |row| row.bg(hover))
                     .h(px(32.))
                     .px(px(8.))

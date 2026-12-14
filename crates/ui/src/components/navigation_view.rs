@@ -11,12 +11,12 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, Window, WindowId, div, prelude::*,
-    px,
+    RenderOnce, ScrollEvent, ScrollHandle, SharedString, Window, WindowId, div, prelude::*, px,
 };
 
 use crate::components::IconButton;
 use crate::motion;
+use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
 
@@ -420,10 +420,10 @@ impl RenderOnce for NavigationViewItem {
                     .into_any_element(),
             });
 
-        let mut item = div()
-            .id(self.id)
-            .role(Role::Button)
-            .aria_label(label.clone())
+        let mut item = ButtonBase::new(self.id)
+            .accessibility_label(label.clone())
+            .focusable(clickable)
+            .tab_stop(clickable)
             .relative()
             .flex_none()
             .flex()
@@ -450,9 +450,7 @@ impl RenderOnce for NavigationViewItem {
                 )
             })
             .when(clickable, |item| {
-                item.focusable()
-                    .tab_stop(true)
-                    .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+                item.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                     .cursor_pointer()
                     .hover(move |item| item.bg(hover).text_color(theme.text))
             });

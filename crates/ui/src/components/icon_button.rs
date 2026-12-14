@@ -5,12 +5,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AnimationExt as _, App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    AnimationExt as _, App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce,
+    SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
 use crate::components::FontIcon;
 use crate::motion::{self, Recent};
+use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
 thread_local! {
@@ -105,9 +106,10 @@ impl RenderOnce for IconButton {
             None => FontIcon::new(glyph).size(px(16.)).into_any_element(),
         };
 
-        let mut button = div()
-            .id(id)
-            .role(Role::Button)
+        let mut button = ButtonBase::new(id)
+            .disabled(disabled)
+            .focusable(clickable)
+            .tab_stop(clickable)
             .size(px(32.))
             .flex_none()
             .flex()
@@ -120,14 +122,12 @@ impl RenderOnce for IconButton {
                 theme.text_muted
             });
         if let Some(label) = label {
-            button = button.aria_label(label);
+            button = button.accessibility_label(label);
         }
         button = button.child(icon);
 
         if clickable {
             button = button
-                .focusable()
-                .tab_stop(true)
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
                 .hover(move |button| button.bg(hover).text_color(theme.text))

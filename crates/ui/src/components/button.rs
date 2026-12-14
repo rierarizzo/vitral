@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, Rgba,
-    Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
+use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
 /// What a button runs when pressed.
@@ -104,9 +105,9 @@ impl RenderOnce for Button {
         let theme = *Theme::global(cx);
         let look = Look::new(&theme, self.variant, self.size, self.disabled);
 
-        let mut el = div()
-            .id(self.id)
-            .role(Role::Button)
+        let mut el = ButtonBase::new(self.id)
+            .disabled(self.disabled)
+            .accessibility_label(self.label.clone())
             .flex()
             .flex_none()
             .items_center()
@@ -138,8 +139,6 @@ impl RenderOnce for Button {
 
         if !self.disabled {
             el = el
-                .focusable()
-                .tab_stop(true)
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
                 .hover(move |style| style.bg(look.hover))

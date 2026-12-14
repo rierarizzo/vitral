@@ -7,9 +7,9 @@ use gpui::{
 
 use crate::theme::{self, Theme};
 
-/// How a [`Badge`] reads.
+/// How an [`InfoBadge`] reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum BadgeVariant {
+pub enum InfoBadgeVariant {
     #[default]
     Neutral,
     Accent,
@@ -19,44 +19,44 @@ pub enum BadgeVariant {
 
 /// A small label.
 #[derive(IntoElement)]
-pub struct Badge {
+pub struct InfoBadge {
     label: SharedString,
-    variant: BadgeVariant,
+    variant: InfoBadgeVariant,
     refine: StyleRefinement,
 }
 
-impl Badge {
+impl InfoBadge {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: label.into(),
-            variant: BadgeVariant::default(),
+            variant: InfoBadgeVariant::default(),
             refine: StyleRefinement::default(),
         }
     }
 
-    pub fn variant(mut self, variant: BadgeVariant) -> Self {
+    pub fn variant(mut self, variant: InfoBadgeVariant) -> Self {
         self.variant = variant;
         self
     }
 }
 
-impl Styled for Badge {
+impl Styled for InfoBadge {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.refine
     }
 }
 
-impl RenderOnce for Badge {
+impl RenderOnce for InfoBadge {
     fn render(self, _window: &mut Window, cx: &mut gpui::App) -> impl IntoElement {
         let theme = Theme::global(cx);
         let (text, base) = match self.variant {
-            BadgeVariant::Neutral => (theme.text_muted, theme.text_muted),
-            BadgeVariant::Accent => (theme.accent, theme.accent),
-            BadgeVariant::Danger => (theme.danger_text, theme.danger_text),
-            BadgeVariant::Success => (theme.success, theme.success),
+            InfoBadgeVariant::Neutral => (theme.text_muted, theme.text_muted),
+            InfoBadgeVariant::Accent => (theme.accent, theme.accent),
+            InfoBadgeVariant::Danger => (theme.danger_text, theme.danger_text),
+            InfoBadgeVariant::Success => (theme.success, theme.success),
         };
         let fill = match self.variant {
-            BadgeVariant::Accent => theme::accent_soft(theme),
+            InfoBadgeVariant::Accent => theme::accent_soft(theme),
             _ => Rgba { a: 0.12, ..base },
         };
 

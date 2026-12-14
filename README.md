@@ -1,35 +1,40 @@
 # Vitral
 
 A Windows-first UI toolkit for Rust, built directly on
-[GPUI](https://github.com/zed-industries/gpui). Clean surfaces, quiet
-interaction, and a WinUI-inspired foundation with a glass-and-light identity of
-its own.
+[GPUI](https://github.com/zed-industries/gpui). WinUI-inspired surfaces and
+interactions with Vitral's own glass-and-light identity: graphite layers, a warm
+copper accent and restrained teal refraction.
 
-No `gpui-kit`, no `gpui-base`, no web view: only `gpui` and its platform crate.
-The palette keeps Fluent's clear layering on an opaque window and adds Vitral
-Prism's own identity: neutral graphite surfaces, a warm copper accent and a
-restrained teal refraction for brand moments.
+Only `gpui` and `gpui_platform` are dependencies.
+
+## References
+
+Vitral is an original GPUI implementation, not a WinUI port. These sources guide
+the visual and behavioral design for Windows:
+
+- [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery)
+- [Fluent 2 Design System](https://fluent2.microsoft.design/)
 
 ## Workspace
 
 ```text
-vitral/
-├── crates/ui       # vitral-ui: tokens + components
-└── apps/gallery    # Gallery: a preview of every component
+crates/ui/primitives   # ButtonBase, ToggleButton, RangeBase, Popup
+crates/ui/components   # WinUI-style controls
+crates/ui              # theme, motion and scroll foundations
+apps/gallery           # Gallery: a preview of every component
 ```
 
 ## Run
 
 ```powershell
-cargo run -p gallery    # the component gallery
+cargo run -p gallery
 ```
 
-`TitleBar` needs a window with `TitlebarOptions { appears_transparent: true, .. }`.
-The window background is `WindowBackgroundAppearance::Opaque`, so GPUI can use
-ClearType; the palette and its layers composite over the opaque base.
+`TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
+opaque window background (`WindowBackgroundAppearance::Opaque`) for ClearType.
 
-Wheel scrolling is eased globally in the gallery, navigation pane and menus.
-Apps configure it once after `init`:
+Wheel scrolling is eased globally in scrollable components. Configure it after
+`vitral_ui::init(cx)`:
 
 ```rust
 vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
@@ -38,33 +43,7 @@ vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
 });
 ```
 
-## Components
-
-| | |
-| --- | --- |
-| `Button` | Accent, standard, subtle, danger and outlined danger; small or regular. |
-| `Checkbox` | Labeled check box with a disabled state; its check fades in. |
-| `Switch` | Labeled on/off switch with a disabled state; the thumb animates. |
-| `Slider` | Draggable track filled with the accent. |
-| `TextField` | A real text field: typing, IME, paste, selection, arrows, Backspace, Delete and the clipboard. |
-| `Segmented` | A recessed track with the chosen segment raised. |
-| `Card` | Title, description and content on a raised surface. |
-| `Badge` | Neutral, accent, success and danger labels. |
-| `ProgressBar` | Determinate progress in the accent color. |
-| `TitleBar` | Minimal client-side title bar: leading, app icon, inline title/subtitle, content and right-header slots, drag areas and native caption buttons. |
-| `NavigationView` | WinUI-style pane: pane title, hamburger toggle, scrolling items with icons, section headers and selection, footer; slides down to a 48 px rail. |
-| `NavigationViewItem` | One navigation row: icon, label, selected state and click handler. |
-| `DropDownButton` | Button that opens an anchored `MenuFlyoutItem` menu, fading in; light-dismiss and Escape close it. |
-| `FontIcon` | A Segoe Fluent Icons symbol, like WinUI 3's `FontIcon`. |
-| `IconButton` | A 32 px icon-only button with an accessible label, hover, focus ring and a press squish. |
-
-`TextField` and `DropDownButton` are views: `let field = cx.new(|cx| TextField::new(cx, "Search"));`.
-The component names follow WinUI 3 (`TitleBar`, `NavigationView`, `DropDownButton`, `FontIcon`).
-
-## State
-
-Components take their state from the app and report changes. Store the new value and
-call `cx.notify()`; a component does not update itself:
+## Usage
 
 ```rust
 struct Settings {
@@ -72,9 +51,9 @@ struct Settings {
 }
 
 impl Render for Settings {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let settings = cx.entity();
-        Switch::new("animations", self.animations)
+        ToggleSwitch::new("animations", self.animations)
             .label("Animations")
             .on_change(move |on, _, cx| {
                 settings.update(cx, |this, cx| {
@@ -86,52 +65,39 @@ impl Render for Settings {
 }
 ```
 
-Every control works from the keyboard: Tab moves focus, Enter or Space activates
-buttons, check boxes and switches, Enter picks a menu item, arrows adjust sliders
-and segments or move through an open menu, and Escape closes a menu.
+Call `vitral_ui::init(cx)` once before opening a window and import
+`vitral_ui::prelude::*`. Components are controlled: the app stores state, renders
+the value and calls `cx.notify()` from change handlers. `TextBox` and
+`DropDownButton` are views (`cx.new(|cx| TextBox::new(cx, "Search"))`).
 
-## Motion
+Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
+`ToggleButton`, `RangeBase`, `Popup`) and back the controls in
+`vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`;
+`theme::set_mode` switches light and dark palettes. `motion` defines `FAST` (120 ms), `MENU` (80 ms) and `BASE`
+(180 ms), and `cx.set_reduce_motion(true)` disables animations. Use `.ui_font()`
+on the app root and `.display_font()` for headings; `FontIcon` uses Segoe
+Fluent Icons.
 
-`vitral_ui::motion` holds the timings: `FAST` (120 ms) for a control changing state,
-`MENU` (80 ms) for a surface appearing, `BASE` (180 ms) for a pane, dialog or page. The
-`Switch` animates its thumb and colors, the `Checkbox` fades its check and fill, the
-`NavigationView` slides between its width and the 48 px rail, the `Segmented` control
-fades the chosen segment in, the `IconButton` squeezes on press and springs back, the
-`DropDownButton` menu fades in, and the gallery fades each page in. Animations use
-GPUI's time-based `Animation`: they keep their duration on a 60, 144 or 240 Hz display
-and request frames only while they play. Hover and press styles stay instant, as in
-Windows lists. Wheel scrolling in the gallery eases over `BASE` and snaps when
-reduced motion is on.
-`cx.set_reduce_motion(true)` (Windows "Animation effects") makes every animation draw
-its final state immediately; read that setting when the app starts.
+## Components
 
-The UI follows Windows: **Segoe UI Variable Text** on Windows 11, with tabular
-figures (`tnum`) so numbers keep one width. Where that family is absent, the text
-system falls back to its UI font. Call `.ui_font()` on the app's root element;
-children inherit the family and features. Page titles call `.display_font()` for
-Segoe UI Variable Display, the optical size Windows 11 uses for large type.
-`FontIcon` uses Segoe Fluent Icons, the WinUI 3 symbol font that ships with
-Windows 11, so glyphs match the rest of the shell.
+| | |
+| --- | --- |
+| `Button` | Accent, standard, subtle, danger, danger outline; small or regular. |
+| `CheckBox` | Labeled check box with disabled state. |
+| `ToggleSwitch` | Labeled toggle with disabled state. |
+| `Slider` | Horizontal slider. |
+| `TextBox` | Single-line input with IME, selection and clipboard support. |
+| `SelectorBar` | Selector bar with WinUI-style tabs. |
+| `Card` | Raised surface with title, description and content. |
+| `InfoBadge` | Neutral, accent, success and danger labels. |
+| `ProgressBar` | Determinate accent progress bar. |
+| `TitleBar` | Custom title bar with native caption buttons. |
+| `NavigationView` | Collapsible pane with items, headers and footer. |
+| `NavigationViewItem` | Navigation row with icon, label and selection. |
+| `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
+| `FontIcon` | Segoe Fluent Icons symbol. |
+| `IconButton` | 32 px icon-only button. |
 
-## Design
-
-- Tokens live in `crates/ui/src/theme.rs`: one `Theme` struct with light and
-  dark color palettes. `background` is the opaque base, `surface` is the
-  transparent frame, `layer` is the page and `card` is one step above it.
-  Components use the size that suits each control.
-- Components read the theme from GPUI's global state. `vitral_ui::init` installs
-  the palette for the current Windows appearance; `theme::set_mode` switches
-  palettes. The app root picks the system font with `.ui_font()`; headings add
-  `.display_font()`.
-- The app imports `vitral_ui::prelude::*` and builds with the same fluent API as GPUI.
-- The gallery follows the WinUI Gallery layout: a navigation pane, page headers,
-  and one example card per sample. The samples are gallery content, not a component
-  contract.
-- Windows-first, designed for Windows 11, with an opaque window base and no
-  system-backdrop dependency.
-
-## Next steps
-
-1. Combo box and dialog.
-2. NavigationView item headers/separators and compact-mode tooltips.
-3. A virtualized list for the photo library, and a table only when an app needs one.
+Component names follow WinUI 3. Keyboard focus and activation follow Windows
+conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
+menus, and Escape closes overlays.

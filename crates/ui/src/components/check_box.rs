@@ -1,4 +1,4 @@
-//! A check box with a label, as in Windows settings.
+//! A check box with a label, composed from the ToggleButton primitive.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -10,6 +10,7 @@ use gpui::{
 };
 
 use crate::motion::{self, Recent};
+use crate::primitives::ToggleButton;
 use crate::theme::{self, Theme};
 
 thread_local! {
@@ -18,20 +19,20 @@ thread_local! {
 }
 
 /// What a check box runs when its state changes.
-pub type CheckboxHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
+pub type CheckBoxHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// A check box.
 #[derive(IntoElement)]
-pub struct Checkbox {
+pub struct CheckBox {
     id: ElementId,
     label: SharedString,
     checked: bool,
     disabled: bool,
-    on_change: Option<CheckboxHandler>,
+    on_change: Option<CheckBoxHandler>,
     refine: StyleRefinement,
 }
 
-impl Checkbox {
+impl CheckBox {
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -59,13 +60,13 @@ impl Checkbox {
     }
 }
 
-impl Styled for Checkbox {
+impl Styled for CheckBox {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.refine
     }
 }
 
-impl RenderOnce for Checkbox {
+impl RenderOnce for CheckBox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let id = self.id;
@@ -122,10 +123,11 @@ impl RenderOnce for Checkbox {
                 .into_any_element(),
         };
 
-        let mut row = div()
-            .id(id)
+        let label = self.label;
+        let mut row = ToggleButton::new(id, checked)
             .role(Role::CheckBox)
-            .aria_toggled(checked.into())
+            .accessibility_label(label.clone())
+            .disabled(disabled)
             .flex()
             .flex_none()
             .items_center()
@@ -138,23 +140,21 @@ impl RenderOnce for Checkbox {
                 theme.text
             })
             .child(mark)
-            .child(self.label);
+            .child(label);
 
         if !disabled {
             row = row
-                .focusable()
-                .tab_stop(true)
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
-                .cursor_pointer()
-                .on_click(move |_, window, cx| {
-                    LAST_TOGGLE.with_borrow_mut(|last| {
-                        last.note(window.window_handle().window_id(), &toggle_id)
-                    });
-                    if let Some(handler) = &on_change {
-                        handler(!checked, window, cx);
-                    }
-                });
+                .cursor_pointer();
         }
+        row = row.on_change(move |next, window, cx| {
+            LAST_TOGGLE.with_borrow_mut(|last| {
+                last.note(window.window_handle().window_id(), &toggle_id);
+            });
+            if let Some(handler) = &on_change {
+                handler(next, window, cx);
+            }
+        });
 
         row.style().refine(&self.refine);
         row
