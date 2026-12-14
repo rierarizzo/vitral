@@ -140,8 +140,8 @@ impl Render for DropDownButton {
             .items_center()
             .justify_center()
             .gap(px(6.))
-            .rounded(px(6.))
-            .text_size(px(12.))
+            .rounded(px(8.))
+            .text_size(px(13.))
             .text_color(theme.text_muted)
             .cursor_pointer()
             .hover(move |button| button.bg(hover).text_color(theme.text))
@@ -232,10 +232,11 @@ impl DropDownButton {
             .flex()
             .flex_col()
             .p(px(4.))
-            .rounded(px(8.))
+            .rounded(px(12.))
             .bg(theme.overlay)
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_strong)
+            .shadow(vec![theme::overlay_shadow(&theme)])
             .text_size(px(13.))
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -297,7 +298,7 @@ impl DropDownButton {
                     .px(px(8.))
                     .flex()
                     .items_center()
-                    .rounded(px(4.))
+                    .rounded(px(6.))
                     .text_color(if danger {
                         theme.danger_text
                     } else {

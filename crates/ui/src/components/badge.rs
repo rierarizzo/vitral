@@ -5,7 +5,7 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 
-use crate::theme::Theme;
+use crate::theme::{self, Theme};
 
 /// How a [`Badge`] reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,15 +55,18 @@ impl RenderOnce for Badge {
             BadgeVariant::Danger => (theme.danger_text, theme.danger_text),
             BadgeVariant::Success => (theme.success, theme.success),
         };
-        let fill = Rgba { a: 0.14, ..base };
+        let fill = match self.variant {
+            BadgeVariant::Accent => theme::accent_soft(theme),
+            _ => Rgba { a: 0.12, ..base },
+        };
 
         let mut badge = div()
             .flex_none()
-            .h(px(20.))
-            .px(px(8.))
+            .h(px(22.))
+            .px(px(9.))
             .flex()
             .items_center()
-            .rounded(px(4.))
+            .rounded(px(999.))
             .bg(fill)
             .text_size(px(11.))
             .font_weight(FontWeight::SEMIBOLD)

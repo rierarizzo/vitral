@@ -1,6 +1,7 @@
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement, ParentElement, Render,
-    Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
+    AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement, ParentElement, PathBuilder,
+    Point, Render, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, size, solid_background,
 };
 use gpui_platform::application;
 use vitral_ui::prelude::*;
@@ -298,7 +299,7 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .w(px(360.))
+            .w_full()
             .child(
                 div()
                     .flex()
@@ -351,52 +352,84 @@ impl Gallery {
             .flex()
             .flex_col()
             .gap(px(12.))
-            .w(px(360.))
+            .w_full()
             .child(progress_row(theme, "Importando fotos", 0.64))
             .child(progress_row(theme, "Subiendo a la nube", 0.18));
 
         div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(28.))
             .w_full()
-            .child(header(
-                theme,
-                "Componentes",
-                "Todo lo que Vitral dibuja hoy, en un solo lugar.",
-            ))
+            .child(hero(theme))
             .child(
-                Card::new()
-                    .title("Botones")
-                    .description("Cinco variantes y dos tamaños. El acento es la acción principal.")
-                    .child(row)
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap(px(24.))
+                    .w_full()
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .text_color(subtles)
-                            .child(format!("Clics en Guardar: {}", self.clicks)),
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(320.))
+                            .gap(px(24.))
+                            .child(section(
+                                theme,
+                                "01",
+                                "Acciones",
+                                "5 variantes",
+                                Card::new()
+                                    .description("El cobre se reserva para la acción principal; el resto mantiene la calma.")
+                                    .child(row)
+                                    .child(
+                                        div()
+                                            .text_size(px(12.))
+                                            .text_color(subtles)
+                                            .child(format!("Clics en Guardar: {}", self.clicks)),
+                                    ),
+                            ))
+                            .child(section(
+                                theme,
+                                "03",
+                                "Selección",
+                                "teclado + puntero",
+                                Card::new()
+                                    .description("Estados claros, movimiento breve y foco siempre visible.")
+                                    .child(selection),
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(320.))
+                            .gap(px(24.))
+                            .child(section(
+                                theme,
+                                "02",
+                                "Estado",
+                                "etiquetas + progreso",
+                                Card::new()
+                                    .description("Etiquetas suaves y progreso legible, sin ruido visual.")
+                                    .child(badges)
+                                    .child(progress),
+                            ))
+                            .child(section(
+                                theme,
+                                "04",
+                                "Entrada",
+                                "campos reales",
+                                Card::new()
+                                    .description("Controles compactos con suficiente aire para trabajar con precisión.")
+                                    .child(fields)
+                                    .child(slider)
+                                    .child(view),
+                            )),
                     ),
-            )
-            .child(
-                Card::new()
-                    .title("Selección")
-                    .description("Casillas y conmutadores, con su estado deshabilitado.")
-                    .child(selection),
-            )
-            .child(
-                Card::new()
-                    .title("Entrada")
-                    .description("Campos de texto reales, un deslizador y un control segmentado.")
-                    .child(fields)
-                    .child(slider)
-                    .child(view),
-            )
-            .child(
-                Card::new()
-                    .title("Estado")
-                    .description("Etiquetas para estados cortos y barras para el progreso.")
-                    .child(badges)
-                    .child(progress),
             )
             .into_any_element()
     }
@@ -414,33 +447,80 @@ impl Gallery {
             .child(swatch(theme, "Peligro", theme.danger))
             .child(swatch(theme, "Éxito", theme.success));
 
+        let light = div()
+            .flex()
+            .flex_wrap()
+            .gap(px(16.))
+            .child(light_sample(theme, "Cobre · acción", theme.accent))
+            .child(light_sample(
+                theme,
+                "Turquesa · reflejo",
+                theme::refraction(theme),
+            ))
+            .child(light_sample(
+                theme,
+                "Cobre suave · selección",
+                theme::accent_soft(theme),
+            ));
+
         let radii = div()
             .flex()
             .items_end()
             .gap(px(16.))
             .child(radius_sample(theme, "4", px(4.)))
             .child(radius_sample(theme, "8", px(8.)))
-            .child(radius_sample(theme, "12", px(12.)));
+            .child(radius_sample(theme, "12", px(12.)))
+            .child(radius_sample(theme, "16", px(16.)));
 
         let type_scale = div()
             .flex()
             .flex_col()
             .gap(px(10.))
-            .child(type_row(theme, "24 semibold", 24., FontWeight::SEMIBOLD))
-            .child(type_row(theme, "20 semibold", 20., FontWeight::SEMIBOLD))
-            .child(type_row(theme, "15 semibold", 15., FontWeight::SEMIBOLD))
-            .child(type_row(theme, "14 regular", 14., FontWeight::NORMAL))
-            .child(type_row(theme, "12 regular", 12., FontWeight::NORMAL));
+            .child(type_row(
+                theme,
+                "Display · 32 semibold",
+                32.,
+                FontWeight::SEMIBOLD,
+                true,
+            ))
+            .child(type_row(
+                theme,
+                "Título · 16 semibold",
+                16.,
+                FontWeight::SEMIBOLD,
+                false,
+            ))
+            .child(type_row(
+                theme,
+                "Cuerpo · 14 regular",
+                14.,
+                FontWeight::NORMAL,
+                false,
+            ))
+            .child(type_row(
+                theme,
+                "Apoyo · 12 regular",
+                12.,
+                FontWeight::NORMAL,
+                false,
+            ))
+            .child(type_row(
+                theme,
+                "Metadatos · 11 medium",
+                11.,
+                FontWeight::MEDIUM,
+                false,
+            ));
 
         div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(24.))
             .w_full()
-            .child(header(
+            .child(page_header(
                 theme,
                 "Fundamentos",
-                "La paleta, los radios y la escala tipográfica detrás de cada componente.",
+                "Los tokens que sostienen el carácter: superficie, luz, forma y voz.",
             ))
             .child(
                 Card::new()
@@ -450,53 +530,82 @@ impl Gallery {
             )
             .child(
                 Card::new()
+                    .title("Luz")
+                    .description("El cobre conduce la acción; el turquesa solo aparece como reflejo.")
+                    .child(light),
+            )
+            .child(
+                Card::new()
                     .title("Radios")
-                    .description("De los controles a las superficies.")
+                    .description("De los controles a las superficies: una jerarquía corta y consistente.")
                     .child(radii),
             )
             .child(
                 Card::new()
                     .title("Tipografía")
-                    .description("Segoe UI Variable Text del sistema; Inter incluida como alternativa (SIL OFL 1.1).")
+                    .description("Segoe UI Variable Display para titulares y Text para la interfaz; Inter queda como alternativa (SIL OFL 1.1).")
                     .child(type_scale),
             )
             .into_any_element()
     }
 
     fn about_page(&mut self, theme: &Theme) -> AnyElement {
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .text_size(px(14.))
-            .text_color(theme.text_muted)
-            .child(
-                div().child(
-                    "Vitral es un sistema de diseño pequeño para GPUI, pensado primero para Windows.                      Toma la claridad de WinUI 3 y la calma visual de Arke: superficies planas,                      líneas finas y un naranja cálido como única señal.",
-                ),
-            )
-            .child(
-                div().child(
-                    "Los tokens viven en un Theme global. Un componente nunca escribe un color ni                      un radio a mano: los lee del tema, así que cambiar de claro a oscuro es una                      sola llamada.",
-                ),
-            )
-            .child(
-                div().child(
-                    "La galería que estás viendo importa vitral_ui::prelude::* y construye cada                      pieza con la misma API fluida de GPUI.",
-                ),
-            );
-
         div()
             .flex()
             .flex_col()
-            .gap(px(20.))
+            .gap(px(24.))
             .w_full()
-            .child(header(
+            .child(page_header(
                 theme,
                 "Acerca de Vitral",
-                "Un toolkit de UI Rust para Windows.",
+                "Un sistema de componentes para GPUI, hecho para Windows y con opiniones propias.",
             ))
-            .child(Card::new().title("Qué es").child(body))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(16.))
+                    .child(principle(
+                        theme,
+                        "01",
+                        "Precisión",
+                        "Controles nativos de Windows, foco visible y estados que no mienten.",
+                    ))
+                    .child(principle(
+                        theme,
+                        "02",
+                        "Calma",
+                        "Una sola señal de color a la vez; el resto sostiene la lectura.",
+                    ))
+                    .child(principle(
+                        theme,
+                        "03",
+                        "Carácter",
+                        "Cobre, turquesa y geometría de vitral, aplicados con moderación.",
+                    )),
+            )
+            .child(
+                Card::new()
+                    .child(
+                        div()
+                            .display_font()
+                            .text_size(px(24.))
+                            .line_height(px(32.))
+                            .child("La luz es un acento, no un efecto."),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .max_w(px(660.))
+                            .text_size(px(14.))
+                            .line_height(px(22.))
+                            .text_color(theme.text_muted)
+                            .child("Vitral parte de la claridad de Fluent y la reinterpreta con una identidad inspirada en vidrio y luz. Las superficies permanecen opacas y legibles; el color aparece donde ayuda a decidir.")
+                            .child("Los tokens semánticos mantienen coherentes los componentes y permiten cambiar de claro a oscuro con una sola llamada. Cada pieza se construye con la misma API fluida de GPUI."),
+                    ),
+            )
             .into_any_element()
     }
 }
@@ -537,36 +646,356 @@ impl Render for Gallery {
 }
 
 fn app_mark(theme: &Theme) -> impl IntoElement {
+    let refracted = theme::refraction(theme);
+    let pane = |color: gpui::Rgba| div().size(px(8.)).rounded(px(2.)).bg(color);
+
     div()
         .size(px(18.))
         .flex_none()
         .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(4.))
-        .bg(theme.accent)
-        .text_size(px(9.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.on_accent)
-        .child("V")
+        .flex_wrap()
+        .gap(px(2.))
+        .children([
+            pane(theme.accent),
+            pane(gpui::Rgba {
+                a: 0.55,
+                ..refracted
+            }),
+            pane(gpui::Rgba {
+                a: 0.45,
+                ..theme.accent
+            }),
+            pane(refracted),
+        ])
 }
 
-fn header(theme: &Theme, title: &'static str, subtitle: &'static str) -> impl IntoElement {
+fn eyebrow(theme: &Theme, label: &'static str) -> impl IntoElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(
+            div()
+                .w(px(18.))
+                .h(px(3.))
+                .rounded(px(999.))
+                .bg(theme.accent),
+        )
+        .child(
+            div()
+                .w(px(8.))
+                .h(px(3.))
+                .rounded(px(999.))
+                .bg(theme::refraction(theme)),
+        )
+        .child(
+            div()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.accent)
+                .child(label),
+        )
+}
+
+fn chip(theme: &Theme, label: &'static str, dot: gpui::Rgba) -> impl IntoElement {
+    div()
+        .h(px(24.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .rounded(px(999.))
+        .border_1()
+        .border_color(theme.line)
+        .text_size(px(11.))
+        .text_color(theme.text_muted)
+        .child(div().size(px(5.)).rounded(px(999.)).bg(dot))
+        .child(label)
+}
+
+fn hero(theme: &Theme) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_wrap()
+        .items_end()
+        .justify_between()
+        .gap(px(28.))
+        .w_full()
+        .pb(px(4.))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .flex_1()
+                .min_w(px(340.))
+                .child(eyebrow(theme, "VITRAL / PRISM · 01"))
+                .child(
+                    div()
+                        .display_font()
+                        .text_size(px(42.))
+                        .line_height(px(46.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Un sistema con luz propia"),
+                )
+                .child(
+                    div()
+                        .max_w(px(540.))
+                        .text_size(px(15.))
+                        .line_height(px(22.))
+                        .text_color(theme.text_muted)
+                        .child("La claridad de Fluent, la calma de Windows y el carácter de un taller de vidrio. Componentes para GPUI con una sola señal de color a la vez."),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(6.))
+                        .child(chip(theme, "Fluent 2", theme.accent))
+                        .child(chip(theme, "Windows 11", theme::refraction(theme)))
+                        .child(chip(theme, "GPUI 0.3", theme.text_subtle)),
+                ),
+        )
+        .child(glass_study(theme))
+}
+
+fn page_header(theme: &Theme, title: &'static str, subtitle: &'static str) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(12.))
+        .pb(px(4.))
+        .child(eyebrow(theme, "VITRAL / PRISM"))
         .child(
             div()
-                .text_size(px(24.))
+                .display_font()
+                .text_size(px(32.))
+                .line_height(px(38.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(14.))
+                .max_w(px(620.))
+                .text_size(px(15.))
+                .line_height(px(22.))
                 .text_color(theme.text_muted)
                 .child(subtitle),
+        )
+}
+
+fn section(
+    theme: &Theme,
+    index: &'static str,
+    title: &'static str,
+    note: &'static str,
+    content: impl IntoElement,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme.accent)
+                        .child(index),
+                )
+                .child(div().w(px(16.)).h(px(1.)).bg(gpui::Rgba {
+                    a: 0.35,
+                    ..theme.accent
+                }))
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .child(div().flex_1().h(px(1.)).bg(theme.line))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_subtle)
+                        .child(note),
+                ),
+        )
+        .child(content)
+}
+
+fn glass_study(theme: &Theme) -> impl IntoElement {
+    let copper = theme.accent;
+    let teal = theme::refraction(theme);
+    let seam = theme.background;
+    let lit = [
+        copper,
+        gpui::Rgba { a: 0.82, ..teal },
+        theme.wash_strong,
+        theme::accent_soft(theme),
+    ];
+    let cool = gpui::Rgba { a: 0.30, ..teal };
+    let warm = gpui::Rgba { a: 0.28, ..copper };
+
+    div()
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .w(px(252.))
+        .child(
+            div()
+                .h(px(150.))
+                .rounded(px(18.))
+                .overflow_hidden()
+                .bg(linear_gradient(
+                    135.,
+                    linear_color_stop(theme.overlay, 0.),
+                    linear_color_stop(theme::blend(theme.overlay, copper, 0.08), 1.),
+                ))
+                .border_1()
+                .border_color(theme.line_strong)
+                .shadow(vec![theme::overlay_shadow(theme)])
+                .child(
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            let x = bounds.origin.x;
+                            let y = bounds.origin.y;
+                            let width = bounds.size.width;
+                            let height = bounds.size.height;
+
+                            diamond(
+                                window,
+                                point(x + width * 0.63, y + height * 0.5),
+                                60.,
+                                46.,
+                                lit,
+                                seam,
+                            );
+                            diamond(
+                                window,
+                                point(x + width * 0.18, y + height * 0.32),
+                                23.,
+                                18.,
+                                [cool; 4],
+                                seam,
+                            );
+                            diamond(
+                                window,
+                                point(x + width * 0.24, y + height * 0.78),
+                                14.,
+                                11.,
+                                [warm; 4],
+                                seam,
+                            );
+                        },
+                    )
+                    .size_full(),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .justify_between()
+                .text_size(px(10.))
+                .text_color(theme.text_subtle)
+                .child("ESTUDIO DE LUZ")
+                .child("01 / 03"),
+        )
+}
+
+fn diamond(
+    window: &mut Window,
+    center: Point<gpui::Pixels>,
+    half_width: f32,
+    half_height: f32,
+    colors: [gpui::Rgba; 4],
+    seam: gpui::Rgba,
+) {
+    let top = point(center.x, center.y - px(half_height));
+    let right = point(center.x + px(half_width), center.y);
+    let bottom = point(center.x, center.y + px(half_height));
+    let left = point(center.x - px(half_width), center.y);
+
+    for (corners, color) in [
+        ([top, right, center], colors[0]),
+        ([right, bottom, center], colors[1]),
+        ([bottom, left, center], colors[2]),
+        ([left, top, center], colors[3]),
+    ] {
+        facet(window, corners, color);
+    }
+    seam_line(window, left, right, seam);
+    seam_line(window, top, bottom, seam);
+}
+
+fn facet(window: &mut Window, corners: [Point<gpui::Pixels>; 3], color: gpui::Rgba) {
+    let [a, b, c] = corners;
+    let mut builder = PathBuilder::fill();
+    builder.move_to(a);
+    builder.line_to(b);
+    builder.line_to(c);
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, solid_background(color));
+    }
+}
+
+fn seam_line(
+    window: &mut Window,
+    from: Point<gpui::Pixels>,
+    to: Point<gpui::Pixels>,
+    color: gpui::Rgba,
+) {
+    let mut builder = PathBuilder::stroke(px(1.5));
+    builder.move_to(from);
+    builder.line_to(to);
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, solid_background(color));
+    }
+}
+
+fn principle(
+    theme: &Theme,
+    index: &'static str,
+    title: &'static str,
+    body: &'static str,
+) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .flex_1()
+        .min_w(px(220.))
+        .p(px(18.))
+        .rounded(px(14.))
+        .bg(theme.card)
+        .border_1()
+        .border_color(theme.line)
+        .child(
+            div()
+                .text_size(px(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.accent)
+                .child(index),
+        )
+        .child(
+            div()
+                .text_size(px(16.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(
+            div()
+                .text_size(px(13.))
+                .line_height(px(19.))
+                .text_color(theme.text_muted)
+                .child(body),
         )
 }
 
@@ -626,23 +1055,49 @@ fn radius_sample(theme: &Theme, label: &'static str, radius: gpui::Pixels) -> im
         )
 }
 
-fn type_row(theme: &Theme, label: &'static str, size: f32, weight: FontWeight) -> impl IntoElement {
+fn type_row(
+    theme: &Theme,
+    label: &'static str,
+    size: f32,
+    weight: FontWeight,
+    display: bool,
+) -> impl IntoElement {
+    let sample = div()
+        .text_size(px(size))
+        .font_weight(weight)
+        .child("Vitral");
     div()
         .flex()
         .items_baseline()
         .gap(px(12.))
-        .child(
-            div()
-                .text_size(px(size))
-                .font_weight(weight)
-                .child("Vitral UI"),
-        )
+        .child(if display {
+            sample.display_font().into_any_element()
+        } else {
+            sample.into_any_element()
+        })
         .child(
             div()
                 .text_size(px(11.))
                 .text_color(theme.text_subtle)
                 .child(label),
         )
+}
+
+fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .w(px(150.))
+        .child(
+            div()
+                .h(px(64.))
+                .rounded(px(12.))
+                .bg(color)
+                .border_1()
+                .border_color(theme.line),
+        )
+        .child(div().text_size(px(12.)).child(label))
 }
 
 fn main() {

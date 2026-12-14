@@ -80,7 +80,7 @@ impl RenderOnce for Segmented {
             .flex()
             .gap(px(2.))
             .p(px(2.))
-            .rounded(px(8.))
+            .rounded(px(10.))
             .bg(theme.segment_track);
 
         for (ix, item) in self.items.into_iter().enumerate() {
@@ -91,13 +91,13 @@ impl RenderOnce for Segmented {
                 .role(Role::RadioButton)
                 .aria_toggled(is_selected.into())
                 .flex_none()
-                .h(px(26.))
+                .h(px(28.))
                 .px(px(12.))
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(6.))
-                .text_size(px(12.))
+                .rounded(px(8.))
+                .text_size(px(13.))
                 .text_color(if is_selected {
                     theme.text
                 } else {

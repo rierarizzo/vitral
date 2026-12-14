@@ -47,7 +47,7 @@ pub mod prelude {
         FontIcon, IconButton, MenuFlyoutItem, NavigationView, NavigationViewItem, ProgressBar,
         Segmented, Slider, Switch, TextField, TitleBar,
     };
-    pub use crate::theme::{Theme, ThemeMode, UiFont};
+    pub use crate::theme::{DisplayFont, Theme, ThemeMode, UiFont};
     pub use gpui::prelude::*;
 }
 

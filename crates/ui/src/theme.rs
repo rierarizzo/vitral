@@ -1,8 +1,8 @@
 //! Design tokens: colors, spacing, radii and type sizes.
 //!
-//! The palette follows WinUI 3 on an opaque window base. The title bar and navigation
-//! pane are transparent, the page is a translucent layer on top, and cards add one more
-//! layer. Text, lines and fills are alpha colors so the layers composite cleanly.
+//! Fluent-inspired layering with Vitral's own copper-and-teal identity. The title bar
+//! and navigation pane are transparent, the page is a translucent layer on top, and cards
+//! add one more layer. Text, lines and fills are alpha colors so the layers composite cleanly.
 //!
 //! Components never hard-code a color; they read [`Theme`] from GPUI's global state
 //! through [`Theme::global`]. Heights, radii and type sizes are fixed per control; the
@@ -96,67 +96,106 @@ impl Theme {
     pub fn light() -> Self {
         Self {
             mode: ThemeMode::Light,
-            background: rgb(0xf3f3f3),
+            background: rgb(0xf4f3f0),
             surface: rgba(0x00000000),
-            layer: rgba(0xffffff52),
-            card: rgba(0xffffffb3),
-            overlay: rgb(0xffffff),
-            text: rgb(0x1a1a1a),
-            text_muted: rgba(0x1a1a1ac2),
-            text_subtle: rgba(0x1a1a1a8f),
-            text_disabled: rgba(0x1a1a1a5c),
-            line: rgba(0x1a1a1a14),
-            line_strong: rgba(0x1a1a1a29),
-            wash: rgba(0x1a1a1a0a),
-            wash_strong: rgba(0x1a1a1a14),
-            accent: rgb(0x7057d8),
-            accent_hover: rgb(0x8169e3),
-            accent_pressed: rgb(0x5f46c6),
+            layer: rgba(0xffffff70),
+            card: rgba(0xffffffd9),
+            overlay: rgb(0xfffcfa),
+            text: rgb(0x1c2026),
+            text_muted: rgba(0x1c2026c2),
+            text_subtle: rgba(0x1c2026a3),
+            text_disabled: rgba(0x1c20265c),
+            line: rgba(0x27344414),
+            line_strong: rgba(0x27344429),
+            wash: rgba(0x27344408),
+            wash_strong: rgba(0x27344412),
+            accent: rgb(0x9c4728),
+            accent_hover: rgb(0x84391f),
+            accent_pressed: rgb(0x6f301b),
             on_accent: rgb(0xffffff),
-            signal_line: rgba(0x7057d899),
+            signal_line: rgba(0x9c472899),
             danger: rgb(0xc42b1c),
             danger_hover: rgb(0xd13a2b),
             danger_pressed: rgb(0xa82417),
             danger_text: rgb(0xc42b1c),
             on_danger: rgb(0xffffff),
-            success: rgb(0x0f7b0f),
-            fill_disabled: rgba(0x1a1a1a14),
-            segment_track: rgba(0x1a1a1a0f),
-            segment_thumb: rgb(0xffffff),
+            success: rgb(0x247657),
+            fill_disabled: rgba(0x27344414),
+            segment_track: rgba(0x2734440c),
+            segment_thumb: rgb(0xfffcfa),
         }
     }
 
     pub fn dark() -> Self {
         Self {
             mode: ThemeMode::Dark,
-            background: rgb(0x202020),
+            background: rgb(0x181818),
             surface: rgba(0x00000000),
             layer: rgba(0xffffff0a),
-            card: rgba(0xffffff0e),
-            overlay: rgb(0x2b2d39),
-            text: rgb(0xf1f1f2),
-            text_muted: rgba(0xf1f1f2c7),
-            text_subtle: rgba(0xf1f1f299),
-            text_disabled: rgba(0xf1f1f25c),
+            card: rgba(0xffffff12),
+            overlay: rgb(0x2a2a2a),
+            text: rgb(0xf2f2f2),
+            text_muted: rgba(0xf2f2f2c7),
+            text_subtle: rgba(0xf2f2f2a3),
+            text_disabled: rgba(0xf2f2f25c),
             line: rgba(0xffffff14),
             line_strong: rgba(0xffffff29),
             wash: rgba(0xffffff0a),
-            wash_strong: rgba(0xffffff14),
-            accent: rgb(0xb5adeb),
-            accent_hover: rgb(0xc7c0f5),
-            accent_pressed: rgb(0xa49bdd),
-            on_accent: rgb(0x1a1426),
-            signal_line: rgba(0xb5adeb99),
+            wash_strong: rgba(0xffffff12),
+            accent: rgb(0xf0a873),
+            accent_hover: rgb(0xffc18c),
+            accent_pressed: rgb(0xd98e58),
+            on_accent: rgb(0x2b170d),
+            signal_line: rgba(0xf0a87399),
             danger: rgb(0xc42b1c),
             danger_hover: rgb(0xd13a2b),
             danger_pressed: rgb(0xa82417),
             danger_text: rgb(0xff99a4),
             on_danger: rgb(0xffffff),
-            success: rgb(0x6ccb5f),
-            fill_disabled: rgba(0xffffff1a),
+            success: rgb(0x79cda0),
+            fill_disabled: rgba(0xffffff14),
             segment_track: rgba(0x00000040),
-            segment_thumb: rgb(0x3b3d49),
+            segment_thumb: rgb(0x3a3a3a),
         }
+    }
+}
+
+/// A quiet accent fill for selected rows and status labels.
+pub fn accent_soft(theme: &Theme) -> Rgba {
+    Rgba {
+        a: match theme.mode {
+            ThemeMode::Light => 0.10,
+            ThemeMode::Dark => 0.12,
+        },
+        ..theme.accent
+    }
+}
+
+/// The decorative second pane of Vitral's brand; not a status or text color.
+pub fn refraction(theme: &Theme) -> Rgba {
+    match theme.mode {
+        ThemeMode::Light => rgb(0x167d78),
+        ThemeMode::Dark => rgb(0x75d2c8),
+    }
+}
+
+/// Elevation for floating surfaces; ordinary cards stay flat.
+pub fn overlay_shadow(theme: &Theme) -> BoxShadow {
+    BoxShadow {
+        color: Rgba {
+            r: 0.,
+            g: 0.,
+            b: 0.,
+            a: match theme.mode {
+                ThemeMode::Light => 0.16,
+                ThemeMode::Dark => 0.32,
+            },
+        }
+        .into(),
+        offset: point(px(0.), px(8.)),
+        blur_radius: px(24.),
+        spread_radius: px(0.),
+        inset: false,
     }
 }
 
@@ -189,6 +228,23 @@ pub trait UiFont: Styled + Sized {
 
 impl<T: Styled> UiFont for T {}
 
+/// The display face Windows 11 ships: Segoe UI Variable Display. Use it for page
+/// titles and large statements, not for body text.
+pub fn display_font() -> SharedString {
+    "Segoe UI Variable Display".into()
+}
+
+/// Applies the display font; pairs with the UI font, which children still inherit.
+pub trait DisplayFont: Styled + Sized {
+    #[must_use]
+    fn display_font(mut self) -> Self {
+        self.text_style().font_family = Some(display_font());
+        self
+    }
+}
+
+impl<T: Styled> DisplayFont for T {}
+
 /// Installs the dark theme.
 pub fn init(cx: &mut App) {
     cx.set_global(Theme::dark());
@@ -202,6 +258,12 @@ pub fn set_mode(cx: &mut App, mode: ThemeMode) {
 /// Mixes two colors: `t` 0 gives `a`, 1 gives `b`. Values outside 0..1 are clamped.
 pub fn blend(a: Rgba, b: Rgba, t: f32) -> Rgba {
     let t = t.clamp(0., 1.);
+    if t == 0. {
+        return a;
+    }
+    if t == 1. {
+        return b;
+    }
     Rgba {
         r: a.r + (b.r - a.r) * t,
         g: a.g + (b.g - a.g) * t,
@@ -333,6 +395,24 @@ mod tests {
     }
 
     #[test]
+    fn prism_accents_stay_distinct_and_subtle() {
+        for theme in [Theme::light(), Theme::dark()] {
+            assert_ne!(theme.accent, refraction(&theme));
+            assert!(accent_soft(&theme).a > 0.);
+            assert!(accent_soft(&theme).a < 0.2);
+        }
+    }
+
+    #[test]
+    fn the_dark_palette_stays_neutral() {
+        let dark = Theme::dark();
+        for color in [dark.background, dark.overlay, dark.text, dark.segment_thumb] {
+            assert_eq!(color.r, color.g);
+            assert_eq!(color.g, color.b);
+        }
+    }
+
+    #[test]
     fn blend_mixes_colors_and_clamps() {
         let black = rgb(0x000000);
         let white = rgb(0xffffff);
@@ -340,6 +420,11 @@ mod tests {
         assert_eq!(blend(black, white, 1.), white);
         assert_eq!(blend(black, white, 2.), white);
         assert!((blend(black, white, 0.5).r - 0.5).abs() < 1e-6);
+
+        let off = rgba(0xdde8ff29);
+        let on = rgb(0xf0a873);
+        assert_eq!(blend(off, on, 0.), off);
+        assert_eq!(blend(off, on, 1.), on);
     }
 
     #[test]

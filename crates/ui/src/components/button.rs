@@ -124,8 +124,13 @@ impl RenderOnce for Button {
             (ButtonVariant::Accent, false) => el.bg(theme.accent),
             (ButtonVariant::Danger, false) => el.bg(theme.danger),
             (ButtonVariant::Accent | ButtonVariant::Danger, true) => el.bg(theme.fill_disabled),
-            (ButtonVariant::Standard, true) => el.border_1().border_color(theme.line),
-            (ButtonVariant::Standard, false) => el.border_1().border_color(theme.line_strong),
+            (ButtonVariant::Standard, true) => el
+                .bg(theme.fill_disabled)
+                .border_1()
+                .border_color(theme.line),
+            (ButtonVariant::Standard, false) => {
+                el.bg(theme.wash).border_1().border_color(theme.line_strong)
+            }
             (ButtonVariant::DangerOutline, true) => el.border_1().border_color(theme.line),
             (ButtonVariant::DangerOutline, false) => el.border_1().border_color(theme.danger_text),
             (ButtonVariant::Subtle, _) => el,

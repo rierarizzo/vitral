@@ -2,11 +2,13 @@
 
 A Windows-first UI toolkit for Rust, built directly on
 [GPUI](https://github.com/zed-industries/gpui). Clean surfaces, quiet
-interaction, and a WinUI-inspired look without the bloat.
+interaction, and a WinUI-inspired foundation with a glass-and-light identity of
+its own.
 
 No `gpui-kit`, no `gpui-base`, no web view: only `gpui` and its platform crate.
-The palette follows WinUI 3 on an opaque window: a transparent frame, a page
-layer, translucent cards, and a lavender accent with a red danger color.
+The palette keeps Fluent's clear layering on an opaque window and adds Vitral
+Prism's own identity: neutral graphite surfaces, a warm copper accent and a
+restrained teal refraction for brand moments.
 
 ## Workspace
 
@@ -45,7 +47,7 @@ ClearType; the palette and its layers composite over the opaque base.
 | `NavigationView` | WinUI-style pane: pane title, hamburger toggle, items with icons and selection, footer; slides down to a 48 px rail. |
 | `NavigationViewItem` | One navigation row: icon, label, selected state and click handler. |
 | `DropDownButton` | Button that opens an anchored `MenuFlyoutItem` menu, fading in; light-dismiss and Escape close it. |
-| `FontIcon` | A Segoe MDL2 symbol, like WinUI's `FontIcon`. |
+| `FontIcon` | A Segoe Fluent Icons symbol, like WinUI 3's `FontIcon`. |
 | `IconButton` | A 32 px icon-only button with an accessible label, hover, focus ring and a press squish. |
 
 `TextField` and `DropDownButton` are views: `let field = cx.new(|cx| TextField::new(cx, "Search"));`.
@@ -94,8 +96,11 @@ figures (`tnum`) so numbers keep one width. Where that family is absent, the tex
 system falls back to its UI font. Inter is still bundled in
 `crates/ui/assets/fonts` under the SIL Open Font License 1.1 and registered by
 `vitral_ui::init`, so `.font_family("Inter")` remains available. Call `.ui_font()`
-on the app's root element; children inherit the family and features.
-`FontIcon` still uses Segoe MDL2 Assets for symbols.
+on the app's root element; children inherit the family and features. Page titles
+call `.display_font()` for Segoe UI Variable Display, the optical size Windows 11
+uses for large type.
+`FontIcon` uses Segoe Fluent Icons, the WinUI 3 symbol font that ships with
+Windows 11, so glyphs match the rest of the shell.
 
 ## Design
 
@@ -106,14 +111,17 @@ on the app's root element; children inherit the family and features.
   fields; components use the size that suits each control.
 - Components read the theme from GPUI's global state. `vitral_ui::init` registers
   the bundled Inter faces and installs the theme; `theme::set_mode` switches
-  palettes. The app root picks the system font with `.ui_font()`.
+  palettes. The app root picks the system font with `.ui_font()`; headings add
+  `.display_font()`.
 - The app imports `vitral_ui::prelude::*` and builds with the same fluent API as GPUI.
+- The gallery is the reference for Vitral's voice: an editorial hero, numbered
+  sections and a faceted light study. The facets are gallery decoration, not a
+  component contract.
 - Windows-first, designed for Windows 11, with an opaque window base and no
   system-backdrop dependency.
 
 ## Next steps
 
-1. Read the Windows system accent and update the token palette from it.
-2. Combo box and dialog.
-3. NavigationView item headers/separators and compact-mode tooltips.
-4. A virtualized list for the photo library, and a table only when an app needs one.
+1. Combo box and dialog.
+2. NavigationView item headers/separators and compact-mode tooltips.
+3. A virtualized list for the photo library, and a table only when an app needs one.

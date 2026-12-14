@@ -1,4 +1,4 @@
-//! A left navigation pane, modelled on WinUI's `NavigationView`.
+//! A Fluent-style navigation pane with Vitral's tinted, icon-led selection.
 //!
 //! Expanded, it shows a pane title, labeled items and a footer. Collapsed, it becomes a
 //! 48 px rail of icons with a built-in hamburger to open it again (WinUI's compact
@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, Window, div, prelude::*, px,
+    RenderOnce, Rgba, Role, SharedString, Window, div, prelude::*, px,
 };
 
 use crate::components::IconButton;
@@ -313,7 +313,19 @@ impl RenderOnce for NavigationViewItem {
         let selected = self.selected;
         let label = self.label.clone();
         let fallback = label.chars().next().unwrap_or('•').to_string();
-        let hover = theme.wash;
+        let selected_fill = theme::accent_soft(&theme);
+        let selected_border = Rgba {
+            a: 0.20,
+            ..theme.accent
+        };
+        let hover = if selected {
+            Rgba {
+                a: 0.20,
+                ..theme.accent
+            }
+        } else {
+            theme.wash
+        };
         let on_click = self.on_click;
         let clickable = on_click.is_some();
         let text = if selected {
@@ -321,6 +333,17 @@ impl RenderOnce for NavigationViewItem {
         } else {
             theme.text_muted
         };
+        let icon = self.icon.map(|icon| {
+            div()
+                .flex_none()
+                .text_color(if selected {
+                    theme.accent
+                } else {
+                    theme.text_muted
+                })
+                .child(icon)
+                .into_any_element()
+        });
 
         let mut item = div()
             .id(self.id)
@@ -329,10 +352,21 @@ impl RenderOnce for NavigationViewItem {
             .flex_none()
             .flex()
             .items_center()
-            .rounded(px(6.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(if selected {
+                selected_border
+            } else {
+                Rgba {
+                    a: 0.,
+                    ..theme.accent
+                }
+            })
             .text_size(px(14.))
             .text_color(text)
-            .when(selected, |item| item.bg(theme.wash_strong))
+            .when(selected, |item| {
+                item.bg(selected_fill).font_weight(FontWeight::MEDIUM)
+            })
             .when(compact, |item| item.size(px(40.)).justify_center())
             .when(!compact, |item| {
                 item.h(px(40.)).w_full().gap(px(10.)).px(px(8.))
@@ -343,22 +377,10 @@ impl RenderOnce for NavigationViewItem {
                     .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                     .cursor_pointer()
                     .hover(move |item| item.bg(hover).text_color(theme.text))
-            })
-            .when(selected, |item| {
-                item.child(
-                    div()
-                        .absolute()
-                        .left(px(if compact { 4. } else { 0. }))
-                        .top(px(12.))
-                        .w(px(3.))
-                        .h(px(16.))
-                        .rounded(px(2.))
-                        .bg(theme.accent),
-                )
             });
 
         if compact {
-            item = item.child(match self.icon {
+            item = item.child(match icon {
                 Some(icon) => icon,
                 None => div()
                     .text_size(px(13.))
@@ -367,9 +389,7 @@ impl RenderOnce for NavigationViewItem {
                     .into_any_element(),
             });
         } else {
-            item = item
-                .children(self.icon)
-                .child(div().truncate().child(label));
+            item = item.children(icon).child(div().truncate().child(label));
         }
 
         if let Some(handler) = on_click {

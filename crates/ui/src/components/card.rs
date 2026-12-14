@@ -1,8 +1,8 @@
 //! A card: a title, an optional description and content on a raised surface.
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::*, px,
+    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba, SharedString,
+    StyleRefinement, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 use crate::theme::Theme;
@@ -54,27 +54,48 @@ impl RenderOnce for Card {
                 .gap(px(2.))
                 .children(self.title.map(|title| {
                     div()
-                        .text_size(px(15.))
+                        .text_size(px(16.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title)
                 }))
                 .children(self.description.map(|description| {
                     div()
-                        .text_size(px(12.))
+                        .text_size(px(13.))
                         .text_color(theme.text_muted)
                         .child(description)
                 }))
         });
 
+        // A hairline of light along the top edge reads as glass without adding a shadow.
+        let shine = div()
+            .absolute()
+            .top_0()
+            .left(px(18.))
+            .right(px(18.))
+            .h(px(1.))
+            .bg(linear_gradient(
+                90.,
+                linear_color_stop(
+                    Rgba {
+                        a: 0.,
+                        ..theme.line_strong
+                    },
+                    0.,
+                ),
+                linear_color_stop(theme.line_strong, 1.),
+            ));
+
         let mut card = div()
+            .relative()
             .flex()
             .flex_col()
-            .gap(px(16.))
-            .p(px(20.))
-            .rounded(px(12.))
+            .gap(px(18.))
+            .p(px(22.))
+            .rounded(px(16.))
             .bg(theme.card)
             .border_1()
-            .border_color(theme.line)
+            .border_color(theme.line_strong)
+            .child(shine)
             .children(heading)
             .child(div().flex().flex_col().gap(px(12.)).children(self.children));
 

@@ -52,14 +52,14 @@ pub fn enter() -> Animation {
     Animation::new(BASE).with_easing(ease_out)
 }
 
-/// A press: narrows to 84% and springs back over [`BASE`].
+/// A press: narrows to 96% and springs back over [`BASE`].
 pub fn press() -> Animation {
     Animation::new(BASE).with_easing(press_ease)
 }
 
-/// The width factor of a press: 1 at rest, 0.84 halfway, 1 again.
+/// The width factor of a press: 1 at rest, 0.96 halfway, 1 again.
 pub fn press_ease(t: f32) -> f32 {
-    1. - 0.16 * (t * std::f32::consts::PI).sin()
+    1. - 0.04 * (t * std::f32::consts::PI).sin()
 }
 
 /// `el` at progress `t`: fades in place.
@@ -83,5 +83,6 @@ mod tests {
         assert_eq!(press_ease(0.), 1.);
         assert!((press_ease(1.) - 1.).abs() < 1e-6);
         assert!(press_ease(0.5) < 1.);
+        assert!(press_ease(0.5) > 0.95);
     }
 }

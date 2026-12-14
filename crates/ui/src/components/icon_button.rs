@@ -103,7 +103,7 @@ impl RenderOnce for IconButton {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(6.))
+            .rounded(px(8.))
             .text_color(if disabled {
                 theme.text_disabled
             } else {

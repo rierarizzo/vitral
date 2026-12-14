@@ -1,12 +1,12 @@
-//! A glyph from Segoe MDL2 Assets, the icon font Windows ships.
+//! A glyph from Segoe Fluent Icons, the icon font WinUI 3 and Windows 11 ship.
 //!
 //! It mirrors WinUI's `FontIcon`: the glyph inherits the text color of its parent, so a
 //! button's hover color reaches it.
 
 use gpui::{IntoElement, Pixels, RenderOnce, SharedString, Window, div, prelude::*, px};
 
-/// The icon font Windows 10 and 11 ship, which has the Fluent/MDL2 symbol set.
-pub const SYMBOL_FONT: &str = "Segoe MDL2 Assets";
+/// WinUI 3's symbol font, installed with Windows 11.
+pub const SYMBOL_FONT: &str = "Segoe Fluent Icons";
 
 /// A symbol from [`SYMBOL_FONT`], sized like WinUI's `FontIcon`.
 #[derive(IntoElement)]
