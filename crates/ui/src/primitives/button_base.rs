@@ -18,6 +18,9 @@ pub struct ButtonBase {
     role: Role,
     disabled: bool,
     accessibility_label: Option<SharedString>,
+    selected: Option<bool>,
+    toggled: Option<bool>,
+    expanded: Option<bool>,
     focusable: bool,
     tab_stop: bool,
     on_click: Option<ClickHandler>,
@@ -36,6 +39,9 @@ impl ButtonBase {
             role: Role::Button,
             disabled: false,
             accessibility_label: None,
+            selected: None,
+            toggled: None,
+            expanded: None,
             focusable: true,
             tab_stop: true,
             on_click: None,
@@ -60,6 +66,21 @@ impl ButtonBase {
 
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    pub fn aria_selected(mut self, selected: bool) -> Self {
+        self.selected = Some(selected);
+        self
+    }
+
+    pub fn aria_toggled(mut self, toggled: bool) -> Self {
+        self.toggled = Some(toggled);
+        self
+    }
+
+    pub fn aria_expanded(mut self, expanded: bool) -> Self {
+        self.expanded = Some(expanded);
         self
     }
 
@@ -126,6 +147,15 @@ impl RenderOnce for ButtonBase {
         let mut el = div().id(self.id).role(self.role);
         if let Some(label) = self.accessibility_label {
             el = el.aria_label(label);
+        }
+        if let Some(selected) = self.selected {
+            el = el.aria_selected(selected);
+        }
+        if let Some(toggled) = self.toggled {
+            el = el.aria_toggled(toggled.into());
+        }
+        if let Some(expanded) = self.expanded {
+            el = el.aria_expanded(expanded);
         }
         if self.focusable && !disabled {
             el = el.focusable().tab_stop(self.tab_stop);

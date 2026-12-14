@@ -44,9 +44,11 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
     pub use crate::components::{
-        Button, ButtonSize, ButtonVariant, Card, CheckBox, DropDownButton, FontIcon, IconButton,
-        InfoBadge, InfoBadgeVariant, MenuFlyoutItem, NavigationView, NavigationViewItem,
-        ProgressBar, SelectorBar, Slider, TextBox, TitleBar, ToggleSwitch,
+        BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card, CheckBox, ComboBox, DropDownButton,
+        Expander, FontIcon, HyperlinkButton, IconButton, InfoBadge, InfoBadgeVariant, InfoBar,
+        InfoBarSeverity, MenuFlyoutItem, NavigationView, NavigationViewItem, PersonPicture,
+        PipsPager, ProgressBar, ProgressRing, RadioButton, SelectorBar, Slider, SpinButton,
+        TextBox, TitleBar, ToggleButton, ToggleSwitch,
     };
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::theme::{DisplayFont, Theme, ThemeMode, UiFont};

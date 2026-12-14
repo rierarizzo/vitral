@@ -1,8 +1,8 @@
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, ElementId, Entity, FontWeight,
-    IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, Subscription,
-    Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, point,
-    prelude::*, px, size,
+    IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, SharedString,
+    Subscription, Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient,
+    point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -29,20 +29,42 @@ enum Page {
     IconButton,
     DropDown,
     FontIcon,
+    RadioButton,
+    ToggleButton,
+    HyperlinkButton,
+    ComboBox,
+    InfoBar,
+    ProgressRing,
+    PipsPager,
+    BreadcrumbBar,
+    SpinButton,
+    Expander,
+    PersonPicture,
 }
 
 impl Page {
     /// The samples listed under the pane's "Controles" header, in display order.
-    const CONTROLS: [Page; 14] = [
+    const CONTROLS: [Page; 25] = [
         Page::Buttons,
         Page::CheckBox,
+        Page::RadioButton,
         Page::ToggleSwitch,
+        Page::ToggleButton,
+        Page::HyperlinkButton,
         Page::Slider,
+        Page::SpinButton,
         Page::TextBox,
+        Page::ComboBox,
         Page::SelectorBar,
+        Page::PipsPager,
+        Page::BreadcrumbBar,
+        Page::Expander,
         Page::Card,
         Page::InfoBadge,
+        Page::InfoBar,
         Page::Progress,
+        Page::ProgressRing,
+        Page::PersonPicture,
         Page::Navigation,
         Page::TitleBar,
         Page::IconButton,
@@ -50,18 +72,33 @@ impl Page {
         Page::FontIcon,
     ];
 
-    const BASIC_INPUT: [Page; 5] = [
+    const BASIC_INPUT: [Page; 9] = [
         Page::Buttons,
         Page::CheckBox,
+        Page::RadioButton,
         Page::ToggleSwitch,
+        Page::ToggleButton,
+        Page::HyperlinkButton,
         Page::Slider,
+        Page::SpinButton,
         Page::IconButton,
     ];
-    const TEXT: [Page; 2] = [Page::TextBox, Page::FontIcon];
-    const STATUS: [Page; 2] = [Page::InfoBadge, Page::Progress];
-    const NAVIGATION: [Page; 2] = [Page::Navigation, Page::SelectorBar];
+    const TEXT: [Page; 3] = [Page::TextBox, Page::ComboBox, Page::FontIcon];
+    const STATUS: [Page; 4] = [
+        Page::InfoBadge,
+        Page::InfoBar,
+        Page::Progress,
+        Page::ProgressRing,
+    ];
+    const NAVIGATION: [Page; 5] = [
+        Page::Navigation,
+        Page::SelectorBar,
+        Page::PipsPager,
+        Page::BreadcrumbBar,
+        Page::Expander,
+    ];
     const FLYOUTS: [Page; 1] = [Page::DropDown];
-    const WINDOW_LAYOUT: [Page; 2] = [Page::Card, Page::TitleBar];
+    const WINDOW_LAYOUT: [Page; 3] = [Page::Card, Page::PersonPicture, Page::TitleBar];
 
     fn index(self) -> usize {
         self as usize
@@ -87,6 +124,17 @@ impl Page {
             Page::IconButton => "IconButton",
             Page::DropDown => "DropDownButton",
             Page::FontIcon => "FontIcon",
+            Page::RadioButton => "RadioButton",
+            Page::ToggleButton => "ToggleButton",
+            Page::HyperlinkButton => "HyperlinkButton",
+            Page::ComboBox => "ComboBox",
+            Page::InfoBar => "InfoBar",
+            Page::ProgressRing => "ProgressRing",
+            Page::PipsPager => "PipsPager",
+            Page::BreadcrumbBar => "BreadcrumbBar",
+            Page::SpinButton => "SpinButton",
+            Page::Expander => "Expander",
+            Page::PersonPicture => "PersonPicture",
         }
     }
 
@@ -111,6 +159,17 @@ impl Page {
             Page::IconButton => "Acciones compactas de 32 px.",
             Page::DropDown => "Acciones dentro de un menú.",
             Page::FontIcon => "Símbolos de Segoe Fluent Icons.",
+            Page::RadioButton => "Elige una opción entre varias.",
+            Page::ToggleButton => "Un botón que queda activado.",
+            Page::HyperlinkButton => "Enlaces de texto con foco y teclado.",
+            Page::ComboBox => "Una lista desplegable de opciones.",
+            Page::InfoBar => "Avisos de estado con acción y cierre.",
+            Page::ProgressRing => "Un indicador circular de espera.",
+            Page::PipsPager => "Puntos para recorrer pocas páginas.",
+            Page::BreadcrumbBar => "La ruta hasta la ubicación actual.",
+            Page::SpinButton => "Un número con botones de paso.",
+            Page::Expander => "Una sección plegable con contenido.",
+            Page::PersonPicture => "Un avatar circular con iniciales.",
         }
     }
 
@@ -166,6 +225,39 @@ impl Page {
             Page::FontIcon => {
                 "FontIcon dibuja los símbolos de Segoe Fluent Icons que Windows 11 usa en toda la interfaz."
             }
+            Page::RadioButton => {
+                "Los botones de opción permiten elegir una sola alternativa de un grupo; el punto crece con una transición corta."
+            }
+            Page::ToggleButton => {
+                "Un botón alternable conserva su estado activo y lo comunica con color, texto y foco."
+            }
+            Page::HyperlinkButton => {
+                "Los enlaces de texto inician una acción con apariencia discreta, foco visible y respuesta al pulsar."
+            }
+            Page::ComboBox => {
+                "Un selector desplegable de una sola opción, navegable con las flechas y con cierre ligero."
+            }
+            Page::InfoBar => {
+                "Las barras informativas comunican estados importantes con un mensaje, una acción opcional y cierre."
+            }
+            Page::ProgressRing => {
+                "El anillo de progreso indica espera indeterminada con un giro suave de puntos."
+            }
+            Page::PipsPager => {
+                "Los indicadores de página muestran en qué punto de una serie pequeña estás y permiten saltar entre páginas."
+            }
+            Page::BreadcrumbBar => {
+                "La barra de ruta muestra la jerarquía actual y permite volver a cualquiera de sus ancestros."
+            }
+            Page::SpinButton => {
+                "El botón de giro ajusta un número con incrementos, botones y teclas de dirección."
+            }
+            Page::Expander => {
+                "Un expansor muestra u oculta contenido secundario bajo una cabecera con chevron animado."
+            }
+            Page::PersonPicture => {
+                "La imagen de persona resume una identidad con un avatar circular y sus iniciales."
+            }
         }
     }
 
@@ -189,6 +281,17 @@ impl Page {
             Page::IconButton => "\u{EECA}",
             Page::DropDown => "\u{E70D}",
             Page::FontIcon => "\u{E8D2}",
+            Page::RadioButton => "\u{ECCA}",
+            Page::ToggleButton => "\u{E7E6}",
+            Page::HyperlinkButton => "\u{E71B}",
+            Page::ComboBox => "\u{E70D}",
+            Page::InfoBar => "\u{E7BA}",
+            Page::ProgressRing => "\u{E9D9}",
+            Page::PipsPager => "\u{E71C}",
+            Page::BreadcrumbBar => "\u{E76C}",
+            Page::SpinButton => "\u{E70E}",
+            Page::Expander => "\u{E70D}",
+            Page::PersonPicture => "\u{E77B}",
         }
     }
 }
@@ -201,10 +304,20 @@ struct Gallery {
     _window_bounds: Subscription,
     menu: Entity<DropDownButton>,
     demo_menu: Entity<DropDownButton>,
+    combo: Entity<ComboBox>,
     clicks: usize,
+    link_clicks: usize,
     thumbnails: bool,
+    radio: usize,
+    toggle_button: bool,
     animations: bool,
     auto_save: bool,
+    combo_selected: usize,
+    info_bar_open: bool,
+    pips_page: usize,
+    breadcrumb: usize,
+    spin_value: f64,
+    expander_open: bool,
     opacity: f32,
     view: usize,
     name: Entity<TextBox>,
@@ -276,6 +389,21 @@ impl Gallery {
                 .item(MenuFlyoutItem::new("Propiedades"))
         });
 
+        let combo_gallery = cx.entity().downgrade();
+        let combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Framework")
+                .placeholder("Elige un framework")
+                .items(["WinUI 3", "Fluent 2", "GPUI", "Rust"])
+                .selected(0)
+                .on_select(move |ix, _, cx| {
+                    let _ = combo_gallery.update(cx, |this, cx| {
+                        this.combo_selected = ix;
+                        cx.notify();
+                    });
+                })
+        });
+
         let window_width = window.bounds().size.width;
         let window_bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             let width = window.bounds().size.width;
@@ -293,10 +421,20 @@ impl Gallery {
             _window_bounds: window_bounds,
             menu,
             demo_menu,
+            combo,
             clicks: 0,
+            link_clicks: 0,
             thumbnails: true,
+            radio: 0,
+            toggle_button: false,
             animations: true,
             auto_save: false,
+            combo_selected: 0,
+            info_bar_open: true,
+            pips_page: 1,
+            breadcrumb: 2,
+            spin_value: 12.,
+            expander_open: true,
             opacity: 0.72,
             view: 0,
             name,
@@ -702,6 +840,17 @@ impl Gallery {
             Page::IconButton => self.icon_button_samples(theme),
             Page::DropDown => self.drop_down_samples(theme),
             Page::FontIcon => self.font_icon_samples(theme),
+            Page::RadioButton => self.radio_button_samples(theme, cx),
+            Page::ToggleButton => self.toggle_button_samples(theme, cx),
+            Page::HyperlinkButton => self.hyperlink_button_samples(theme, cx),
+            Page::ComboBox => self.combo_box_samples(theme),
+            Page::InfoBar => self.info_bar_samples(theme, cx),
+            Page::ProgressRing => self.progress_ring_samples(theme),
+            Page::PipsPager => self.pips_pager_samples(theme, cx),
+            Page::BreadcrumbBar => self.breadcrumb_bar_samples(theme, cx),
+            Page::SpinButton => self.spin_button_samples(theme, cx),
+            Page::Expander => self.expander_samples(theme, cx),
+            Page::PersonPicture => self.person_picture_samples(theme),
             _ => div().into_any_element(),
         }
     }
@@ -1153,6 +1302,367 @@ impl Gallery {
 
         div()
             .child(example(theme, "Segoe Fluent Icons", icons))
+            .into_any_element()
+    }
+
+    fn radio_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.radio;
+        let gallery = cx.entity();
+        let mut options = div().flex().flex_col().gap(px(8.));
+        for (ix, label) in ["Compacto", "Cómodo", "Amplio"].into_iter().enumerate() {
+            let gallery = gallery.clone();
+            options = options.child(
+                RadioButton::new(format!("density-{ix}"), label)
+                    .checked(selected == ix)
+                    .on_change(move |on, _, cx| {
+                        if on {
+                            gallery.update(cx, |this, cx| {
+                                this.radio = ix;
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
+        }
+        let disabled = RadioButton::new("density-disabled", "Deshabilitado")
+            .checked(true)
+            .disabled(true);
+        div()
+            .child(example(
+                theme,
+                "Opciones",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(options)
+                    .child(div().flex().gap(px(12.)).child(disabled)),
+            ))
+            .into_any_element()
+    }
+
+    fn toggle_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let checked = self.toggle_button;
+        let gallery = cx.entity();
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                ToggleButton::new("toggle-button-demo", "Negrita", checked).on_change(
+                    move |next, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.toggle_button = next;
+                            cx.notify();
+                        });
+                    },
+                ),
+            )
+            .child(ToggleButton::new("toggle-button-on", "Activado", true))
+            .child(
+                ToggleButton::new("toggle-button-disabled", "Deshabilitado", true).disabled(true),
+            );
+        div()
+            .child(example(theme, "Botones alternables", row))
+            .into_any_element()
+    }
+
+    fn hyperlink_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let clicks = self.link_clicks;
+        let gallery = cx.entity();
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                HyperlinkButton::new("link-docs", "Abrir documentación").on_click(
+                    move |_, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.link_clicks += 1;
+                            cx.notify();
+                        });
+                    },
+                ),
+            )
+            .child(HyperlinkButton::new("link-disabled", "Enlace deshabilitado").disabled(true))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child(format!("Clics: {clicks}")),
+            );
+        div()
+            .child(example(theme, "Enlaces", row))
+            .into_any_element()
+    }
+
+    fn combo_box_samples(&mut self, theme: &Theme) -> AnyElement {
+        let labels = ["WinUI 3", "Fluent 2", "GPUI", "Rust"];
+        let selected = labels.get(self.combo_selected).copied().unwrap_or("—");
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .max_w(px(320.))
+            .child(self.combo.clone())
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child(format!("Seleccionado: {selected}")),
+            );
+        div()
+            .child(example(theme, "Lista desplegable", content))
+            .into_any_element()
+    }
+
+    fn info_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.info_bar_open;
+        let close_gallery = cx.entity();
+        let show_gallery = cx.entity();
+        let mut stack = div().flex().flex_col().gap(px(10.)).w_full();
+        stack = stack
+            .child(
+                InfoBar::new("infobar-info", "Sugerencia")
+                    .message("Puedes cambiar el tema desde la barra de título.")
+                    .action(
+                        Button::new("infobar-action", "Ver detalles")
+                            .variant(ButtonVariant::Subtle)
+                            .size(ButtonSize::Small),
+                    ),
+            )
+            .child(
+                InfoBar::new("infobar-warning", "Almacenamiento bajo")
+                    .severity(InfoBarSeverity::Warning)
+                    .message("Quedan menos de 500 MB libres en el disco."),
+            )
+            .child(
+                InfoBar::new("infobar-error", "No se pudo guardar")
+                    .severity(InfoBarSeverity::Error)
+                    .message("Revisa la conexión e inténtalo de nuevo."),
+            );
+        let mut example_col = div().flex().flex_col().gap(px(12.)).w_full().child(stack);
+        if open {
+            example_col = example_col.child(
+                InfoBar::new("infobar-success", "Proyecto guardado")
+                    .severity(InfoBarSeverity::Success)
+                    .message("Los cambios se sincronizaron correctamente.")
+                    .on_close(move |_, cx| {
+                        close_gallery.update(cx, |this, cx| {
+                            this.info_bar_open = false;
+                            cx.notify();
+                        });
+                    }),
+            );
+        } else {
+            example_col = example_col.child(
+                Button::new("infobar-restore", "Mostrar aviso")
+                    .size(ButtonSize::Small)
+                    .on_click(move |_, _, cx| {
+                        show_gallery.update(cx, |this, cx| {
+                            this.info_bar_open = true;
+                            cx.notify();
+                        });
+                    }),
+            );
+        }
+        div()
+            .child(example(theme, "Avisos", example_col))
+            .into_any_element()
+    }
+
+    fn progress_ring_samples(&mut self, theme: &Theme) -> AnyElement {
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(24.))
+            .child(ProgressRing::new("ring-small").size(px(24.)))
+            .child(ProgressRing::new("ring-default"))
+            .child(ProgressRing::new("ring-large").size(px(48.)))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child("Cargando contenido…"),
+            );
+        div()
+            .child(example(theme, "Progreso indeterminado", row))
+            .into_any_element()
+    }
+
+    fn pips_pager_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let page = self.pips_page;
+        let gallery = cx.entity();
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                PipsPager::new("pips-demo", 6)
+                    .selected(page)
+                    .on_select(move |ix, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.pips_page = ix;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child(format!("Página {} de 6", page + 1)),
+            );
+        div()
+            .child(example(theme, "Indicador de páginas", content))
+            .into_any_element()
+    }
+
+    fn breadcrumb_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let path = ["Inicio", "Biblioteca", "Componentes", "BreadcrumbBar"];
+        let count = (self.breadcrumb + 1).clamp(1, path.len());
+        let items: Vec<SharedString> = path[..count]
+            .iter()
+            .map(|item| SharedString::from(*item))
+            .collect();
+        let click_gallery = cx.entity();
+        let reset_gallery = cx.entity();
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                BreadcrumbBar::new("breadcrumb-demo", items).on_click(move |ix, _, cx| {
+                    click_gallery.update(cx, |this, cx| {
+                        this.breadcrumb = ix;
+                        cx.notify();
+                    });
+                }),
+            )
+            .child(
+                Button::new("breadcrumb-reset", "Ir al final")
+                    .variant(ButtonVariant::Subtle)
+                    .size(ButtonSize::Small)
+                    .on_click(move |_, _, cx| {
+                        reset_gallery.update(cx, |this, cx| {
+                            this.breadcrumb = path.len() - 1;
+                            cx.notify();
+                        });
+                    }),
+            );
+        div()
+            .child(example(theme, "Ruta de navegación", content))
+            .into_any_element()
+    }
+
+    fn spin_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let value = self.spin_value;
+        let gallery = cx.entity();
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(
+                SpinButton::new("spin-demo", value)
+                    .min(0.)
+                    .max(100.)
+                    .step(1.)
+                    .label("Cantidad")
+                    .on_change(move |next, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.spin_value = next;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child(format!("Valor: {value:.0}")),
+            );
+        div()
+            .child(example(theme, "Número con pasos", content))
+            .into_any_element()
+    }
+
+    fn expander_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.expander_open;
+        let gallery = cx.entity();
+        let content = Expander::new("expander-demo", "Detalles avanzados")
+            .open(open)
+            .on_toggle(move |next, _, cx| {
+                gallery.update(cx, |this, cx| {
+                    this.expander_open = next;
+                    cx.notify();
+                });
+            })
+            .content(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .text_size(px(13.))
+                    .text_color(theme.text_muted)
+                    .child("Opciones secundarias del panel, ocultas hasta que se necesitan.")
+                    .child(
+                        div()
+                            .flex()
+                            .gap(px(8.))
+                            .child(
+                                Button::new("expander-action", "Aplicar")
+                                    .variant(ButtonVariant::Accent)
+                                    .size(ButtonSize::Small),
+                            )
+                            .child(
+                                Button::new("expander-cancel", "Cancelar")
+                                    .variant(ButtonVariant::Subtle)
+                                    .size(ButtonSize::Small),
+                            ),
+                    ),
+            );
+        div()
+            .child(example(theme, "Sección plegable", content))
+            .into_any_element()
+    }
+
+    fn person_picture_samples(&mut self, theme: &Theme) -> AnyElement {
+        let person = |avatar: PersonPicture, name: &'static str| {
+            div()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(6.))
+                .child(avatar)
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(theme.text_muted)
+                        .child(name),
+                )
+        };
+        let row = div()
+            .flex()
+            .flex_wrap()
+            .items_end()
+            .gap(px(20.))
+            .child(person(
+                PersonPicture::new("Ada Lovelace").size(px(56.)),
+                "Ada Lovelace",
+            ))
+            .child(person(
+                PersonPicture::new("Grace Hopper").size(px(40.)),
+                "Grace Hopper",
+            ))
+            .child(person(
+                PersonPicture::new("Vitral").initials("VT").size(px(32.)),
+                "Vitral",
+            ));
+        div()
+            .child(example(theme, "Imágenes de persona", row))
             .into_any_element()
     }
 }

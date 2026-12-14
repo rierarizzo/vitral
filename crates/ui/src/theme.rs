@@ -63,6 +63,8 @@ pub struct Theme {
     /// Text drawn on the danger fill.
     pub on_danger: Rgba,
     pub success: Rgba,
+    /// Warning status text and icons.
+    pub warning: Rgba,
     /// The fill of a filled control that can't be used.
     pub fill_disabled: Rgba,
     /// The recessed track segmented controls sit in.
@@ -120,6 +122,7 @@ impl Theme {
             danger_text: rgb(0xc42b1c),
             on_danger: rgb(0xffffff),
             success: rgb(0x247657),
+            warning: rgb(0x8a5300),
             fill_disabled: rgba(0x27344414),
             segment_track: rgba(0x2734440c),
             segment_thumb: rgb(0xfffcfa),
@@ -153,6 +156,7 @@ impl Theme {
             danger_text: rgb(0xff99a4),
             on_danger: rgb(0xffffff),
             success: rgb(0x79cda0),
+            warning: rgb(0xf2c46d),
             fill_disabled: rgba(0xffffff14),
             segment_track: rgba(0x00000040),
             segment_thumb: rgb(0x3a3a3a),

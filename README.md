@@ -71,8 +71,8 @@ impl Render for Settings {
 
 Call `vitral_ui::init(cx)` once before opening a window and import
 `vitral_ui::prelude::*`. Components are controlled: the app stores state, renders
-the value and calls `cx.notify()` from change handlers. `TextBox` and
-`DropDownButton` are views (`cx.new(|cx| TextBox::new(cx, "Search"))`).
+the value and calls `cx.notify()` from change handlers. `TextBox`, `DropDownButton`
+and `ComboBox` are views (`cx.new(|cx| TextBox::new(cx, "Search"))`).
 
 Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
 `ToggleButton`, `RangeBase`, `Popup`) and back the controls in
@@ -88,13 +88,24 @@ Fluent Icons.
 | --- | --- |
 | `Button` | Accent, standard, subtle, danger, danger outline; small or regular. |
 | `CheckBox` | Labeled check box with disabled state. |
+| `RadioButton` | Labeled radio option with animated selection dot. |
 | `ToggleSwitch` | Labeled toggle with disabled state. |
+| `ToggleButton` | Button that keeps a checked state. |
+| `HyperlinkButton` | Inline text link with focus and press feedback. |
 | `Slider` | Horizontal slider. |
+| `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Single-line input with IME, selection and clipboard support. |
-| `SelectorBar` | Selector bar with WinUI-style tabs. |
+| `ComboBox` | Drop-down single-choice list with keyboard navigation. |
+| `SelectorBar` | Segmented selector with a sliding liquid thumb. |
+| `PipsPager` | Compact page dots with an animated active pip. |
+| `BreadcrumbBar` | Trail of links to the current location. |
+| `Expander` | Collapsible section with an animated chevron. |
 | `Card` | Raised surface with title, description and content. |
 | `InfoBadge` | Neutral, accent, success and danger labels. |
+| `InfoBar` | Informational, success, warning and error banners. |
 | `ProgressBar` | Determinate or indeterminate accent progress bar. |
+| `ProgressRing` | Indeterminate circular loading spinner. |
+| `PersonPicture` | Circular avatar with initials. |
 | `TitleBar` | Custom title bar with native caption buttons. |
 | `NavigationView` | Collapsible pane with items, headers and footer. |
 | `NavigationViewItem` | Navigation row with icon, label and selection. |
