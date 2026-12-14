@@ -15,7 +15,6 @@ restrained teal refraction for brand moments.
 ```text
 vitral/
 ├── crates/ui       # vitral-ui: tokens + components
-├── apps/mirador    # Mirador: an app skeleton
 └── apps/gallery    # Gallery: a preview of every component
 ```
 
@@ -23,7 +22,6 @@ vitral/
 
 ```powershell
 cargo run -p gallery    # the component gallery
-cargo run -p mirador    # the app skeleton
 ```
 
 `TitleBar` needs a window with `TitlebarOptions { appears_transparent: true, .. }`.
@@ -44,7 +42,7 @@ ClearType; the palette and its layers composite over the opaque base.
 | `Badge` | Neutral, accent, success and danger labels. |
 | `ProgressBar` | Determinate progress in the accent color. |
 | `TitleBar` | Minimal client-side title bar: leading, app icon, inline title/subtitle, content and right-header slots, drag areas and native caption buttons. |
-| `NavigationView` | WinUI-style pane: pane title, hamburger toggle, items with icons and selection, footer; slides down to a 48 px rail. |
+| `NavigationView` | WinUI-style pane: pane title, hamburger toggle, scrolling items with icons, section headers and selection, footer; slides down to a 48 px rail. |
 | `NavigationViewItem` | One navigation row: icon, label, selected state and click handler. |
 | `DropDownButton` | Button that opens an anchored `MenuFlyoutItem` menu, fading in; light-dismiss and Escape close it. |
 | `FontIcon` | A Segoe Fluent Icons symbol, like WinUI 3's `FontIcon`. |
@@ -116,9 +114,9 @@ Windows 11, so glyphs match the rest of the shell.
   palettes. The app root picks the system font with `.ui_font()`; headings add
   `.display_font()`.
 - The app imports `vitral_ui::prelude::*` and builds with the same fluent API as GPUI.
-- The gallery is the reference for Vitral's voice: an editorial hero, numbered
-  sections and a faceted light study. The facets are gallery decoration, not a
-  component contract.
+- The gallery follows the WinUI Gallery layout: a navigation pane, page headers,
+  and one example card per sample. The samples are gallery content, not a component
+  contract.
 - Windows-first, designed for Windows 11, with an opaque window base and no
   system-backdrop dependency.
 

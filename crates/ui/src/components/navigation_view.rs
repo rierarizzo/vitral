@@ -1,8 +1,8 @@
-//! A Fluent-style navigation pane with Vitral's tinted, icon-led selection.
+//! A Fluent-style navigation pane with a slim accent indicator on the selection.
 //!
-//! Expanded, it shows a pane title, labeled items and a footer. Collapsed, it becomes a
-//! 48 px rail of icons with a built-in hamburger to open it again (WinUI's compact
-//! display mode).
+//! Expanded, it shows a pane title, scrolling labeled items, optional section headers and
+//! a footer. Collapsed, it becomes a 48 px rail of icons with a built-in hamburger to open
+//! it again (WinUI's compact display mode).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, Rgba, Role, SharedString, Window, WindowId, div, prelude::*, px,
+    RenderOnce, Role, SharedString, Window, WindowId, div, prelude::*, px,
 };
 
 use crate::components::IconButton;
@@ -140,6 +140,7 @@ impl RenderOnce for NavigationView {
         } = self;
 
         let window_id = window.window_handle().window_id();
+        let items_id = ElementId::Name(format!("{id}-items").into());
         let now = Instant::now();
         let target = if open { 1. } else { 0. };
         let (fraction, animating) = PANES.with_borrow_mut(|panes| {
@@ -216,9 +217,12 @@ impl RenderOnce for NavigationView {
             .children(header)
             .child(
                 div()
+                    .id(items_id)
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
                     .gap(px(2.))
                     .px(if expanded { px(8.) } else { px(4.) })
                     .py(px(8.))
@@ -276,6 +280,7 @@ pub struct NavigationViewItem {
     selected: bool,
     on_click: Option<NavigationClickHandler>,
     compact: bool,
+    header: bool,
 }
 
 impl NavigationViewItem {
@@ -287,6 +292,15 @@ impl NavigationViewItem {
             selected: false,
             on_click: None,
             compact: false,
+            header: false,
+        }
+    }
+
+    /// A caption that groups the items below it. Compact panes draw a hairline instead.
+    pub fn header(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            header: true,
+            ..Self::new(id, label)
         }
     }
 
@@ -319,22 +333,35 @@ impl RenderOnce for NavigationViewItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let compact = self.compact;
+        if self.header {
+            return if compact {
+                div()
+                    .id(self.id)
+                    .flex_none()
+                    .h(px(9.))
+                    .px(px(4.))
+                    .child(div().h(px(1.)).w_full().bg(theme.line))
+                    .into_any_element()
+            } else {
+                div()
+                    .id(self.id)
+                    .flex_none()
+                    .h(px(34.))
+                    .px(px(8.))
+                    .pt(px(10.))
+                    .flex()
+                    .items_end()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.text_muted)
+                    .child(self.label)
+                    .into_any_element()
+            };
+        }
         let selected = self.selected;
         let label = self.label.clone();
         let fallback = label.chars().next().unwrap_or('•').to_string();
-        let selected_fill = theme::accent_soft(&theme);
-        let selected_border = Rgba {
-            a: 0.20,
-            ..theme.accent
-        };
-        let hover = if selected {
-            Rgba {
-                a: 0.20,
-                ..theme.accent
-            }
-        } else {
-            theme.wash
-        };
+        let hover = theme.wash;
         let on_click = self.on_click;
         let clickable = on_click.is_some();
         let text = if selected {
@@ -346,7 +373,7 @@ impl RenderOnce for NavigationViewItem {
             div()
                 .flex_none()
                 .text_color(if selected {
-                    theme.accent
+                    theme.text
                 } else {
                     theme.text_muted
                 })
@@ -363,19 +390,19 @@ impl RenderOnce for NavigationViewItem {
             .flex()
             .items_center()
             .rounded(px(8.))
-            .border_1()
-            .border_color(if selected {
-                selected_border
-            } else {
-                Rgba {
-                    a: 0.,
-                    ..theme.accent
-                }
-            })
             .text_size(px(14.))
             .text_color(text)
             .when(selected, |item| {
-                item.bg(selected_fill).font_weight(FontWeight::MEDIUM)
+                item.font_weight(FontWeight::MEDIUM).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(px(12.))
+                        .w(px(3.))
+                        .h(px(16.))
+                        .rounded(px(2.))
+                        .bg(theme.accent),
+                )
             })
             .when(compact, |item| item.size(px(40.)).justify_center())
             .when(!compact, |item| {
@@ -406,6 +433,6 @@ impl RenderOnce for NavigationViewItem {
             item = item.on_click(move |event, window, cx| handler(event, window, cx));
         }
 
-        item
+        item.into_any_element()
     }
 }
