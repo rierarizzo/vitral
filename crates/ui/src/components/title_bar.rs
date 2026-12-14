@@ -1,0 +1,235 @@
+//! A WinUI-style title bar for client-side window decorations.
+//!
+//! Left to right: an optional leading control (a pane toggle), the app icon and title
+//! (with an optional subtitle), a drag area, an optional content slot (a search box, a tab
+//! strip), another drag area, the right header (where apps put a menu or account button)
+//! and the native caption buttons.
+//!
+//! Interactive parts stay siblings of the drag areas, never inside them: on Windows the
+//! system asks about the topmost area under the pointer, so a drag area around a control
+//! would take its clicks.
+
+use gpui::{
+    AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba,
+    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
+};
+
+use crate::components::FontIcon;
+use crate::theme::Theme;
+
+/// A custom title bar. Use it with `TitlebarOptions { appears_transparent: true, .. }`.
+#[derive(IntoElement)]
+pub struct TitleBar {
+    id: ElementId,
+    title: SharedString,
+    subtitle: Option<SharedString>,
+    leading: Option<AnyElement>,
+    icon: Option<AnyElement>,
+    content: Option<AnyElement>,
+    right_header: Option<AnyElement>,
+}
+
+impl TitleBar {
+    pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            title: title.into(),
+            subtitle: None,
+            leading: None,
+            icon: None,
+            content: None,
+            right_header: None,
+        }
+    }
+
+    /// A quieter line beside the title, as WinUI's `TitleBar.Subtitle`.
+    pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// A control before the app icon, outside the drag area: a pane toggle, a back button.
+    pub fn leading(mut self, leading: impl IntoElement) -> Self {
+        self.leading = Some(leading.into_any_element());
+        self
+    }
+
+    /// The app mark before the title, as WinUI's `TitleBar.IconSource`.
+    pub fn icon(mut self, icon: impl IntoElement) -> Self {
+        self.icon = Some(icon.into_any_element());
+        self
+    }
+
+    /// The middle slot: a search box, a tab strip, a status badge.
+    pub fn content(mut self, content: impl IntoElement) -> Self {
+        self.content = Some(content.into_any_element());
+        self
+    }
+
+    /// The right slot before the caption buttons: a menu button, an account picture.
+    pub fn right_header(mut self, right_header: impl IntoElement) -> Self {
+        self.right_header = Some(right_header.into_any_element());
+        self
+    }
+}
+
+impl RenderOnce for TitleBar {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let Self {
+            id,
+            title,
+            subtitle,
+            leading,
+            icon,
+            content,
+            right_header,
+        } = self;
+        let has_leading = leading.is_some();
+
+        let mut bar = div()
+            .id(id)
+            .w_full()
+            .h(px(48.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .bg(theme.surface)
+            .children(leading.map(|leading| {
+                div()
+                    .h_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .pl(px(8.))
+                    .child(leading)
+            }))
+            .child(
+                div()
+                    .id("title-bar-drag")
+                    .h_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pl(if has_leading { px(6.) } else { px(12.) })
+                    .pr(px(8.))
+                    .window_control_area(WindowControlArea::Drag)
+                    .children(icon)
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text)
+                            .child(title),
+                    )
+                    .children(subtitle.map(|subtitle| {
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child(subtitle)
+                    })),
+            );
+
+        bar = match content {
+            Some(content) => bar
+                .child(drag_area("title-bar-drag-start"))
+                .child(
+                    div()
+                        .h_full()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .px(px(8.))
+                        .child(content),
+                )
+                .child(drag_area("title-bar-drag-end")),
+            None => bar.child(drag_area("title-bar-drag-fill")),
+        };
+
+        bar.children(right_header.map(|right_header| {
+            div()
+                .h_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .px(px(4.))
+                .child(right_header)
+        }))
+        .child(caption_controls(window, &theme))
+    }
+}
+
+fn drag_area(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h_full()
+        .flex_1()
+        .window_control_area(WindowControlArea::Drag)
+}
+
+// Windows acts on the control areas natively (minimize, maximize/restore, close).
+// shortcut: other platforms need on_click fallbacks, add them when one matters.
+fn caption_controls(window: &Window, theme: &Theme) -> Div {
+    let restore = window.is_maximized();
+    div()
+        .h_full()
+        .flex_none()
+        .flex()
+        .items_center()
+        .child(control(
+            "title-bar-min",
+            "\u{E921}",
+            12.,
+            WindowControlArea::Min,
+            theme.wash,
+            theme.wash_strong,
+            theme.text,
+            theme.text,
+        ))
+        .child(control(
+            "title-bar-max",
+            if restore { "\u{E923}" } else { "\u{E922}" },
+            11.,
+            WindowControlArea::Max,
+            theme.wash,
+            theme.wash_strong,
+            theme.text,
+            theme.text,
+        ))
+        .child(control(
+            "title-bar-close",
+            "\u{E8BB}",
+            11.,
+            WindowControlArea::Close,
+            theme.danger,
+            theme.danger_pressed,
+            theme.text,
+            theme.on_danger,
+        ))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn control(
+    id: &'static str,
+    glyph: &'static str,
+    glyph_size: f32,
+    area: WindowControlArea,
+    hover: Rgba,
+    pressed: Rgba,
+    text: Rgba,
+    hover_text: Rgba,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .w(px(46.))
+        .h_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(text)
+        .hover(move |this| this.bg(hover).text_color(hover_text))
+        .active(move |this| this.bg(pressed).text_color(hover_text))
+        .window_control_area(area)
+        .child(FontIcon::new(glyph).size(px(glyph_size)))
+}

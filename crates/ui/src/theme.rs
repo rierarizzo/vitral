@@ -1,0 +1,352 @@
+//! Design tokens: colors, spacing, radii and type sizes.
+//!
+//! The palette follows WinUI 3 on an opaque window base. The title bar and navigation
+//! pane are transparent, the page is a translucent layer on top, and cards add one more
+//! layer. Text, lines and fills are alpha colors so the layers composite cleanly.
+//!
+//! Components never hard-code a color; they read [`Theme`] from GPUI's global state
+//! through [`Theme::global`]. Heights, radii and type sizes are fixed per control; the
+//! helpers at the end of this file name them for app code.
+
+use std::sync::{Arc, OnceLock};
+
+use gpui::{
+    App, BoxShadow, FontFeatures, Global, Pixels, Rgba, SharedString, Styled, WindowAppearance,
+    point, px, rgb, rgba,
+};
+
+/// Which palette is in use.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemeMode {
+    Light,
+    #[default]
+    Dark,
+}
+
+/// The semantic colors every component reads. Spacing, radii and type sizes are
+/// fixed helpers below, not theme fields.
+#[derive(Clone, Copy, Debug)]
+pub struct Theme {
+    pub mode: ThemeMode,
+    /// The opaque window base.
+    pub background: Rgba,
+    /// The frame (title bar and navigation pane); transparent, so it shows the base.
+    pub surface: Rgba,
+    /// The page layer between the frame and the cards.
+    pub layer: Rgba,
+    /// The fill of a card on the page layer.
+    pub card: Rgba,
+    /// Menus, dialogs and tooltips that float above the window.
+    pub overlay: Rgba,
+    pub text: Rgba,
+    pub text_muted: Rgba,
+    pub text_subtle: Rgba,
+    pub text_disabled: Rgba,
+    pub line: Rgba,
+    pub line_strong: Rgba,
+    pub wash: Rgba,
+    pub wash_strong: Rgba,
+    /// The accent: selection, focus, primary buttons, progress.
+    pub accent: Rgba,
+    pub accent_hover: Rgba,
+    pub accent_pressed: Rgba,
+    /// Text drawn on the accent fill.
+    pub on_accent: Rgba,
+    /// The accent edge of a focused text box.
+    pub signal_line: Rgba,
+    /// Filled danger controls.
+    pub danger: Rgba,
+    pub danger_hover: Rgba,
+    pub danger_pressed: Rgba,
+    /// Danger text and outlines on a surface (lighter than the fill in the dark theme).
+    pub danger_text: Rgba,
+    /// Text drawn on the danger fill.
+    pub on_danger: Rgba,
+    pub success: Rgba,
+    /// The fill of a filled control that can't be used.
+    pub fill_disabled: Rgba,
+    /// The recessed track segmented controls sit in.
+    pub segment_track: Rgba,
+    /// The raised segment that is selected.
+    pub segment_thumb: Rgba,
+}
+
+impl Global for Theme {}
+
+impl Theme {
+    /// The theme installed by [`init`].
+    pub fn global(cx: &App) -> &Self {
+        cx.global::<Self>()
+    }
+
+    pub fn for_mode(mode: ThemeMode) -> Self {
+        match mode {
+            ThemeMode::Light => Self::light(),
+            ThemeMode::Dark => Self::dark(),
+        }
+    }
+
+    pub fn for_appearance(appearance: WindowAppearance) -> Self {
+        match appearance {
+            WindowAppearance::Light | WindowAppearance::VibrantLight => Self::light(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
+        }
+    }
+
+    pub fn light() -> Self {
+        Self {
+            mode: ThemeMode::Light,
+            background: rgb(0xf3f3f3),
+            surface: rgba(0x00000000),
+            layer: rgba(0xffffff52),
+            card: rgba(0xffffffb3),
+            overlay: rgb(0xffffff),
+            text: rgb(0x1a1a1a),
+            text_muted: rgba(0x1a1a1ac2),
+            text_subtle: rgba(0x1a1a1a8f),
+            text_disabled: rgba(0x1a1a1a5c),
+            line: rgba(0x1a1a1a14),
+            line_strong: rgba(0x1a1a1a29),
+            wash: rgba(0x1a1a1a0a),
+            wash_strong: rgba(0x1a1a1a14),
+            accent: rgb(0x7057d8),
+            accent_hover: rgb(0x8169e3),
+            accent_pressed: rgb(0x5f46c6),
+            on_accent: rgb(0xffffff),
+            signal_line: rgba(0x7057d899),
+            danger: rgb(0xc42b1c),
+            danger_hover: rgb(0xd13a2b),
+            danger_pressed: rgb(0xa82417),
+            danger_text: rgb(0xc42b1c),
+            on_danger: rgb(0xffffff),
+            success: rgb(0x0f7b0f),
+            fill_disabled: rgba(0x1a1a1a14),
+            segment_track: rgba(0x1a1a1a0f),
+            segment_thumb: rgb(0xffffff),
+        }
+    }
+
+    pub fn dark() -> Self {
+        Self {
+            mode: ThemeMode::Dark,
+            background: rgb(0x202020),
+            surface: rgba(0x00000000),
+            layer: rgba(0xffffff0a),
+            card: rgba(0xffffff0e),
+            overlay: rgb(0x2b2d39),
+            text: rgb(0xf1f1f2),
+            text_muted: rgba(0xf1f1f2c7),
+            text_subtle: rgba(0xf1f1f299),
+            text_disabled: rgba(0xf1f1f25c),
+            line: rgba(0xffffff14),
+            line_strong: rgba(0xffffff29),
+            wash: rgba(0xffffff0a),
+            wash_strong: rgba(0xffffff14),
+            accent: rgb(0xb5adeb),
+            accent_hover: rgb(0xc7c0f5),
+            accent_pressed: rgb(0xa49bdd),
+            on_accent: rgb(0x1a1426),
+            signal_line: rgba(0xb5adeb99),
+            danger: rgb(0xc42b1c),
+            danger_hover: rgb(0xd13a2b),
+            danger_pressed: rgb(0xa82417),
+            danger_text: rgb(0xff99a4),
+            on_danger: rgb(0xffffff),
+            success: rgb(0x6ccb5f),
+            fill_disabled: rgba(0xffffff1a),
+            segment_track: rgba(0x00000040),
+            segment_thumb: rgb(0x3b3d49),
+        }
+    }
+}
+
+/// The UI font Windows uses: Segoe UI Variable Text on Windows 11. DirectWrite
+/// substitutes Segoe UI where it is missing, so the app still reads as part of the system.
+pub fn ui_font() -> SharedString {
+    "Segoe UI Variable Text".into()
+}
+
+/// OpenType features for UI text: tabular figures (`tnum`), so every digit is one width
+/// and counters line up, as in File Explorer. Fonts without the feature ignore it.
+pub fn ui_font_features() -> FontFeatures {
+    static FEATURES: OnceLock<FontFeatures> = OnceLock::new();
+    FEATURES
+        .get_or_init(|| FontFeatures(Arc::new(vec![("tnum".to_owned(), 1)])))
+        .clone()
+}
+
+/// Applies the system UI font and its tabular figures; children inherit both.
+pub trait UiFont: Styled + Sized {
+    /// The UI font for this element and its children.
+    #[must_use]
+    fn ui_font(mut self) -> Self {
+        let style = self.text_style();
+        style.font_family = Some(ui_font());
+        style.font_features = Some(ui_font_features());
+        self
+    }
+}
+
+impl<T: Styled> UiFont for T {}
+
+/// Installs the dark theme.
+pub fn init(cx: &mut App) {
+    cx.set_global(Theme::dark());
+}
+
+/// Replaces the global theme.
+pub fn set_mode(cx: &mut App, mode: ThemeMode) {
+    cx.set_global(Theme::for_mode(mode));
+}
+
+/// Mixes two colors: `t` 0 gives `a`, 1 gives `b`. Values outside 0..1 are clamped.
+pub fn blend(a: Rgba, b: Rgba, t: f32) -> Rgba {
+    let t = t.clamp(0., 1.);
+    Rgba {
+        r: a.r + (b.r - a.r) * t,
+        g: a.g + (b.g - a.g) * t,
+        b: a.b + (b.b - a.b) * t,
+        a: a.a + (b.a - a.a) * t,
+    }
+}
+
+/// The keyboard focus ring: an inset shadow, so it adds no layout shift.
+pub fn focus_ring(theme: &Theme) -> BoxShadow {
+    BoxShadow {
+        color: theme.text.into(),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(1.),
+        spread_radius: px(2.),
+        inset: true,
+    }
+}
+
+// --- Scale ---------------------------------------------------------------
+
+/// A regular control: buttons and text boxes.
+pub fn h_ctl() -> Pixels {
+    px(32.)
+}
+
+/// A small control: buttons in bars and rows.
+pub fn h_ctl_sm() -> Pixels {
+    px(26.)
+}
+
+/// An extra-small control: quiet icon buttons.
+pub fn h_ctl_xs() -> Pixels {
+    px(24.)
+}
+
+/// A list or sidebar row.
+pub fn h_row() -> Pixels {
+    px(32.)
+}
+
+pub fn r_ctl() -> Pixels {
+    px(8.)
+}
+
+pub fn r_4() -> Pixels {
+    px(4.)
+}
+
+pub fn r_8() -> Pixels {
+    px(8.)
+}
+
+pub fn r_12() -> Pixels {
+    px(12.)
+}
+
+pub fn r_surface() -> Pixels {
+    px(12.)
+}
+
+pub fn r_full() -> Pixels {
+    px(999.)
+}
+
+pub fn fs_11() -> Pixels {
+    px(11.)
+}
+
+pub fn fs_12() -> Pixels {
+    px(12.)
+}
+
+pub fn fs_13() -> Pixels {
+    px(13.)
+}
+
+pub fn fs_body() -> Pixels {
+    px(14.)
+}
+
+pub fn fs_15() -> Pixels {
+    px(15.)
+}
+
+pub fn fs_20() -> Pixels {
+    px(20.)
+}
+
+pub fn fs_24() -> Pixels {
+    px(24.)
+}
+
+pub fn icon() -> Pixels {
+    px(16.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_two_palettes_differ_and_are_opaque_where_it_matters() {
+        let light = Theme::light();
+        let dark = Theme::dark();
+        assert_ne!(light.background, dark.background);
+        assert_ne!(light.text, dark.text);
+        assert_eq!(light.text.a, 1.0);
+        assert_eq!(dark.text.a, 1.0);
+        assert_eq!(light.on_accent.a, 1.0);
+        assert_eq!(dark.on_accent.a, 1.0);
+        assert_eq!(light.on_danger.a, 1.0);
+        assert_eq!(dark.on_danger.a, 1.0);
+    }
+
+    #[test]
+    fn the_base_is_opaque_and_layers_stack_in_order() {
+        let light = Theme::light();
+        let dark = Theme::dark();
+
+        assert_eq!(light.background.a, 1.0);
+        assert_eq!(dark.background.a, 1.0);
+        assert_eq!(light.surface.a, 0.0);
+        assert_eq!(dark.surface.a, 0.0);
+
+        assert!(light.layer.a < light.card.a);
+        assert!(dark.layer.a < dark.card.a);
+        assert!(dark.card.a < light.card.a);
+    }
+
+    #[test]
+    fn blend_mixes_colors_and_clamps() {
+        let black = rgb(0x000000);
+        let white = rgb(0xffffff);
+        assert_eq!(blend(black, white, 0.), black);
+        assert_eq!(blend(black, white, 1.), white);
+        assert_eq!(blend(black, white, 2.), white);
+        assert!((blend(black, white, 0.5).r - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ui_text_asks_for_tabular_figures() {
+        assert_eq!(
+            ui_font_features().tag_value_list(),
+            &[("tnum".to_owned(), 1)]
+        );
+    }
+}

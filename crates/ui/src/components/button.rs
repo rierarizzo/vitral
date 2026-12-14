@@ -1,0 +1,204 @@
+//! A text button: accent, outlined, subtle, danger or outlined danger.
+
+use std::rc::Rc;
+
+use gpui::{
+    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, Rgba,
+    Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+};
+
+use crate::theme::{self, Theme};
+
+/// What a button runs when pressed.
+pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// How a [`Button`] looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonVariant {
+    /// Filled with the accent: the action the surface suggests.
+    Accent,
+    /// Outlined: every other action.
+    #[default]
+    Standard,
+    /// No fill until hovered: a quiet action inside a row or a bar.
+    Subtle,
+    /// Filled with the danger color.
+    Danger,
+    /// Outlined in the danger color: a destructive action that must not shout.
+    DangerOutline,
+}
+
+/// How big a [`Button`] is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonSize {
+    /// 26 px high, 12 px text.
+    #[default]
+    Small,
+    /// 32 px high, 14 px text.
+    Regular,
+}
+
+/// A text button.
+///
+/// ```ignore
+/// Button::new("open", "Open folder")
+///     .variant(ButtonVariant::Accent)
+///     .on_click(cx.listener(|this, _, _, cx| { ... }));
+/// ```
+#[derive(IntoElement)]
+pub struct Button {
+    id: ElementId,
+    label: SharedString,
+    variant: ButtonVariant,
+    size: ButtonSize,
+    disabled: bool,
+    on_click: Option<ClickHandler>,
+    refine: StyleRefinement,
+}
+
+impl Button {
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            variant: ButtonVariant::default(),
+            size: ButtonSize::default(),
+            disabled: false,
+            on_click: None,
+            refine: StyleRefinement::default(),
+        }
+    }
+
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    pub fn size(mut self, size: ButtonSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl Styled for Button {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.refine
+    }
+}
+
+impl RenderOnce for Button {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let look = Look::new(&theme, self.variant, self.size, self.disabled);
+
+        let mut el = div()
+            .id(self.id)
+            .role(Role::Button)
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .h(look.height)
+            .px(look.padding)
+            .rounded(look.radius)
+            .whitespace_nowrap()
+            .text_size(look.text_size)
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(look.text)
+            .child(self.label);
+
+        el = match (self.variant, self.disabled) {
+            (ButtonVariant::Accent, false) => el.bg(theme.accent),
+            (ButtonVariant::Danger, false) => el.bg(theme.danger),
+            (ButtonVariant::Accent | ButtonVariant::Danger, true) => el.bg(theme.fill_disabled),
+            (ButtonVariant::Standard, true) => el.border_1().border_color(theme.line),
+            (ButtonVariant::Standard, false) => el.border_1().border_color(theme.line_strong),
+            (ButtonVariant::DangerOutline, true) => el.border_1().border_color(theme.line),
+            (ButtonVariant::DangerOutline, false) => el.border_1().border_color(theme.danger_text),
+            (ButtonVariant::Subtle, _) => el,
+        };
+
+        if !self.disabled {
+            el = el
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+                .cursor_pointer()
+                .hover(move |style| style.bg(look.hover))
+                .active(move |style| style.bg(look.pressed));
+
+            if let Some(handler) = self.on_click {
+                el = el.on_click(move |event, window, cx| handler(event, window, cx));
+            }
+        }
+
+        el.style().refine(&self.refine);
+        el
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Look {
+    height: Pixels,
+    padding: Pixels,
+    radius: Pixels,
+    text_size: Pixels,
+    text: Rgba,
+    hover: Rgba,
+    pressed: Rgba,
+}
+
+impl Look {
+    fn new(theme: &Theme, variant: ButtonVariant, size: ButtonSize, disabled: bool) -> Self {
+        let (height, padding, text_size) = match size {
+            ButtonSize::Small => (px(26.), px(12.), px(12.)),
+            ButtonSize::Regular => (px(32.), px(16.), px(14.)),
+        };
+
+        let (text, hover, pressed) = match (variant, disabled) {
+            (_, true) => (theme.text_disabled, theme.wash, theme.wash),
+            (ButtonVariant::Accent, false) => {
+                (theme.on_accent, theme.accent_hover, theme.accent_pressed)
+            }
+            (ButtonVariant::Danger, false) => {
+                (theme.on_danger, theme.danger_hover, theme.danger_pressed)
+            }
+            (ButtonVariant::Standard, false) => (theme.text, theme.wash, theme.wash_strong),
+            (ButtonVariant::Subtle, false) => (theme.text_muted, theme.wash, theme.wash_strong),
+            (ButtonVariant::DangerOutline, false) => (
+                theme.danger_text,
+                Rgba {
+                    a: 0.10,
+                    ..theme.danger_text
+                },
+                Rgba {
+                    a: 0.16,
+                    ..theme.danger_text
+                },
+            ),
+        };
+
+        Self {
+            height,
+            padding,
+            radius: px(8.),
+            text_size,
+            text,
+            hover,
+            pressed,
+        }
+    }
+}

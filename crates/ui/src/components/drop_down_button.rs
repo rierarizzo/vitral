@@ -1,0 +1,362 @@
+//! A button that opens a menu flyout, like WinUI's `DropDownButton` with a
+//! `MenuFlyout`.
+//!
+//! The flyout is anchored to the click point, paints above the window and light-dismisses
+//! on a click outside or Escape. Item handlers run before the flyout closes.
+
+use std::rc::Rc;
+
+use gpui::{
+    Anchor, AnimationExt as _, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role,
+    SharedString, Window, anchored, deferred, div, point, prelude::*, px,
+};
+
+use crate::components::FontIcon;
+use crate::motion;
+use crate::theme::{self, Theme};
+
+/// What a menu item runs when chosen.
+pub type MenuHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+
+/// One row of a [`DropDownButton`]'s menu, or a separator.
+pub struct MenuFlyoutItem {
+    label: Option<SharedString>,
+    danger: bool,
+    on_click: Option<MenuHandler>,
+}
+
+impl MenuFlyoutItem {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: Some(label.into()),
+            danger: false,
+            on_click: None,
+        }
+    }
+
+    /// A hairline between groups.
+    pub fn separator() -> Self {
+        Self {
+            label: None,
+            danger: false,
+            on_click: None,
+        }
+    }
+
+    /// Draws the row in the danger color.
+    pub fn danger(mut self, danger: bool) -> Self {
+        self.danger = danger;
+        self
+    }
+
+    pub fn on_click(
+        mut self,
+        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+/// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
+pub struct DropDownButton {
+    focus: FocusHandle,
+    button_focus: FocusHandle,
+    label: Option<SharedString>,
+    icon: SharedString,
+    items: Vec<MenuFlyoutItem>,
+    open: bool,
+    /// The item arrow keys have reached while the menu is open.
+    highlighted: Option<usize>,
+    at: Point<Pixels>,
+    anchor: Anchor,
+}
+
+impl DropDownButton {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            focus: cx.focus_handle(),
+            button_focus: cx.focus_handle().tab_stop(true),
+            label: None,
+            icon: SharedString::new_static("\u{E712}"),
+            items: Vec::new(),
+            open: false,
+            highlighted: None,
+            at: point(px(0.), px(0.)),
+            anchor: Anchor::TopRight,
+        }
+    }
+
+    /// A text label beside the icon; without one the button is a square icon button.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// The symbol drawn on the button (a [`FontIcon`] glyph).
+    pub fn icon(mut self, glyph: impl Into<SharedString>) -> Self {
+        self.icon = glyph.into();
+        self
+    }
+
+    pub fn item(mut self, item: MenuFlyoutItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    /// Which corner of the flyout meets the click point.
+    pub fn anchor(mut self, anchor: Anchor) -> Self {
+        self.anchor = anchor;
+        self
+    }
+
+    fn close(&mut self, cx: &mut Context<Self>) {
+        self.open = false;
+        self.highlighted = None;
+        cx.notify();
+    }
+}
+
+impl Render for DropDownButton {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let entity_id = cx.entity_id();
+        let open = self.open;
+        let label = self.label.clone();
+        let icon = self.icon.clone();
+        let hover = theme.wash;
+        let pressed = theme.wash_strong;
+
+        let mut button = div()
+            .id(("dropdown-button", entity_id))
+            .role(Role::Button)
+            .aria_expanded(open)
+            .track_focus(&self.button_focus)
+            .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+            .h(px(32.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .rounded(px(6.))
+            .text_size(px(12.))
+            .text_color(theme.text_muted)
+            .cursor_pointer()
+            .hover(move |button| button.bg(hover).text_color(theme.text))
+            .active(move |button| button.bg(pressed))
+            .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                this.open = !this.open;
+                if this.open {
+                    this.at = match event {
+                        ClickEvent::Mouse(mouse) => mouse.down.position,
+                        ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
+                        _ => window.mouse_position(),
+                    };
+                    let enabled: Vec<bool> =
+                        this.items.iter().map(|item| item.label.is_some()).collect();
+                    this.highlighted = step_highlight(&enabled, None, true);
+                    window.focus(&this.focus, cx);
+                } else {
+                    this.highlighted = None;
+                }
+                cx.notify();
+            }));
+
+        button = if label.is_some() {
+            button.px(px(10.))
+        } else {
+            button.w(px(32.))
+        };
+        if let Some(label) = label {
+            button = button
+                .child(FontIcon::new(icon.clone()).size(px(14.)))
+                .child(label)
+                .child(FontIcon::new("\u{E70D}").size(px(9.)));
+        } else {
+            button = button.child(FontIcon::new(icon).size(px(16.)));
+        }
+
+        if !open {
+            return div().relative().child(button);
+        }
+
+        let size = window.bounds().size;
+        let at = self.at;
+        let anchor = self.anchor;
+        let menu = self.render_menu(theme, entity_id, cx);
+
+        div().relative().child(button).child(
+            deferred(
+                anchored().child(
+                    div()
+                        .w(size.width)
+                        .h(size.height)
+                        .occlude()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, _, cx| {
+                                this.close(cx);
+                            }),
+                        )
+                        .child(
+                            anchored()
+                                .position(at)
+                                .anchor(anchor)
+                                .offset(point(px(0.), px(6.)))
+                                .snap_to_window_with_margin(px(8.))
+                                .child(menu),
+                        ),
+                ),
+            )
+            .with_priority(100),
+        )
+    }
+}
+
+impl DropDownButton {
+    fn render_menu(
+        &self,
+        theme: Theme,
+        entity_id: gpui::EntityId,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let focus = self.focus.clone();
+        let line = theme.line;
+        let hover = theme.wash;
+        let mut menu = div()
+            .id(("menu-flyout", entity_id))
+            .role(Role::Menu)
+            .w(px(220.))
+            .flex()
+            .flex_col()
+            .p(px(4.))
+            .rounded(px(8.))
+            .bg(theme.overlay)
+            .border_1()
+            .border_color(theme.line)
+            .text_size(px(13.))
+            .track_focus(&focus)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                match event.keystroke.key.as_str() {
+                    "escape" => {
+                        this.close(cx);
+                        window.focus(&this.button_focus, cx);
+                    }
+                    "up" | "down" => {
+                        let enabled: Vec<bool> =
+                            this.items.iter().map(|item| item.label.is_some()).collect();
+                        if let Some(next) = step_highlight(
+                            &enabled,
+                            this.highlighted,
+                            event.keystroke.key == "down",
+                        ) {
+                            this.highlighted = Some(next);
+                            cx.notify();
+                        }
+                    }
+                    "enter" => {
+                        let handler = this
+                            .highlighted
+                            .and_then(|ix| this.items.get(ix))
+                            .and_then(|item| item.on_click.clone());
+                        this.close(cx);
+                        window.focus(&this.button_focus, cx);
+                        if let Some(handler) = handler {
+                            handler(&ClickEvent::default(), window, cx);
+                        }
+                    }
+                    "tab" => {
+                        this.close(cx);
+                        window.focus(&this.button_focus, cx);
+                        return;
+                    }
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                cx.stop_propagation();
+            });
+
+        let highlighted = self.highlighted;
+        for (ix, item) in self.items.iter().enumerate() {
+            let Some(label) = item.label.clone() else {
+                menu = menu.child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(line));
+                continue;
+            };
+            let danger = item.danger;
+            let handler = item.on_click.clone();
+            menu = menu.child(
+                div()
+                    .id(ElementId::named_usize("menu-item", ix))
+                    .role(Role::MenuItem)
+                    .when(highlighted == Some(ix), |row| row.bg(hover))
+                    .h(px(32.))
+                    .px(px(8.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(4.))
+                    .text_color(if danger {
+                        theme.danger_text
+                    } else {
+                        theme.text
+                    })
+                    .cursor_pointer()
+                    .hover(move |row| row.bg(hover))
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        this.open = false;
+                        this.highlighted = None;
+                        window.focus(&this.button_focus, cx);
+                        cx.notify();
+                        if let Some(handler) = &handler {
+                            handler(event, window, cx);
+                        }
+                    }))
+                    .child(label),
+            );
+        }
+
+        menu.with_animation(("menu-anim", entity_id), motion::menu(), |el, t| {
+            motion::fade_in(el, t)
+        })
+        .into_any_element()
+    }
+}
+
+/// Moves the highlight to the next enabled row, wrapping around.
+fn step_highlight(enabled: &[bool], current: Option<usize>, forward: bool) -> Option<usize> {
+    if !enabled.iter().any(|enabled| *enabled) {
+        return None;
+    }
+    let count = enabled.len();
+    let mut index = current.unwrap_or(if forward { count - 1 } else { 0 });
+    for _ in 0..count {
+        index = if forward {
+            (index + 1) % count
+        } else {
+            (index + count - 1) % count
+        };
+        if enabled[index] {
+            return Some(index);
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arrows_skip_separators_and_wrap() {
+        let rows = [true, false, true];
+        assert_eq!(step_highlight(&rows, None, true), Some(0));
+        assert_eq!(step_highlight(&rows, Some(0), true), Some(2));
+        assert_eq!(step_highlight(&rows, Some(2), true), Some(0));
+        assert_eq!(step_highlight(&rows, Some(0), false), Some(2));
+        assert_eq!(step_highlight(&rows, Some(2), false), Some(0));
+        assert_eq!(step_highlight(&[false, false], None, true), None);
+    }
+}

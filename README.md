@@ -1,0 +1,119 @@
+# Vitral
+
+A Windows-first UI toolkit for Rust, built directly on
+[GPUI](https://github.com/zed-industries/gpui). Clean surfaces, quiet
+interaction, and a WinUI-inspired look without the bloat.
+
+No `gpui-kit`, no `gpui-base`, no web view: only `gpui` and its platform crate.
+The palette follows WinUI 3 on an opaque window: a transparent frame, a page
+layer, translucent cards, and a lavender accent with a red danger color.
+
+## Workspace
+
+```text
+vitral/
+├── crates/ui       # vitral-ui: tokens + components
+├── apps/mirador    # Mirador: a photo viewer
+└── apps/gallery    # Gallery: a preview of every component
+```
+
+## Run
+
+```powershell
+cargo run -p gallery    # the component gallery
+cargo run -p mirador    # the photo viewer
+```
+
+`TitleBar` needs a window with `TitlebarOptions { appears_transparent: true, .. }`.
+The window background is `WindowBackgroundAppearance::Opaque`, so GPUI can use
+ClearType; the palette and its layers composite over the opaque base.
+
+## Components
+
+| | |
+| --- | --- |
+| `Button` | Accent, standard, subtle, danger and outlined danger; small or regular. |
+| `Checkbox` | Labeled check box with a disabled state; its check fades in. |
+| `Switch` | Labeled on/off switch with a disabled state; the thumb animates. |
+| `Slider` | Draggable track filled with the accent. |
+| `TextField` | A real text field: typing, IME, paste, arrows, Backspace and Delete. |
+| `Segmented` | A recessed track with the chosen segment raised. |
+| `Card` | Title, description and content on a raised surface. |
+| `Badge` | Neutral, accent, success and danger labels. |
+| `ProgressBar` | Determinate progress in the accent color. |
+| `TitleBar` | Minimal client-side title bar: leading, app icon, inline title/subtitle, content and right-header slots, drag areas and native caption buttons. |
+| `NavigationView` | WinUI-style pane: pane title, hamburger toggle, items with icons and selection, footer; slides down to a 48 px rail. |
+| `NavigationViewItem` | One navigation row: icon, label, selected state and click handler. |
+| `DropDownButton` | Button that opens an anchored `MenuFlyoutItem` menu, fading in; light-dismiss and Escape close it. |
+| `FontIcon` | A Segoe MDL2 symbol, like WinUI's `FontIcon`. |
+| `IconButton` | A 32 px icon-only button with an accessible label, hover, focus ring and a press squish. |
+
+`TextField` and `DropDownButton` are views: `let field = cx.new(|cx| TextField::new(cx, "Search"));`.
+The component names follow WinUI 3 (`TitleBar`, `NavigationView`, `DropDownButton`, `FontIcon`).
+
+## State
+
+Components take their state from the app and report changes. Store the new value and
+call `cx.notify()`; a component does not update itself:
+
+```rust
+struct Settings {
+    animations: bool,
+}
+
+impl Render for Settings {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        Switch::new("animations", self.animations)
+            .label("Animations")
+            .on_change(cx.listener(|this, on, _, cx| {
+                this.animations = on;
+                cx.notify();
+            }))
+    }
+}
+```
+
+Every control works from the keyboard: Tab moves focus, Enter or Space activates
+buttons, check boxes and switches, Enter picks a menu item, arrows adjust sliders
+and segments or move through an open menu, and Escape closes a menu.
+
+## Motion
+
+`vitral_ui::motion` holds the timings: `FAST` (120 ms) for a control changing state,
+`MENU` (80 ms) for a surface appearing, `BASE` (180 ms) for a pane or dialog. The
+`Switch` animates its thumb and colors, the `Checkbox` fades its check and fill, the
+`NavigationView` slides between its width and the 48 px rail, the `IconButton`
+`squeezes on press and springs back, and the `DropDownButton` menu fades in. Animations use GPUI's time-based `Animation`: they
+keep their duration on a 60, 144 or 240 Hz display and request frames only while they
+play. Hover and press styles stay instant, as in Windows lists.
+`cx.set_reduce_motion(true)` (Windows "Animation effects") makes every animation draw
+its final state immediately; read that setting when the app starts.
+
+The UI follows Windows: **Segoe UI Variable Text** on Windows 11, with tabular
+figures (`tnum`) so numbers keep one width. Where that family is absent, the text
+system falls back to its UI font. Inter is still bundled in
+`crates/ui/assets/fonts` under the SIL Open Font License 1.1 and registered by
+`vitral_ui::init`, so `.font_family("Inter")` remains available. Call `.ui_font()`
+on the app's root element; children inherit the family and features.
+`FontIcon` still uses Segoe MDL2 Assets for symbols.
+
+## Design
+
+- Tokens live in `crates/ui/src/theme.rs`: one `Theme` struct with light and
+  dark color palettes. `background` is the opaque base, `surface` is the
+  transparent frame, `layer` is the page and `card` is one step above it.
+  Spacing, radii and type sizes are fixed helpers in the same file, not theme
+  fields; components use the size that suits each control.
+- Components read the theme from GPUI's global state. `vitral_ui::init` registers
+  the bundled Inter faces and installs the theme; `theme::set_mode` switches
+  palettes. The app root picks the system font with `.ui_font()`.
+- The app imports `vitral_ui::prelude::*` and builds with the same fluent API as GPUI.
+- Windows-first, designed for Windows 11, with an opaque window base and no
+  system-backdrop dependency.
+
+## Next steps
+
+1. Read the Windows system accent and update the token palette from it.
+2. Combo box and dialog.
+3. NavigationView item headers/separators and compact-mode tooltips.
+4. A virtualized list for the photo library, and a table only when an app needs one.
