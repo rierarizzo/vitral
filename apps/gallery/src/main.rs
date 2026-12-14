@@ -1,7 +1,10 @@
+use std::time::Instant;
+
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement,
-    ParentElement, PathBuilder, Point, Render, Window, WindowBounds, WindowOptions, canvas, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, size, solid_background,
+    ParentElement, PathBuilder, Pixels, Point, Render, ScrollEvent, ScrollHandle, Window,
+    WindowBounds, WindowOptions, canvas, div, linear_color_stop, linear_gradient, point,
+    prelude::*, px, size, solid_background,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -25,6 +28,13 @@ impl Page {
     }
 }
 
+#[derive(Clone, Copy)]
+struct ScrollTween {
+    from: Pixels,
+    to: Pixels,
+    at: Instant,
+}
+
 struct Gallery {
     page: Page,
     mode: ThemeMode,
@@ -38,6 +48,11 @@ struct Gallery {
     view: usize,
     name: Entity<TextField>,
     search: Entity<TextField>,
+    scroll: ScrollHandle,
+    scroll_tween: Option<ScrollTween>,
+    scroll_target: Pixels,
+    scroll_visual: Pixels,
+    scroll_page: Page,
 }
 
 impl Gallery {
@@ -106,6 +121,11 @@ impl Gallery {
             view: 0,
             name,
             search,
+            scroll: ScrollHandle::new(),
+            scroll_tween: None,
+            scroll_target: px(0.),
+            scroll_visual: px(0.),
+            scroll_page: Page::Components,
         }
     }
 
@@ -183,7 +203,13 @@ impl Gallery {
         nav
     }
 
-    fn page_view(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    fn page_view(
+        &mut self,
+        theme: &Theme,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        self.animate_scroll(window, cx);
         let content = match self.page {
             Page::Components => self.components_page(theme, cx),
             Page::Foundations => self.foundations_page(theme),
@@ -192,6 +218,10 @@ impl Gallery {
 
         div()
             .id("content")
+            .track_scroll(&self.scroll)
+            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
+                this.scroll_wheel(event, window, cx);
+            }))
             .flex()
             .flex_col()
             .flex_1()
@@ -204,6 +234,53 @@ impl Gallery {
                 motion::enter(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
             ))
+    }
+
+    fn scroll_wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let delta = event.delta.pixel_delta(window.line_height());
+        let max = self.scroll.max_offset().y.max(px(0.));
+        let target = (self.scroll_target + delta.y).clamp(-max, px(0.));
+        // Undo GPUI's instant wheel step and ease from where we are.
+        self.scroll.set_offset(point(px(0.), self.scroll_visual));
+        if target == self.scroll_target {
+            return;
+        }
+        self.scroll_target = target;
+        if cx.reduce_motion() {
+            self.scroll_visual = target;
+            self.scroll_tween = None;
+            self.scroll.set_offset(point(px(0.), target));
+        } else {
+            self.scroll_tween = Some(ScrollTween {
+                from: self.scroll_visual,
+                to: target,
+                at: Instant::now(),
+            });
+        }
+        cx.notify();
+    }
+
+    fn animate_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page != self.scroll_page {
+            self.scroll_page = self.page;
+            self.scroll_target = px(0.);
+            self.scroll_visual = px(0.);
+            self.scroll_tween = None;
+        }
+        let max = self.scroll.max_offset().y.max(px(0.));
+        if let Some(tween) = self.scroll_tween {
+            let t = tween.at.elapsed().as_secs_f32() / motion::BASE.as_secs_f32();
+            self.scroll_visual = scroll_step(tween.from, tween.to, t, max);
+            if cx.reduce_motion() || t >= 1. {
+                self.scroll_tween = None;
+            } else {
+                window.request_animation_frame();
+            }
+        } else {
+            self.scroll_target = self.scroll_target.clamp(-max, px(0.));
+            self.scroll_visual = self.scroll_visual.clamp(-max, px(0.));
+        }
+        self.scroll.set_offset(point(px(0.), self.scroll_visual));
     }
 
     fn components_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -633,7 +710,7 @@ impl Gallery {
 }
 
 impl Render for Gallery {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
         div()
             .flex()
@@ -662,7 +739,7 @@ impl Render for Gallery {
                     .flex_1()
                     .min_h_0()
                     .child(self.navigation(&theme, cx))
-                    .child(self.page_view(&theme, cx)),
+                    .child(self.page_view(&theme, window, cx)),
             )
     }
 }
@@ -1127,6 +1204,12 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
         .child(div().text_size(px(12.)).child(label))
 }
 
+/// The eased scroll offset between `from` and `to`, clamped to the content.
+fn scroll_step(from: Pixels, to: Pixels, t: f32, max: Pixels) -> Pixels {
+    let t = t.clamp(0., 1.);
+    (from + (to - from) * motion::ease_out_soft(t)).clamp(-max, px(0.))
+}
+
 fn main() {
     application().run(|cx: &mut App| {
         vitral_ui::init(cx);
@@ -1149,4 +1232,19 @@ fn main() {
 
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scroll_step_lands_at_the_clamped_target() {
+        let max = px(80.);
+        assert_eq!(scroll_step(px(0.), px(-100.), 0., max), px(0.));
+        assert_eq!(scroll_step(px(0.), px(-100.), 1., max), px(-80.));
+        assert_eq!(scroll_step(px(-70.), px(-100.), 1., max), px(-80.));
+        assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) < px(0.));
+        assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) > px(-100.));
+    }
 }

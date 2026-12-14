@@ -92,7 +92,8 @@ fades the chosen segment in, the `IconButton` squeezes on press and springs back
 `DropDownButton` menu fades in, and the gallery fades each page in. Animations use
 GPUI's time-based `Animation`: they keep their duration on a 60, 144 or 240 Hz display
 and request frames only while they play. Hover and press styles stay instant, as in
-Windows lists.
+Windows lists. Wheel scrolling in the gallery eases over `BASE` and snaps when
+reduced motion is on.
 `cx.set_reduce_motion(true)` (Windows "Animation effects") makes every animation draw
 its final state immediately; read that setting when the app starts.
 
