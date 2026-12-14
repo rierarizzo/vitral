@@ -7,11 +7,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, Rgba, Role, SharedString, Window, div, prelude::*, px,
+    RenderOnce, Rgba, Role, SharedString, Window, WindowId, div, prelude::*, px,
 };
 
 use crate::components::IconButton;
@@ -24,11 +24,12 @@ struct PaneState {
     from: f32,
     to: f32,
     at: Instant,
+    last_seen: Instant,
 }
 
 thread_local! {
-    /// The current pane animations, keyed by the pane's element id.
-    static PANES: RefCell<HashMap<ElementId, PaneState>> = RefCell::new(HashMap::new());
+    /// The current pane animations, keyed by window and the pane's element id.
+    static PANES: RefCell<HashMap<(WindowId, ElementId), PaneState>> = RefCell::new(HashMap::new());
 }
 
 /// The eased position of a pane at `now`.
@@ -138,14 +139,20 @@ impl RenderOnce for NavigationView {
             on_toggle,
         } = self;
 
+        let window_id = window.window_handle().window_id();
         let now = Instant::now();
         let target = if open { 1. } else { 0. };
         let (fraction, animating) = PANES.with_borrow_mut(|panes| {
-            let state = panes.entry(id.clone()).or_insert(PaneState {
+            panes.retain(|_, state| {
+                now.saturating_duration_since(state.last_seen) < Duration::from_secs(300)
+            });
+            let state = panes.entry((window_id, id.clone())).or_insert(PaneState {
                 from: target,
                 to: target,
                 at: now,
+                last_seen: now,
             });
+            state.last_seen = now;
             if (state.to - target).abs() > f32::EPSILON {
                 state.from = pane_fraction(*state, now);
                 state.to = target;
@@ -156,6 +163,7 @@ impl RenderOnce for NavigationView {
                     from: target,
                     to: target,
                     at: now,
+                    last_seen: now,
                 };
                 return (target, false);
             }
@@ -250,6 +258,7 @@ mod tests {
             from: 0.,
             to: 1.,
             at,
+            last_seen: at,
         };
         assert_eq!(pane_fraction(state, at), 0.);
         assert!((pane_fraction(state, at + motion::BASE) - 1.).abs() < 1e-6);
@@ -348,6 +357,7 @@ impl RenderOnce for NavigationViewItem {
         let mut item = div()
             .id(self.id)
             .role(Role::Button)
+            .aria_label(label.clone())
             .relative()
             .flex_none()
             .flex()

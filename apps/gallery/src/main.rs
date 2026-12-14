@@ -1,9 +1,10 @@
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement, ParentElement, PathBuilder,
-    Point, Render, Window, WindowBounds, WindowOptions, canvas, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, size, solid_background,
+    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement,
+    ParentElement, PathBuilder, Point, Render, Window, WindowBounds, WindowOptions, canvas, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, size, solid_background,
 };
 use gpui_platform::application;
+use vitral_ui::motion;
 use vitral_ui::prelude::*;
 use vitral_ui::theme;
 
@@ -94,7 +95,7 @@ impl Gallery {
 
         Self {
             page: Page::Components,
-            mode: ThemeMode::Dark,
+            mode: cx.global::<Theme>().mode,
             nav_open: true,
             menu,
             clicks: 0,
@@ -198,7 +199,11 @@ impl Gallery {
             .overflow_y_scroll()
             .bg(theme.layer)
             .p(px(32.))
-            .child(content)
+            .child(div().id("page").w_full().child(content).with_animation(
+                ("page-enter", self.page as usize),
+                motion::enter(),
+                |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
+            ))
     }
 
     fn components_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -266,6 +271,7 @@ impl Gallery {
                     .on_change({
                         let gallery = cx.entity();
                         move |on, _, cx| {
+                            cx.set_reduce_motion(!on);
                             gallery.update(cx, |this, cx| {
                                 this.animations = on;
                                 cx.notify();
@@ -353,8 +359,18 @@ impl Gallery {
             .flex_col()
             .gap(px(12.))
             .w_full()
-            .child(progress_row(theme, "Importando fotos", 0.64))
-            .child(progress_row(theme, "Subiendo a la nube", 0.18));
+            .child(progress_row(
+                theme,
+                "progress-import",
+                "Importando fotos",
+                0.64,
+            ))
+            .child(progress_row(
+                theme,
+                "progress-upload",
+                "Subiendo a la nube",
+                0.18,
+            ));
 
         div()
             .flex()
@@ -531,19 +547,25 @@ impl Gallery {
             .child(
                 Card::new()
                     .title("Luz")
-                    .description("El cobre conduce la acción; el turquesa solo aparece como reflejo.")
+                    .description(
+                        "El cobre conduce la acción; el turquesa solo aparece como reflejo.",
+                    )
                     .child(light),
             )
             .child(
                 Card::new()
                     .title("Radios")
-                    .description("De los controles a las superficies: una jerarquía corta y consistente.")
+                    .description(
+                        "De los controles a las superficies: una jerarquía corta y consistente.",
+                    )
                     .child(radii),
             )
             .child(
                 Card::new()
                     .title("Tipografía")
-                    .description("Segoe UI Variable Display para titulares y Text para la interfaz; Inter queda como alternativa (SIL OFL 1.1).")
+                    .description(
+                        "Segoe UI Variable Display para titulares y Text para la interfaz.",
+                    )
                     .child(type_scale),
             )
             .into_any_element()
@@ -999,7 +1021,12 @@ fn principle(
         )
 }
 
-fn progress_row(theme: &Theme, label: &'static str, value: f32) -> impl IntoElement {
+fn progress_row(
+    theme: &Theme,
+    id: &'static str,
+    label: &'static str,
+    value: f32,
+) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -1013,7 +1040,7 @@ fn progress_row(theme: &Theme, label: &'static str, value: f32) -> impl IntoElem
                 .child(label)
                 .child(format!("{}%", (value * 100.).round() as i32)),
         )
-        .child(ProgressBar::new(value))
+        .child(ProgressBar::new(id, value))
 }
 
 fn swatch(theme: &Theme, name: &'static str, color: gpui::Rgba) -> impl IntoElement {

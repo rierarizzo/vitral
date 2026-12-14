@@ -1,6 +1,6 @@
 [package]
 name = "mirador"
-description = "A clean photo viewer for Windows"
+description = "An app skeleton built with Vitral"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

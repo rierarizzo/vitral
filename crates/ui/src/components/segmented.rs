@@ -3,10 +3,11 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StyleRefinement, Styled, Window, div, prelude::*, px,
+    AnimationExt as _, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
+    SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
+use crate::motion;
 use crate::theme::{self, Theme};
 
 /// What a segmented control runs when another segment is picked.
@@ -104,9 +105,7 @@ impl RenderOnce for Segmented {
                     theme.text_muted
                 })
                 .when(is_selected, |segment| {
-                    segment
-                        .bg(theme.segment_thumb)
-                        .font_weight(FontWeight::SEMIBOLD)
+                    segment.font_weight(FontWeight::SEMIBOLD)
                 })
                 .when(!is_selected, |segment| {
                     segment
@@ -118,6 +117,15 @@ impl RenderOnce for Segmented {
                     segment.on_click(move |_, window, cx| handler(ix, window, cx))
                 })
                 .child(item);
+            let segment = if is_selected {
+                segment
+                    .with_animation(("segment-thumb", selected), motion::fast(), move |el, t| {
+                        el.bg(theme::blend(theme.segment_track, theme.segment_thumb, t))
+                    })
+                    .into_any_element()
+            } else {
+                segment.into_any_element()
+            };
 
             track = track.child(segment);
         }

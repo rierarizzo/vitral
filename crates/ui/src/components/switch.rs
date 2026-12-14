@@ -2,20 +2,20 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{
     AnimationExt as _, App, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, Role,
     SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
-use crate::motion;
+use crate::motion::{self, Recent};
 use crate::theme::{self, Theme};
 
 thread_local! {
     /// The switch toggled moments ago, with a serial per toggle. Only it animates, and only
     /// while the toggle is fresh, so mounting the page again later doesn't replay it.
-    static LAST_TOGGLE: RefCell<Option<(ElementId, usize, Instant)>> = const { RefCell::new(None) };
+    static LAST_TOGGLE: RefCell<Recent> = const { RefCell::new(Recent::new()) };
 }
 
 /// How far the thumb moves between off and on: track width less border, padding and thumb.
@@ -70,22 +70,21 @@ impl Styled for Switch {
 }
 
 impl RenderOnce for Switch {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let id = self.id;
         let on = self.on;
         let disabled = self.disabled;
         let on_change = self.on_change;
+        let window_id = window.window_handle().window_id();
 
-        let playing = LAST_TOGGLE.with_borrow(|last| {
-            last.as_ref()
-                .filter(|(last_id, _, at)| {
-                    last_id == &id
-                        && !cx.reduce_motion()
-                        && at.elapsed() < motion::FAST + Duration::from_millis(50)
-                })
-                .map(|(_, serial, _)| *serial)
-        });
+        let playing = if cx.reduce_motion() {
+            None
+        } else {
+            LAST_TOGGLE.with_borrow(|last| {
+                last.serial(window_id, &id, motion::FAST + Duration::from_millis(50))
+            })
+        };
         let toggle_id = id.clone();
 
         let track = div()
@@ -161,9 +160,9 @@ impl RenderOnce for Switch {
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
                 .on_click(move |_, window, cx| {
-                    let serial = LAST_TOGGLE
-                        .with_borrow(|last| last.as_ref().map_or(0, |(_, serial, _)| serial + 1));
-                    LAST_TOGGLE.set(Some((toggle_id.clone(), serial, Instant::now())));
+                    LAST_TOGGLE.with_borrow_mut(|last| {
+                        last.note(window.window_handle().window_id(), &toggle_id)
+                    });
                     if let Some(handler) = &on_change {
                         handler(!on, window, cx);
                     }

@@ -1,8 +1,8 @@
 //! A determinate progress bar.
 
 use gpui::{
-    IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window, div, prelude::*, px,
-    relative,
+    ElementId, IntoElement, ParentElement, RenderOnce, Role, StyleRefinement, Styled, Window, div,
+    prelude::*, px, relative,
 };
 
 use crate::theme::Theme;
@@ -10,13 +10,16 @@ use crate::theme::Theme;
 /// A horizontal progress bar; `value` runs from 0 to 1.
 #[derive(IntoElement)]
 pub struct ProgressBar {
+    id: ElementId,
     value: f32,
     refine: StyleRefinement,
 }
 
 impl ProgressBar {
-    pub fn new(value: f32) -> Self {
+    /// A bar with the element id screen readers use to announce its value.
+    pub fn new(id: impl Into<ElementId>, value: f32) -> Self {
         Self {
+            id: id.into(),
             value,
             refine: StyleRefinement::default(),
         }
@@ -39,6 +42,11 @@ impl RenderOnce for ProgressBar {
         };
 
         let mut bar = div()
+            .id(self.id)
+            .role(Role::ProgressIndicator)
+            .aria_numeric_value(value as f64)
+            .aria_min_numeric_value(0.)
+            .aria_max_numeric_value(1.)
             .w_full()
             .h(px(4.))
             .rounded(px(999.))

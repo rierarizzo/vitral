@@ -7,12 +7,20 @@ use vitral_ui::prelude::*;
 
 struct Mirador {
     clicks: usize,
+    nav_open: bool,
+    page: usize,
 }
 
 impl Render for Mirador {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let clicks = self.clicks;
+        let page = match self.page {
+            0 => "Biblioteca",
+            1 => "Favoritos",
+            _ => "Recientes",
+        };
+        let gallery = cx.entity();
 
         div()
             .flex()
@@ -20,7 +28,44 @@ impl Render for Mirador {
             .bg(theme.background)
             .text_color(theme.text)
             .ui_font()
-            .child(sidebar(&theme))
+            .child(
+                NavigationView::new("mirador-nav")
+                    .pane_title("Mirador")
+                    .open(self.nav_open)
+                    .on_toggle(move |open, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.nav_open = open;
+                            cx.notify();
+                        });
+                    })
+                    .item(
+                        NavigationViewItem::new("library", "Biblioteca")
+                            .icon(FontIcon::new("\u{E8F1}"))
+                            .selected(self.page == 0)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = 0;
+                                cx.notify();
+                            })),
+                    )
+                    .item(
+                        NavigationViewItem::new("favorites", "Favoritos")
+                            .icon(FontIcon::new("\u{E734}"))
+                            .selected(self.page == 1)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = 1;
+                                cx.notify();
+                            })),
+                    )
+                    .item(
+                        NavigationViewItem::new("recent", "Recientes")
+                            .icon(FontIcon::new("\u{E823}"))
+                            .selected(self.page == 2)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = 2;
+                                cx.notify();
+                            })),
+                    ),
+            )
             .child(
                 div()
                     .flex()
@@ -39,7 +84,7 @@ impl Render for Mirador {
                         div()
                             .text_size(px(14.))
                             .text_color(theme.text_muted)
-                            .child("Tus fotos. Nada más."),
+                            .child(format!("{page} · Tus fotos. Nada más.")),
                     )
                     .child(
                         div()
@@ -93,37 +138,6 @@ impl Render for Mirador {
     }
 }
 
-fn sidebar(theme: &Theme) -> impl IntoElement {
-    div()
-        .w(px(220.))
-        .h_full()
-        .flex()
-        .flex_col()
-        .p(px(12.))
-        .gap(px(2.))
-        .bg(theme.surface)
-        .child(sidebar_item(theme, "Biblioteca", true))
-        .child(sidebar_item(theme, "Favoritos", false))
-        .child(sidebar_item(theme, "Recientes", false))
-}
-
-fn sidebar_item(theme: &Theme, label: &'static str, selected: bool) -> impl IntoElement {
-    div()
-        .h(px(32.))
-        .px(px(10.))
-        .flex()
-        .items_center()
-        .rounded(px(8.))
-        .when(selected, |item| item.bg(theme.wash_strong))
-        .text_size(px(14.))
-        .text_color(if selected {
-            theme.text
-        } else {
-            theme.text_muted
-        })
-        .child(label)
-}
-
 fn main() {
     application().run(|cx: &mut App| {
         vitral_ui::init(cx);
@@ -139,7 +153,13 @@ fn main() {
                 window_background: gpui::WindowBackgroundAppearance::Opaque,
                 ..Default::default()
             },
-            |_window, cx| cx.new(|_| Mirador { clicks: 0 }),
+            |_window, cx| {
+                cx.new(|_| Mirador {
+                    clicks: 0,
+                    nav_open: true,
+                    page: 0,
+                })
+            },
         )
         .detach_and_log_err(cx);
 

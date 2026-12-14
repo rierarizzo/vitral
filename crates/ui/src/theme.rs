@@ -1,18 +1,18 @@
-//! Design tokens: colors, spacing, radii and type sizes.
+//! Design tokens: the light and dark color palettes.
 //!
 //! Fluent-inspired layering with Vitral's own copper-and-teal identity. The title bar
 //! and navigation pane are transparent, the page is a translucent layer on top, and cards
 //! add one more layer. Text, lines and fills are alpha colors so the layers composite cleanly.
 //!
 //! Components never hard-code a color; they read [`Theme`] from GPUI's global state
-//! through [`Theme::global`]. Heights, radii and type sizes are fixed per control; the
-//! helpers at the end of this file name them for app code.
+//! through [`Theme::global`]. Heights, radii and type sizes are literals in each
+//! component; only colors live here.
 
 use std::sync::{Arc, OnceLock};
 
 use gpui::{
-    App, BoxShadow, FontFeatures, Global, Pixels, Rgba, SharedString, Styled, WindowAppearance,
-    point, px, rgb, rgba,
+    App, BoxShadow, FontFeatures, Global, Rgba, SharedString, Styled, WindowAppearance, point, px,
+    rgb, rgba,
 };
 
 /// Which palette is in use.
@@ -245,9 +245,10 @@ pub trait DisplayFont: Styled + Sized {
 
 impl<T: Styled> DisplayFont for T {}
 
-/// Installs the dark theme.
+/// Installs the palette that matches the current Windows appearance.
 pub fn init(cx: &mut App) {
-    cx.set_global(Theme::dark());
+    let appearance = cx.window_appearance();
+    cx.set_global(Theme::for_appearance(appearance));
 }
 
 /// Replaces the global theme.
@@ -281,84 +282,6 @@ pub fn focus_ring(theme: &Theme) -> BoxShadow {
         spread_radius: px(2.),
         inset: true,
     }
-}
-
-// --- Scale ---------------------------------------------------------------
-
-/// A regular control: buttons and text boxes.
-pub fn h_ctl() -> Pixels {
-    px(32.)
-}
-
-/// A small control: buttons in bars and rows.
-pub fn h_ctl_sm() -> Pixels {
-    px(26.)
-}
-
-/// An extra-small control: quiet icon buttons.
-pub fn h_ctl_xs() -> Pixels {
-    px(24.)
-}
-
-/// A list or sidebar row.
-pub fn h_row() -> Pixels {
-    px(32.)
-}
-
-pub fn r_ctl() -> Pixels {
-    px(8.)
-}
-
-pub fn r_4() -> Pixels {
-    px(4.)
-}
-
-pub fn r_8() -> Pixels {
-    px(8.)
-}
-
-pub fn r_12() -> Pixels {
-    px(12.)
-}
-
-pub fn r_surface() -> Pixels {
-    px(12.)
-}
-
-pub fn r_full() -> Pixels {
-    px(999.)
-}
-
-pub fn fs_11() -> Pixels {
-    px(11.)
-}
-
-pub fn fs_12() -> Pixels {
-    px(12.)
-}
-
-pub fn fs_13() -> Pixels {
-    px(13.)
-}
-
-pub fn fs_body() -> Pixels {
-    px(14.)
-}
-
-pub fn fs_15() -> Pixels {
-    px(15.)
-}
-
-pub fn fs_20() -> Pixels {
-    px(20.)
-}
-
-pub fn fs_24() -> Pixels {
-    px(24.)
-}
-
-pub fn icon() -> Pixels {
-    px(16.)
 }
 
 #[cfg(test)]

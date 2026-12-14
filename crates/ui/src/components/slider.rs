@@ -8,14 +8,14 @@ use std::rc::Rc;
 
 use gpui::{
     App, Bounds, DispatchPhase, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Role, StyleRefinement, Styled, Window, canvas, div, fill, point,
-    prelude::*, px, size,
+    MouseUpEvent, Pixels, Role, StyleRefinement, Styled, Window, WindowId, canvas, div, fill,
+    point, prelude::*, px, size,
 };
 
 use crate::theme::{self, Theme};
 
 thread_local! {
-    static DRAGGING: RefCell<Option<ElementId>> = const { RefCell::new(None) };
+    static DRAGGING: RefCell<Option<(WindowId, ElementId)>> = const { RefCell::new(None) };
 }
 
 const KNOB: f32 = 18.;
@@ -136,7 +136,10 @@ impl RenderOnce for Slider {
                                 return;
                             }
                             cx.stop_propagation();
-                            DRAGGING.with(|d| *d.borrow_mut() = Some(drag_id.clone()));
+                            DRAGGING.with(|d| {
+                                *d.borrow_mut() =
+                                    Some((window.window_handle().window_id(), drag_id.clone()))
+                            });
                             if let Some(handler) = &down {
                                 handler(at(e.position.x), window, cx);
                             }
@@ -146,9 +149,13 @@ impl RenderOnce for Slider {
                         let drag_id = id.clone();
                         let moved = on_change.clone();
                         window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
-                            if phase != DispatchPhase::Bubble
-                                || DRAGGING.with(|d| d.borrow().as_ref() != Some(&drag_id))
-                            {
+                            let dragging = DRAGGING.with(|d| {
+                                d.borrow().as_ref().is_some_and(|(last_window, last_id)| {
+                                    *last_window == window.window_handle().window_id()
+                                        && last_id == &drag_id
+                                })
+                            });
+                            if phase != DispatchPhase::Bubble || !dragging {
                                 return;
                             }
                             if e.pressed_button == Some(MouseButton::Left) {
@@ -164,9 +171,13 @@ impl RenderOnce for Slider {
 
                         let drag_id = id;
                         window.on_mouse_event(move |_: &MouseUpEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Bubble
-                                && DRAGGING.with(|d| d.borrow().as_ref() == Some(&drag_id))
-                            {
+                            let dragging = DRAGGING.with(|d| {
+                                d.borrow().as_ref().is_some_and(|(last_window, last_id)| {
+                                    *last_window == window.window_handle().window_id()
+                                        && last_id == &drag_id
+                                })
+                            });
+                            if phase == DispatchPhase::Bubble && dragging {
                                 DRAGGING.with(|d| *d.borrow_mut() = None);
                                 cx.stop_propagation();
                                 window.refresh();

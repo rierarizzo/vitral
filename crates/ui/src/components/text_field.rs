@@ -1,33 +1,43 @@
 //! A single-line text field that takes real keyboard and clipboard input.
 //!
-//! The view implements `EntityInputHandler`; GPUI routes typed text, IME and paste
-//! through it while the field has the focus. Arrow keys, Home, End, Backspace and
-//! Delete are handled here; clicks place the caret using the shaped text.
+//! The view implements `EntityInputHandler`; GPUI routes typed text and IME
+//! through it while the field has the focus. Arrow keys, Home, End, Backspace,
+//! Delete, Shift-selection and Ctrl+A/C/X/V are handled here; clicks place the
+//! caret and a drag selects using the shaped text.
 
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font, FontWeight,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render,
-    ShapedLine, SharedString, TextRun, UTF16Selection, Window, canvas, div, hsla, point,
-    prelude::*, px, size,
+    Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
+    FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, Rgba, ShapedLine, SharedString, TextRun,
+    UTF16Selection, Window, canvas, div, hsla, point, prelude::*, px, size,
 };
 
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, UiFont};
+
+/// The field's horizontal padding; text starts at this x.
+const PADDING: f32 = 10.;
 
 /// A text field. Build it with `cx.new(|cx| TextField::new(cx, "Placeholder"))`.
 pub struct TextField {
     text: String,
     /// The selected range in UTF-16 units; an empty range is a caret.
     selection: Range<usize>,
+    /// When true, the caret sits at the start of `selection`.
+    reversed: bool,
     /// The composing range while an IME is active, in UTF-16 units.
     marked: Option<Range<usize>>,
     placeholder: SharedString,
     focus: FocusHandle,
     /// Set during paint; the platform asks for text geometry by window position.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// How far the text scrolls left to keep the caret in view.
+    scroll_x: Pixels,
+    /// The selection anchor while the mouse drags; `Some` also means dragging.
+    drag_anchor: Option<usize>,
 }
 
 impl TextField {
@@ -35,10 +45,13 @@ impl TextField {
         Self {
             text: String::new(),
             selection: 0..0,
+            reversed: false,
             marked: None,
             placeholder: placeholder.into(),
             focus: cx.focus_handle().tab_stop(true),
             bounds: Rc::new(Cell::new(None)),
+            scroll_x: px(0.),
+            drag_anchor: None,
         }
     }
 
@@ -50,7 +63,33 @@ impl TextField {
         self.text = single_line(&text.into());
         let end = utf16_len(&self.text);
         self.selection = end..end;
+        self.reversed = false;
         self.marked = None;
+        self.scroll_x = px(0.);
+        self.drag_anchor = None;
+    }
+
+    /// The caret position, which is the start of the range while reversed.
+    fn caret(&self) -> usize {
+        if self.reversed {
+            self.selection.start
+        } else {
+            self.selection.end
+        }
+    }
+
+    /// The fixed end a Shift-selection grows from.
+    fn selection_anchor(&self) -> usize {
+        if self.reversed {
+            self.selection.end
+        } else {
+            self.selection.start
+        }
+    }
+
+    fn set_range(&mut self, selection: Range<usize>, reversed: bool) {
+        self.reversed = reversed && selection.start != selection.end;
+        self.selection = selection;
     }
 
     fn notify_text(&self, window: &Window, cx: &mut Context<Self>) {
@@ -79,7 +118,7 @@ impl TextField {
         let replacement = single_line(replacement);
         self.text.replace_range(start..end, &replacement);
         let caret = range.start + utf16_len(&replacement);
-        self.selection = caret..caret;
+        self.set_range(caret..caret, false);
         self.marked = None;
         self.notify_text(window, cx);
     }
@@ -101,12 +140,13 @@ impl TextField {
         self.text.replace_range(start..end, &replacement);
         let inserted = utf16_len(&replacement);
         self.marked = Some(range.start..range.start + inserted);
-        self.selection = selection_after(range.start, inserted, new_selected);
+        self.set_range(selection_after(range.start, inserted, new_selected), false);
         self.notify_text(window, cx);
     }
 
     fn set_caret(&mut self, utf16: usize, window: &Window, cx: &mut Context<Self>) {
-        self.selection = utf16..utf16;
+        self.set_range(utf16..utf16, false);
+        self.marked = None;
         self.notify_selection(window, cx);
     }
 
@@ -152,8 +192,64 @@ impl TextField {
         self.set_caret(caret, window, cx);
     }
 
-    // shortcut: measurement assumes the bundled font at 14 px; read the field's
-    // own text style when apps can retheme typography.
+    fn extend_left(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let target = prev_boundary(&self.text, self.caret());
+        self.extend_to(target, window, cx);
+    }
+
+    fn extend_right(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let target = next_boundary(&self.text, self.caret());
+        self.extend_to(target, window, cx);
+    }
+
+    fn extend_to(&mut self, target: usize, window: &Window, cx: &mut Context<Self>) {
+        let (selection, reversed) = extended_selection(self.selection_anchor(), target);
+        self.set_range(selection, reversed);
+        self.marked = None;
+        self.notify_selection(window, cx);
+    }
+
+    fn select_all(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let end = utf16_len(&self.text);
+        self.set_range(0..end, false);
+        self.marked = None;
+        self.notify_selection(window, cx);
+    }
+
+    fn selected_text(&self) -> Option<String> {
+        if self.selection.is_empty() {
+            return None;
+        }
+        let start = byte_for_utf16(&self.text, self.selection.start);
+        let end = byte_for_utf16(&self.text, self.selection.end);
+        Some(self.text[start..end].to_string())
+    }
+
+    fn copy(&self, cx: &mut Context<Self>) {
+        if let Some(text) = self.selected_text() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn cut(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selection.is_empty() {
+            return;
+        }
+        self.copy(cx);
+        let range = self.selection.clone();
+        self.replace(range, "", window, cx);
+    }
+
+    fn paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        let range = self.selection.clone();
+        self.replace(range, &text, window, cx);
+    }
+
+    // shortcut: measurement assumes the UI font at 14 px; read the field's own
+    // text style when apps can retheme typography.
     fn shape_line(&self, window: &Window) -> Option<ShapedLine> {
         if self.text.is_empty() {
             return None;
@@ -180,7 +276,7 @@ impl TextField {
     fn index_for_x(&self, position: Point<Pixels>, window: &Window) -> Option<usize> {
         let bounds = self.bounds.get()?;
         let local = bounds.localize(&position)?;
-        let x = (local.x - px(10.)).max(px(0.));
+        let x = (local.x - px(PADDING) + self.scroll_x).max(px(0.));
         Some(match self.shape_line(window) {
             Some(line) => utf16_len(&self.text[..line.closest_index_for_x(x)]),
             None => 0,
@@ -204,18 +300,42 @@ impl Render for TextField {
         let focus_for_input = self.focus.clone();
         let bounds_slot = self.bounds.clone();
 
-        let cursor = byte_for_utf16(&self.text, self.selection.end);
-        let (before, after) = self.text.split_at(cursor);
-        let before = before.to_string();
-        let after = after.to_string();
+        let line = self.shape_line(window);
+        let caret_x = line
+            .as_ref()
+            .map(|line| line.x_for_index(byte_for_utf16(&self.text, self.caret())))
+            .unwrap_or(px(0.));
+        let line_width = line
+            .as_ref()
+            .map(|line| line.x_for_index(self.text.len()))
+            .unwrap_or(px(0.));
+        if let Some(bounds) = self.bounds.get() {
+            let available = bounds.size.width - px(PADDING * 2.);
+            self.scroll_x = scroll_offset(caret_x, line_width, available, self.scroll_x);
+        }
+        let scroll = self.scroll_x;
+        let selection = if focused && !self.selection.is_empty() {
+            line.as_ref().map(|line| {
+                let start = line.x_for_index(byte_for_utf16(&self.text, self.selection.start));
+                let end = line.x_for_index(byte_for_utf16(&self.text, self.selection.end));
+                (start, end)
+            })
+        } else {
+            None
+        };
         let empty = self.text.is_empty();
-        let placeholder = self.placeholder.clone();
+        let text = if empty {
+            self.placeholder.clone()
+        } else {
+            self.text.clone().into()
+        };
 
         div()
             .id(("text-field", entity_id))
+            .relative()
             .h(px(32.))
             .w_full()
-            .px(px(10.))
+            .px(px(PADDING))
             .flex()
             .items_center()
             .overflow_hidden()
@@ -233,37 +353,98 @@ impl Render for TextField {
             })
             .text_size(px(14.))
             .text_color(theme.text)
+            .ui_font()
             .track_focus(&self.focus)
             .cursor_text()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     window.focus(&this.focus, cx);
-                    if let Some(index) = this.index_for_x(event.position, window)
-                        && (this.selection.start != index || this.selection.end != index)
-                    {
-                        this.selection = index..index;
-                        this.marked = None;
-                        this.notify_selection(window, cx);
-                    }
+                    let Some(index) = this.index_for_x(event.position, window) else {
+                        return;
+                    };
+                    let anchor = if event.modifiers.shift {
+                        this.extend_to(index, window, cx);
+                        this.selection_anchor()
+                    } else {
+                        this.set_caret(index, window, cx);
+                        index
+                    };
+                    this.drag_anchor = Some(anchor);
+                }),
+            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                let Some(anchor) = this.drag_anchor else {
+                    return;
+                };
+                if event.pressed_button != Some(MouseButton::Left) {
+                    this.drag_anchor = None;
+                    return;
+                }
+                let Some(index) = this.index_for_x(event.position, window) else {
+                    return;
+                };
+                let (selection, reversed) = extended_selection(anchor, index);
+                let reversed = reversed && !selection.is_empty();
+                if this.selection != selection || this.reversed != reversed {
+                    this.set_range(selection, reversed);
+                    this.marked = None;
+                    this.notify_selection(window, cx);
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, _| {
+                    this.drag_anchor = None;
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                let key = event.keystroke.key.as_str();
+                let shift = event.keystroke.modifiers.shift;
                 if event.keystroke.modifiers.control || event.keystroke.modifiers.platform {
+                    match key {
+                        "a" => this.select_all(window, cx),
+                        "c" => this.copy(cx),
+                        "x" => this.cut(window, cx),
+                        "v" => this.paste(window, cx),
+                        _ => {}
+                    }
                     return;
                 }
-                match event.keystroke.key.as_str() {
+                match key {
                     "backspace" => this.backspace(window, cx),
                     "delete" => this.delete(window, cx),
-                    "left" => this.move_left(window, cx),
-                    "right" => this.move_right(window, cx),
-                    "home" => this.set_caret(0, window, cx),
+                    "left" => {
+                        if shift {
+                            this.extend_left(window, cx);
+                        } else {
+                            this.move_left(window, cx);
+                        }
+                    }
+                    "right" => {
+                        if shift {
+                            this.extend_right(window, cx);
+                        } else {
+                            this.move_right(window, cx);
+                        }
+                    }
+                    "home" => {
+                        if shift {
+                            this.extend_to(0, window, cx);
+                        } else {
+                            this.set_caret(0, window, cx);
+                        }
+                    }
                     "end" => {
                         let end = utf16_len(&this.text);
-                        this.set_caret(end, window, cx);
+                        if shift {
+                            this.extend_to(end, window, cx);
+                        } else {
+                            this.set_caret(end, window, cx);
+                        }
                     }
                     "tab" => {
-                        if event.keystroke.modifiers.shift {
+                        if shift {
                             window.focus_prev(cx);
                         } else {
                             window.focus_next(cx);
@@ -273,13 +454,39 @@ impl Render for TextField {
                     _ => {}
                 }
             }))
-            .child(before)
-            .when(focused, |row| {
-                row.child(div().flex_none().w(px(1.)).h(px(18.)).bg(theme.accent))
+            .when_some(selection, |row, (start, end)| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(PADDING) + start - scroll)
+                        .top(px(6.))
+                        .w(end - start)
+                        .h(px(18.))
+                        .rounded(px(3.))
+                        .bg(Rgba {
+                            a: 0.22,
+                            ..theme.accent
+                        }),
+                )
             })
-            .child(after)
-            .when(empty, |row| {
-                row.child(div().text_color(theme.text_subtle).child(placeholder))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .ml(px(-scroll.as_f32()))
+                    .when(empty, |text| text.text_color(theme.text_subtle))
+                    .child(text),
+            )
+            .when(focused, |row| {
+                row.child(
+                    div()
+                        .absolute()
+                        .left(px(PADDING) + caret_x - scroll)
+                        .top(px(6.))
+                        .w(px(1.))
+                        .h(px(18.))
+                        .bg(theme.accent),
+                )
             })
             .child(
                 canvas(
@@ -326,7 +533,7 @@ impl EntityInputHandler for TextField {
     ) -> Option<UTF16Selection> {
         Some(UTF16Selection {
             range: self.selection.clone(),
-            reversed: false,
+            reversed: self.reversed,
         })
     }
 
@@ -372,7 +579,8 @@ impl EntityInputHandler for TextField {
         window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let x = element_bounds.origin.x + px(10.) + self.x_for_utf16(range_utf16.start, window);
+        let x = element_bounds.origin.x + px(PADDING) + self.x_for_utf16(range_utf16.start, window)
+            - self.scroll_x;
         Some(Bounds::new(
             point(x, element_bounds.origin.y),
             size(px(1.), element_bounds.size.height),
@@ -457,9 +665,53 @@ fn next_boundary(text: &str, utf16: usize) -> usize {
     }
 }
 
+/// The range and direction after moving the caret to `target` from `anchor`.
+fn extended_selection(anchor: usize, target: usize) -> (Range<usize>, bool) {
+    if target < anchor {
+        (target..anchor, true)
+    } else {
+        (anchor..target, false)
+    }
+}
+
+/// The offset that keeps `caret` inside `available`, moving `current` as little as possible.
+fn scroll_offset(caret: Pixels, line: Pixels, available: Pixels, current: Pixels) -> Pixels {
+    if available <= px(0.) {
+        return px(0.);
+    }
+    let max_scroll = (line - available).max(px(0.));
+    let mut scroll = current.max(px(0.)).min(max_scroll);
+    if caret - scroll > available {
+        scroll = caret - available;
+    } else if caret < scroll {
+        scroll = caret;
+    }
+    scroll.max(px(0.)).min(max_scroll)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_grows_from_its_anchor() {
+        assert_eq!(extended_selection(5, 5), (5..5, false));
+        assert_eq!(extended_selection(5, 8), (5..8, false));
+        assert_eq!(extended_selection(5, 3), (3..5, true));
+        assert_eq!(extended_selection(0, 0), (0..0, false));
+    }
+
+    #[test]
+    fn scrolling_keeps_the_caret_in_view() {
+        assert_eq!(scroll_offset(px(0.), px(0.), px(100.), px(0.)), px(0.));
+        assert_eq!(scroll_offset(px(50.), px(50.), px(100.), px(0.)), px(0.));
+        assert_eq!(scroll_offset(px(150.), px(150.), px(100.), px(0.)), px(50.));
+        assert_eq!(scroll_offset(px(0.), px(150.), px(100.), px(50.)), px(0.));
+        assert_eq!(
+            scroll_offset(px(140.), px(150.), px(100.), px(200.)),
+            px(50.)
+        );
+    }
 
     #[test]
     fn utf16_indices_map_to_char_boundaries() {

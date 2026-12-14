@@ -6,14 +6,12 @@
 pub use gpui;
 
 pub mod components;
-mod fonts;
 pub mod motion;
 pub mod theme;
 
-/// Registers the bundled fonts, installs Vitral's global theme and wires Tab /
-/// Shift-Tab to focus traversal. Call once, before opening a window.
+/// Installs Vitral's global theme and wires Tab / Shift-Tab to focus traversal.
+/// Call once, before opening a window.
 pub fn init(cx: &mut gpui::App) {
-    fonts::install(cx);
     theme::init(cx);
     cx.observe_keystrokes(|event, window, cx| {
         if event.action.is_some() {

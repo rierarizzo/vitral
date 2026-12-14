@@ -9,7 +9,7 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle,
     IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    SharedString, Window, anchored, deferred, div, point, prelude::*, px,
+    ScrollHandle, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -71,6 +71,7 @@ pub struct DropDownButton {
     highlighted: Option<usize>,
     at: Point<Pixels>,
     anchor: Anchor,
+    scroll: ScrollHandle,
 }
 
 impl DropDownButton {
@@ -85,6 +86,7 @@ impl DropDownButton {
             highlighted: None,
             at: point(px(0.), px(0.)),
             anchor: Anchor::TopRight,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -128,9 +130,13 @@ impl Render for DropDownButton {
         let hover = theme.wash;
         let pressed = theme.wash_strong;
 
+        let aria_label = label
+            .clone()
+            .unwrap_or_else(|| SharedString::new_static("Menu"));
         let mut button = div()
             .id(("dropdown-button", entity_id))
             .role(Role::Button)
+            .aria_label(aria_label)
             .aria_expanded(open)
             .track_focus(&self.button_focus)
             .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
@@ -157,6 +163,7 @@ impl Render for DropDownButton {
                     let enabled: Vec<bool> =
                         this.items.iter().map(|item| item.label.is_some()).collect();
                     this.highlighted = step_highlight(&enabled, None, true);
+                    this.scroll.scroll_to_item(0);
                     window.focus(&this.focus, cx);
                 } else {
                     this.highlighted = None;
@@ -185,7 +192,7 @@ impl Render for DropDownButton {
         let size = window.bounds().size;
         let at = self.at;
         let anchor = self.anchor;
-        let menu = self.render_menu(theme, entity_id, cx);
+        let menu = self.render_menu(theme, entity_id, size.height - px(16.), cx);
 
         div().relative().child(button).child(
             deferred(
@@ -196,8 +203,9 @@ impl Render for DropDownButton {
                         .occlude()
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
+                            cx.listener(|this, _, window, cx| {
                                 this.close(cx);
+                                window.focus(&this.button_focus, cx);
                             }),
                         )
                         .child(
@@ -220,6 +228,7 @@ impl DropDownButton {
         &self,
         theme: Theme,
         entity_id: gpui::EntityId,
+        max_height: Pixels,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let focus = self.focus.clone();
@@ -229,9 +238,12 @@ impl DropDownButton {
             .id(("menu-flyout", entity_id))
             .role(Role::Menu)
             .w(px(220.))
+            .max_h(max_height)
             .flex()
             .flex_col()
             .p(px(4.))
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .rounded(px(12.))
             .bg(theme.overlay)
             .border_1()
@@ -254,6 +266,7 @@ impl DropDownButton {
                             event.keystroke.key == "down",
                         ) {
                             this.highlighted = Some(next);
+                            this.scroll.scroll_to_item(next);
                             cx.notify();
                         }
                     }

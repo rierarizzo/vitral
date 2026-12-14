@@ -8,11 +8,11 @@
 //!
 //! Hover and press styles stay instant, as in Windows lists: GPUI has no style
 //! transitions, and an animated hover reads as lag. What moves is a control changing
-//! state (a switch) and a surface appearing (a menu).
+//! state (a switch, a segment) and a surface appearing (a menu, a page).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use gpui::{Animation, Styled};
+use gpui::{Animation, ElementId, Styled, WindowId};
 
 /// A control changing state in place: a switch thumb, a check mark.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -65,6 +65,37 @@ pub fn press_ease(t: f32) -> f32 {
 /// `el` at progress `t`: fades in place.
 pub fn fade_in<E: Styled>(el: E, t: f32) -> E {
     el.opacity(t.clamp(0., 1.))
+}
+
+/// The control that changed most recently, with a serial per change.
+///
+/// Components keep one in a thread-local so only the control the user just
+/// changed plays its transition, and only in the window where it happened.
+#[derive(Default)]
+pub struct Recent {
+    last: Option<((WindowId, ElementId), usize, Instant)>,
+}
+
+impl Recent {
+    pub const fn new() -> Self {
+        Self { last: None }
+    }
+
+    /// Records a change to `id` in `window` and returns its serial.
+    pub fn note(&mut self, window: WindowId, id: &ElementId) -> usize {
+        let serial = self.last.as_ref().map_or(0, |(_, serial, _)| serial + 1);
+        self.last = Some(((window, id.clone()), serial, Instant::now()));
+        serial
+    }
+
+    /// The serial of a change to `id` in `window` younger than `ttl`.
+    pub fn serial(&self, window: WindowId, id: &ElementId, ttl: Duration) -> Option<usize> {
+        self.last
+            .as_ref()
+            .and_then(|((last_window, last_id), serial, at)| {
+                (*last_window == window && last_id == id && at.elapsed() < ttl).then_some(*serial)
+            })
+    }
 }
 
 #[cfg(test)]

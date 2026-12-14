@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{
     AnimationExt as _, App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Role,
@@ -10,12 +10,12 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion;
+use crate::motion::{self, Recent};
 use crate::theme::{self, Theme};
 
 thread_local! {
     /// The icon button pressed moments ago, with a serial per press.
-    static LAST_PRESS: RefCell<Option<(ElementId, usize, Instant)>> = const { RefCell::new(None) };
+    static LAST_PRESS: RefCell<Recent> = const { RefCell::new(Recent::new()) };
 }
 
 /// What an icon button runs when pressed.
@@ -71,7 +71,7 @@ impl Styled for IconButton {
 }
 
 impl RenderOnce for IconButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let Self {
             id,
@@ -82,18 +82,28 @@ impl RenderOnce for IconButton {
             refine,
         } = self;
         let clickable = on_click.is_some() && !disabled;
-        let pressing = LAST_PRESS.with_borrow(|last| {
-            last.as_ref()
-                .filter(|(last_id, _, at)| {
-                    last_id == &id
-                        && !cx.reduce_motion()
-                        && at.elapsed() < motion::BASE + Duration::from_millis(50)
-                })
-                .map(|(_, serial, _)| *serial)
-        });
+        let window_id = window.window_handle().window_id();
+        let pressing = if cx.reduce_motion() {
+            None
+        } else {
+            LAST_PRESS.with_borrow(|last| {
+                last.serial(window_id, &id, motion::BASE + Duration::from_millis(50))
+            })
+        };
         let press_id = id.clone();
         let hover = theme.wash;
         let pressed = theme.wash_strong;
+        let icon = match pressing {
+            // Squeeze the glyph, not the button: the button keeps its 32 px so
+            // the title beside it never moves and the focus handle stays put.
+            Some(serial) => FontIcon::new(glyph)
+                .size(px(16.))
+                .with_animation(("icon-button-press", serial), motion::press(), |icon, t| {
+                    icon.size(px(16. * t))
+                })
+                .into_any_element(),
+            None => FontIcon::new(glyph).size(px(16.)).into_any_element(),
+        };
 
         let mut button = div()
             .id(id)
@@ -112,7 +122,7 @@ impl RenderOnce for IconButton {
         if let Some(label) = label {
             button = button.aria_label(label);
         }
-        button = button.child(FontIcon::new(glyph).size(px(16.)));
+        button = button.child(icon);
 
         if clickable {
             button = button
@@ -123,9 +133,9 @@ impl RenderOnce for IconButton {
                 .hover(move |button| button.bg(hover).text_color(theme.text))
                 .active(move |button| button.bg(pressed))
                 .on_click(move |event, window, cx| {
-                    let serial = LAST_PRESS
-                        .with_borrow(|last| last.as_ref().map_or(0, |(_, serial, _)| serial + 1));
-                    LAST_PRESS.set(Some((press_id.clone(), serial, Instant::now())));
+                    LAST_PRESS.with_borrow_mut(|last| {
+                        last.note(window.window_handle().window_id(), &press_id)
+                    });
                     window.refresh();
                     if let Some(handler) = &on_click {
                         handler(event, window, cx);
@@ -134,13 +144,6 @@ impl RenderOnce for IconButton {
         }
 
         button.style().refine(&refine);
-        match pressing {
-            Some(serial) => button
-                .with_animation(("icon-button-press", serial), motion::press(), |el, t| {
-                    el.w(px(32. * t))
-                })
-                .into_any_element(),
-            None => button.into_any_element(),
-        }
+        button
     }
 }

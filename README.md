@@ -15,7 +15,7 @@ restrained teal refraction for brand moments.
 ```text
 vitral/
 ├── crates/ui       # vitral-ui: tokens + components
-├── apps/mirador    # Mirador: a photo viewer
+├── apps/mirador    # Mirador: an app skeleton
 └── apps/gallery    # Gallery: a preview of every component
 ```
 
@@ -23,7 +23,7 @@ vitral/
 
 ```powershell
 cargo run -p gallery    # the component gallery
-cargo run -p mirador    # the photo viewer
+cargo run -p mirador    # the app skeleton
 ```
 
 `TitleBar` needs a window with `TitlebarOptions { appears_transparent: true, .. }`.
@@ -38,7 +38,7 @@ ClearType; the palette and its layers composite over the opaque base.
 | `Checkbox` | Labeled check box with a disabled state; its check fades in. |
 | `Switch` | Labeled on/off switch with a disabled state; the thumb animates. |
 | `Slider` | Draggable track filled with the accent. |
-| `TextField` | A real text field: typing, IME, paste, arrows, Backspace and Delete. |
+| `TextField` | A real text field: typing, IME, paste, selection, arrows, Backspace, Delete and the clipboard. |
 | `Segmented` | A recessed track with the chosen segment raised. |
 | `Card` | Title, description and content on a raised surface. |
 | `Badge` | Neutral, accent, success and danger labels. |
@@ -65,12 +65,15 @@ struct Settings {
 
 impl Render for Settings {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let settings = cx.entity();
         Switch::new("animations", self.animations)
             .label("Animations")
-            .on_change(cx.listener(|this, on, _, cx| {
-                this.animations = on;
-                cx.notify();
-            }))
+            .on_change(move |on, _, cx| {
+                settings.update(cx, |this, cx| {
+                    this.animations = on;
+                    cx.notify();
+                });
+            })
     }
 }
 ```
@@ -82,23 +85,22 @@ and segments or move through an open menu, and Escape closes a menu.
 ## Motion
 
 `vitral_ui::motion` holds the timings: `FAST` (120 ms) for a control changing state,
-`MENU` (80 ms) for a surface appearing, `BASE` (180 ms) for a pane or dialog. The
+`MENU` (80 ms) for a surface appearing, `BASE` (180 ms) for a pane, dialog or page. The
 `Switch` animates its thumb and colors, the `Checkbox` fades its check and fill, the
-`NavigationView` slides between its width and the 48 px rail, the `IconButton`
-`squeezes on press and springs back, and the `DropDownButton` menu fades in. Animations use GPUI's time-based `Animation`: they
-keep their duration on a 60, 144 or 240 Hz display and request frames only while they
-play. Hover and press styles stay instant, as in Windows lists.
+`NavigationView` slides between its width and the 48 px rail, the `Segmented` control
+fades the chosen segment in, the `IconButton` squeezes on press and springs back, the
+`DropDownButton` menu fades in, and the gallery fades each page in. Animations use
+GPUI's time-based `Animation`: they keep their duration on a 60, 144 or 240 Hz display
+and request frames only while they play. Hover and press styles stay instant, as in
+Windows lists.
 `cx.set_reduce_motion(true)` (Windows "Animation effects") makes every animation draw
 its final state immediately; read that setting when the app starts.
 
 The UI follows Windows: **Segoe UI Variable Text** on Windows 11, with tabular
 figures (`tnum`) so numbers keep one width. Where that family is absent, the text
-system falls back to its UI font. Inter is still bundled in
-`crates/ui/assets/fonts` under the SIL Open Font License 1.1 and registered by
-`vitral_ui::init`, so `.font_family("Inter")` remains available. Call `.ui_font()`
-on the app's root element; children inherit the family and features. Page titles
-call `.display_font()` for Segoe UI Variable Display, the optical size Windows 11
-uses for large type.
+system falls back to its UI font. Call `.ui_font()` on the app's root element;
+children inherit the family and features. Page titles call `.display_font()` for
+Segoe UI Variable Display, the optical size Windows 11 uses for large type.
 `FontIcon` uses Segoe Fluent Icons, the WinUI 3 symbol font that ships with
 Windows 11, so glyphs match the rest of the shell.
 
@@ -107,10 +109,9 @@ Windows 11, so glyphs match the rest of the shell.
 - Tokens live in `crates/ui/src/theme.rs`: one `Theme` struct with light and
   dark color palettes. `background` is the opaque base, `surface` is the
   transparent frame, `layer` is the page and `card` is one step above it.
-  Spacing, radii and type sizes are fixed helpers in the same file, not theme
-  fields; components use the size that suits each control.
-- Components read the theme from GPUI's global state. `vitral_ui::init` registers
-  the bundled Inter faces and installs the theme; `theme::set_mode` switches
+  Components use the size that suits each control.
+- Components read the theme from GPUI's global state. `vitral_ui::init` installs
+  the palette for the current Windows appearance; `theme::set_mode` switches
   palettes. The app root picks the system font with `.ui_font()`; headings add
   `.display_font()`.
 - The app imports `vitral_ui::prelude::*` and builds with the same fluent API as GPUI.

@@ -11,7 +11,7 @@
 
 use gpui::{
     AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba,
-    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
+    Role, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -179,6 +179,7 @@ fn caption_controls(window: &Window, theme: &Theme) -> Div {
         .items_center()
         .child(control(
             "title-bar-min",
+            "Minimize",
             "\u{E921}",
             12.,
             WindowControlArea::Min,
@@ -189,6 +190,7 @@ fn caption_controls(window: &Window, theme: &Theme) -> Div {
         ))
         .child(control(
             "title-bar-max",
+            if restore { "Restore" } else { "Maximize" },
             if restore { "\u{E923}" } else { "\u{E922}" },
             11.,
             WindowControlArea::Max,
@@ -199,6 +201,7 @@ fn caption_controls(window: &Window, theme: &Theme) -> Div {
         ))
         .child(control(
             "title-bar-close",
+            "Close",
             "\u{E8BB}",
             11.,
             WindowControlArea::Close,
@@ -212,6 +215,7 @@ fn caption_controls(window: &Window, theme: &Theme) -> Div {
 #[allow(clippy::too_many_arguments)]
 fn control(
     id: &'static str,
+    label: &'static str,
     glyph: &'static str,
     glyph_size: f32,
     area: WindowControlArea,
@@ -222,6 +226,8 @@ fn control(
 ) -> Stateful<Div> {
     div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(label)
         .w(px(46.))
         .h_full()
         .flex()

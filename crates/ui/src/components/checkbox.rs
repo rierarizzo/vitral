@@ -2,19 +2,19 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use gpui::{
     AnimationExt as _, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba,
     Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
-use crate::motion;
+use crate::motion::{self, Recent};
 use crate::theme::{self, Theme};
 
 thread_local! {
     /// The check box toggled moments ago, with a serial per toggle.
-    static LAST_TOGGLE: RefCell<Option<(ElementId, usize, Instant)>> = const { RefCell::new(None) };
+    static LAST_TOGGLE: RefCell<Recent> = const { RefCell::new(Recent::new()) };
 }
 
 /// What a check box runs when its state changes.
@@ -66,22 +66,21 @@ impl Styled for Checkbox {
 }
 
 impl RenderOnce for Checkbox {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let id = self.id;
         let checked = self.checked;
         let disabled = self.disabled;
         let on_change = self.on_change;
+        let window_id = window.window_handle().window_id();
 
-        let playing = LAST_TOGGLE.with_borrow(|last| {
-            last.as_ref()
-                .filter(|(last_id, _, at)| {
-                    last_id == &id
-                        && !cx.reduce_motion()
-                        && at.elapsed() < motion::FAST + Duration::from_millis(50)
-                })
-                .map(|(_, serial, _)| *serial)
-        });
+        let playing = if cx.reduce_motion() {
+            None
+        } else {
+            LAST_TOGGLE.with_borrow(|last| {
+                last.serial(window_id, &id, motion::FAST + Duration::from_millis(50))
+            })
+        };
         let toggle_id = id.clone();
 
         let mark = div()
@@ -148,9 +147,9 @@ impl RenderOnce for Checkbox {
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
                 .on_click(move |_, window, cx| {
-                    let serial = LAST_TOGGLE
-                        .with_borrow(|last| last.as_ref().map_or(0, |(_, serial, _)| serial + 1));
-                    LAST_TOGGLE.set(Some((toggle_id.clone(), serial, Instant::now())));
+                    LAST_TOGGLE.with_borrow_mut(|last| {
+                        last.note(window.window_handle().window_id(), &toggle_id)
+                    });
                     if let Some(handler) = &on_change {
                         handler(!checked, window, cx);
                     }
