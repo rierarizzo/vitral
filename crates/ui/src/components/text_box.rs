@@ -8,18 +8,22 @@
 use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use gpui::{
     Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle, Font,
     FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, Rgba, ShapedLine, SharedString, TextRun,
-    UTF16Selection, Window, canvas, div, hsla, point, prelude::*, px, size,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, Rgba, ShapedLine, SharedString, Task,
+    TextRun, UTF16Selection, Window, canvas, div, hsla, point, prelude::*, px, size,
 };
 
+use crate::motion;
 use crate::theme::{self, Theme, UiFont};
 
 /// The field's horizontal padding; text starts at this x.
 const PADDING: f32 = 10.;
+/// How long the caret stays visible or hidden before switching.
+const CARET_BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
 /// A text field. Build it with `cx.new(|cx| TextBox::new(cx, "Placeholder"))`.
 pub struct TextBox {
@@ -38,6 +42,16 @@ pub struct TextBox {
     scroll_x: Pixels,
     /// The selection anchor while the mouse drags; `Some` also means dragging.
     drag_anchor: Option<usize>,
+    /// Whether the caret is visible during the current blink phase.
+    caret_visible: bool,
+    /// Restart the blink cycle on the next render after text or selection activity.
+    caret_blink_reset: bool,
+    /// Timer that flips the caret while focused; dropped when the field loses focus.
+    blink_task: Option<Task<()>>,
+    /// Focus ring blend, 0 unfocused to 1 focused, eased over `FAST`.
+    focus_from: f32,
+    focus_to: f32,
+    focus_at: Instant,
 }
 
 impl TextBox {
@@ -52,6 +66,12 @@ impl TextBox {
             bounds: Rc::new(Cell::new(None)),
             scroll_x: px(0.),
             drag_anchor: None,
+            caret_visible: true,
+            caret_blink_reset: false,
+            blink_task: None,
+            focus_from: 0.,
+            focus_to: 0.,
+            focus_at: Instant::now(),
         }
     }
 
@@ -67,6 +87,8 @@ impl TextBox {
         self.marked = None;
         self.scroll_x = px(0.);
         self.drag_anchor = None;
+        self.caret_visible = true;
+        self.caret_blink_reset = true;
     }
 
     /// The caret position, which is the start of the range while reversed.
@@ -92,13 +114,17 @@ impl TextBox {
         self.selection = selection;
     }
 
-    fn notify_text(&self, window: &Window, cx: &mut Context<Self>) {
+    fn notify_text(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.caret_visible = true;
+        self.caret_blink_reset = true;
         window.notify_text_input_changed(&self.focus);
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
 
-    fn notify_selection(&self, window: &Window, cx: &mut Context<Self>) {
+    fn notify_selection(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.caret_visible = true;
+        self.caret_blink_reset = true;
         window.notify_text_selection_changed(&self.focus);
         cx.notify();
     }
@@ -295,6 +321,45 @@ impl Render for TextBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let focused = self.focus.is_focused(window);
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        if reduce_motion {
+            self.blink_task = None;
+            self.caret_visible = true;
+            self.caret_blink_reset = false;
+        } else if focused {
+            if self.caret_blink_reset || self.blink_task.is_none() {
+                self.caret_visible = true;
+                self.caret_blink_reset = false;
+                self.blink_task = Some(spawn_caret_blink(window, cx));
+            }
+        } else {
+            self.blink_task = None;
+            self.caret_blink_reset = false;
+        }
+        let show_caret = focused && (reduce_motion || self.caret_visible);
+
+        let focus_target = if focused { 1. } else { 0. };
+        if (self.focus_to - focus_target).abs() > f32::EPSILON {
+            self.focus_from = focus_blend(self.focus_from, self.focus_to, self.focus_at, now);
+            self.focus_to = focus_target;
+            self.focus_at = now;
+        }
+        let focus_t = if reduce_motion {
+            self.focus_from = focus_target;
+            self.focus_to = focus_target;
+            self.focus_at = now;
+            focus_target
+        } else {
+            let value = focus_blend(self.focus_from, self.focus_to, self.focus_at, now);
+            if self.focus_from != self.focus_to
+                && now.saturating_duration_since(self.focus_at) < motion::FAST
+            {
+                window.request_animation_frame();
+            }
+            value
+        };
+
         let entity = cx.entity();
         let entity_id = cx.entity_id();
         let focus_for_input = self.focus.clone();
@@ -341,16 +406,8 @@ impl Render for TextBox {
             .overflow_hidden()
             .rounded(px(8.))
             .border_1()
-            .bg(if focused {
-                theme.wash_strong
-            } else {
-                theme.wash
-            })
-            .border_color(if focused {
-                theme.signal_line
-            } else {
-                theme.line
-            })
+            .bg(theme::blend(theme.wash, theme.wash_strong, focus_t))
+            .border_color(theme::blend(theme.line, theme.signal_line, focus_t))
             .text_size(px(14.))
             .text_color(theme.text)
             .ui_font()
@@ -477,7 +534,7 @@ impl Render for TextBox {
                     .when(empty, |text| text.text_color(theme.text_subtle))
                     .child(text),
             )
-            .when(focused, |row| {
+            .when(show_caret, |row| {
                 row.child(
                     div()
                         .absolute()
@@ -506,6 +563,34 @@ impl Render for TextBox {
                 .size_full(),
             )
     }
+}
+
+/// Flips the caret while the field is focused. Dropping the task stops the timer.
+fn spawn_caret_blink(window: &Window, cx: &mut Context<TextBox>) -> Task<()> {
+    cx.spawn_in(window, async move |this, cx| {
+        loop {
+            cx.background_executor().timer(CARET_BLINK_INTERVAL).await;
+            let alive = this
+                .update(cx, |this, cx| {
+                    this.caret_visible = !this.caret_visible;
+                    cx.notify();
+                })
+                .is_ok();
+            if !alive {
+                break;
+            }
+        }
+    })
+}
+
+/// The eased focus-ring blend at `now`.
+fn focus_blend(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * motion::ease_out(t)
 }
 
 impl EntityInputHandler for TextBox {
@@ -738,5 +823,14 @@ mod tests {
     #[test]
     fn pasted_line_breaks_stay_out_of_a_single_line_field() {
         assert_eq!(single_line("a\r\nb"), "ab");
+    }
+
+    #[test]
+    fn the_focus_ring_eases_between_states() {
+        let at = Instant::now();
+        assert_eq!(focus_blend(0., 1., at, at), 0.);
+        let half = focus_blend(0., 1., at, at + motion::FAST / 2);
+        assert!(half > 0.5 && half < 1.);
+        assert!((focus_blend(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
     }
 }

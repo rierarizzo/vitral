@@ -5,15 +5,16 @@
 //! on a click outside or Escape. Item handlers run before the flyout closes.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
-    Anchor, AnimationExt as _, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle,
-    IntoElement, KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    ScrollEvent, ScrollHandle, SharedString, Window, div, point, prelude::*, px,
+    Anchor, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle, IntoElement,
+    KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role, ScrollEvent,
+    ScrollHandle, SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
-use crate::motion;
+use crate::motion::PressState;
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
@@ -75,6 +76,7 @@ pub struct DropDownButton {
     anchor: Anchor,
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
+    press: PressState,
 }
 
 impl DropDownButton {
@@ -91,6 +93,7 @@ impl DropDownButton {
             anchor: Anchor::TopRight,
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
+            press: PressState::new(),
         }
     }
 
@@ -117,15 +120,28 @@ impl DropDownButton {
         self
     }
 
-    fn close(&mut self, cx: &mut Context<Self>) {
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
         self.highlighted = None;
+        window.focus(&self.button_focus, cx);
         cx.notify();
     }
 }
 
 impl Render for DropDownButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (press, press_animating) = if reduce_motion {
+            self.press.rest(now);
+            (0., false)
+        } else {
+            self.press.advance(now);
+            (self.press.amount(now), self.press.animating(now))
+        };
+        if press_animating {
+            window.request_animation_frame();
+        }
         let DropDownButton {
             scroll,
             smooth_scroll,
@@ -162,22 +178,47 @@ impl Render for DropDownButton {
             .cursor_pointer()
             .hover(move |button| button.bg(hover).text_color(theme.text))
             .active(move |button| button.bg(pressed))
+            .opacity(1. - 0.08 * press)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.press.start(Instant::now(), false);
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.press.release(Instant::now());
+                    cx.notify();
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.press.release(Instant::now());
+                    cx.notify();
+                }),
+            )
             .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                this.open = !this.open;
-                if this.open {
-                    this.at = match event {
-                        ClickEvent::Mouse(mouse) => mouse.down.position,
-                        ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
-                        _ => window.mouse_position(),
-                    };
-                    let enabled: Vec<bool> =
-                        this.items.iter().map(|item| item.label.is_some()).collect();
-                    this.highlighted = step_highlight(&enabled, None, true);
-                    this.scroll.scroll_to_item(0);
-                    window.focus(&this.focus, cx);
-                } else {
-                    this.highlighted = None;
+                if matches!(event, ClickEvent::Keyboard(_)) {
+                    this.press.start(Instant::now(), true);
                 }
+                if this.open {
+                    this.close(window, cx);
+                    return;
+                }
+                this.open = true;
+                this.at = match event {
+                    ClickEvent::Mouse(mouse) => mouse.down.position,
+                    ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
+                    _ => window.mouse_position(),
+                };
+                let enabled: Vec<bool> =
+                    this.items.iter().map(|item| item.label.is_some()).collect();
+                this.highlighted = step_highlight(&enabled, None, true);
+                this.scroll.scroll_to_item(0);
+                window.focus(&this.focus, cx);
                 cx.notify();
             }));
 
@@ -195,10 +236,6 @@ impl Render for DropDownButton {
             button = button.child(FontIcon::new(icon).size(px(16.)));
         }
 
-        if !open {
-            return div().relative().child(button).into_any_element();
-        }
-
         let size = window.bounds().size;
         let at = self.at;
         let anchor = self.anchor;
@@ -210,15 +247,12 @@ impl Render for DropDownButton {
             .child(button)
             .child(
                 Popup::new(("dropdown-popup", entity_id))
-                    .open(true)
+                    .open(open)
                     .at(at)
                     .anchor(anchor)
                     .offset(point(px(0.), px(6.)))
                     .on_dismiss(move |window, cx| {
-                        let _ = entity.update(cx, |this, cx| {
-                            this.close(cx);
-                            window.focus(&this.button_focus, cx);
-                        });
+                        let _ = entity.update(cx, |this, cx| this.close(window, cx));
                     })
                     .content(menu),
             )
@@ -261,10 +295,7 @@ impl DropDownButton {
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
-                    "escape" => {
-                        this.close(cx);
-                        window.focus(&this.button_focus, cx);
-                    }
+                    "escape" => this.close(window, cx),
                     "up" | "down" => {
                         let enabled: Vec<bool> =
                             this.items.iter().map(|item| item.label.is_some()).collect();
@@ -283,15 +314,13 @@ impl DropDownButton {
                             .highlighted
                             .and_then(|ix| this.items.get(ix))
                             .and_then(|item| item.on_click.clone());
-                        this.close(cx);
-                        window.focus(&this.button_focus, cx);
+                        this.close(window, cx);
                         if let Some(handler) = handler {
                             handler(&ClickEvent::default(), window, cx);
                         }
                     }
                     "tab" => {
-                        this.close(cx);
-                        window.focus(&this.button_focus, cx);
+                        this.close(window, cx);
                         return;
                     }
                     _ => return,
@@ -329,10 +358,7 @@ impl DropDownButton {
                     .cursor_pointer()
                     .hover(move |row| row.bg(hover))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        this.open = false;
-                        this.highlighted = None;
-                        window.focus(&this.button_focus, cx);
-                        cx.notify();
+                        this.close(window, cx);
                         if let Some(handler) = &handler {
                             handler(event, window, cx);
                         }
@@ -341,10 +367,7 @@ impl DropDownButton {
             );
         }
 
-        menu.with_animation(("menu-anim", entity_id), motion::menu(), |el, t| {
-            motion::fade_in(el, t)
-        })
-        .into_any_element()
+        menu.into_any_element()
     }
 }
 

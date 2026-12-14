@@ -126,12 +126,20 @@ impl SmoothScroll {
             self.target = self.visual;
             return;
         }
-        let Some(tween) = self.tween.as_ref() else {
+        if self.tween.is_none() {
             // Follow native scrolling or programmatic scroll_to_item calls.
             self.visual = handle.offset().y;
             self.target = self.visual;
             return;
-        };
+        }
+        if was_scrolled_externally(handle, self.visual) {
+            // Keyboard, scrollbar or programmatic scrolling took over mid-tween.
+            self.tween = None;
+            self.visual = handle.offset().y;
+            self.target = self.visual;
+            return;
+        }
+        let tween = self.tween.as_ref().expect("tween checked above");
         let t = tween.at.elapsed().as_secs_f32() / config.duration.as_secs_f32();
         let visual = scroll_step(tween.from, tween.to, t, max);
         let finished = t >= 1.;
@@ -146,6 +154,11 @@ impl SmoothScroll {
             window.request_animation_frame();
         }
     }
+}
+
+/// Whether the handle moved somewhere the tween did not write.
+fn was_scrolled_externally(handle: &ScrollHandle, visual: Pixels) -> bool {
+    handle.offset().y != visual
 }
 
 /// The eased scroll offset between `from` and `to`, clamped to the content.
@@ -173,5 +186,21 @@ mod tests {
         assert_eq!(scroll_step(px(-70.), px(-100.), 1., max), px(-80.));
         assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) < px(0.));
         assert!(scroll_step(px(0.), px(-100.), 0.5, px(200.)) > px(-100.));
+    }
+
+    #[test]
+    fn an_external_scroll_cancels_the_tween() {
+        let handle = ScrollHandle::new();
+        handle.set_offset(point(px(0.), px(-40.)));
+        let mut scroll = SmoothScroll::new();
+        scroll.visual = px(-10.);
+        assert!(was_scrolled_externally(&handle, scroll.visual));
+        scroll.tween = Some(ScrollTween {
+            from: px(0.),
+            to: px(-80.),
+            at: Instant::now(),
+        });
+        scroll.visual = handle.offset().y;
+        assert!(!was_scrolled_externally(&handle, scroll.visual));
     }
 }

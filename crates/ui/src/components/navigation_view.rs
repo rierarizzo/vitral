@@ -280,6 +280,14 @@ mod tests {
     }
 
     #[test]
+    fn item_selection_blends_linearly() {
+        let at = Instant::now();
+        assert_eq!(item_selection(0., 1., at, at), 0.);
+        assert!((item_selection(0., 1., at, at + motion::FAST / 2) - 0.5).abs() < 1e-6);
+        assert!((item_selection(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
+    }
+
+    #[test]
     fn the_pane_eases_over_its_duration() {
         let at = Instant::now();
         let state = PaneState {
@@ -293,6 +301,23 @@ mod tests {
         assert!(pane_animating(state, at));
         assert!(!pane_animating(state, at + motion::BASE));
     }
+}
+
+/// The linear selection blend between `from` and `to` at `now`.
+fn item_selection(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * t
+}
+
+struct ItemSelectionState {
+    selected: bool,
+    from: f32,
+    to: f32,
+    at: Instant,
 }
 
 /// One row in a [`NavigationView`].
@@ -354,7 +379,7 @@ impl NavigationViewItem {
 }
 
 impl RenderOnce for NavigationViewItem {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let f = self.progress.clamp(0., 1.);
         if self.header {
@@ -389,27 +414,48 @@ impl RenderOnce for NavigationViewItem {
                 .into_any_element();
         }
         let selected = self.selected;
+        let id = self.id.clone();
+        let state = window.use_keyed_state((id, "nav-selection"), cx, |_, _| ItemSelectionState {
+            selected,
+            from: if selected { 1. } else { 0. },
+            to: if selected { 1. } else { 0. },
+            at: Instant::now(),
+        });
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (selection, animating) = state.update(cx, |state, _| {
+            if state.selected != selected {
+                state.from = item_selection(state.from, state.to, state.at, now);
+                state.selected = selected;
+                state.to = if selected { 1. } else { 0. };
+                state.at = now;
+            }
+            if reduce_motion {
+                state.from = state.to;
+                return (state.to, false);
+            }
+            let value = item_selection(state.from, state.to, state.at, now);
+            let animating =
+                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+            (value, animating)
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let selection = selection.clamp(0., 1.);
         let label = self.label.clone();
         let fallback = label.chars().next().unwrap_or('•').to_string();
         let hover = theme.wash;
         let on_click = self.on_click;
         let clickable = on_click.is_some();
-        let text = if selected {
-            theme.text
-        } else {
-            theme.text_muted
-        };
+        let text = theme::blend(theme.text_muted, theme.text, selection);
         let icon = div()
             .flex_none()
             .size(px(16.))
             .flex()
             .items_center()
             .justify_center()
-            .text_color(if selected {
-                theme.text
-            } else {
-                theme.text_muted
-            })
+            .text_color(text)
             .child(match self.icon {
                 Some(icon) => icon,
                 None => div()
@@ -437,8 +483,13 @@ impl RenderOnce for NavigationViewItem {
             .rounded(px(8.))
             .text_size(px(14.))
             .text_color(text)
-            .when(selected, |item| {
-                item.font_weight(FontWeight::MEDIUM).child(
+            .font_weight(if selection >= 0.5 {
+                FontWeight::MEDIUM
+            } else {
+                FontWeight::NORMAL
+            })
+            .when(selection > 0.001, |item| {
+                item.child(
                     div()
                         .absolute()
                         .left(px(-4. * f))
@@ -446,7 +497,8 @@ impl RenderOnce for NavigationViewItem {
                         .w(px(3.))
                         .h(px(16.))
                         .rounded(px(2.))
-                        .bg(theme.accent),
+                        .bg(theme.accent)
+                        .opacity(selection),
                 )
             })
             .when(clickable, |item| {

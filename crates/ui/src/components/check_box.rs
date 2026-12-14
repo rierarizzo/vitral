@@ -1,25 +1,26 @@
 //! A check box with a label, composed from the ToggleButton primitive.
 
-use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba,
-    Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba, Role, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
-use crate::motion::{self, Recent};
+use crate::motion;
 use crate::primitives::ToggleButton;
 use crate::theme::{self, Theme};
 
-thread_local! {
-    /// The check box toggled moments ago, with a serial per toggle.
-    static LAST_TOGGLE: RefCell<Recent> = const { RefCell::new(Recent::new()) };
-}
-
 /// What a check box runs when its state changes.
 pub type CheckBoxHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
+
+struct CheckState {
+    checked: bool,
+    from: f32,
+    to: f32,
+    at: Instant,
+}
 
 /// A check box.
 #[derive(IntoElement)]
@@ -69,20 +70,42 @@ impl Styled for CheckBox {
 impl RenderOnce for CheckBox {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        let id = self.id;
-        let checked = self.checked;
-        let disabled = self.disabled;
-        let on_change = self.on_change;
-        let window_id = window.window_handle().window_id();
-
-        let playing = if cx.reduce_motion() {
-            None
-        } else {
-            LAST_TOGGLE.with_borrow(|last| {
-                last.serial(window_id, &id, motion::FAST + Duration::from_millis(50))
-            })
-        };
-        let toggle_id = id.clone();
+        let Self {
+            id,
+            label,
+            checked,
+            disabled,
+            on_change,
+            refine,
+        } = self;
+        let state = window.use_keyed_state((id.clone(), "check-anim"), cx, |_, _| CheckState {
+            checked,
+            from: if checked { 1. } else { 0. },
+            to: if checked { 1. } else { 0. },
+            at: Instant::now(),
+        });
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (progress, animating) = state.update(cx, |state, _| {
+            if state.checked != checked {
+                state.from = check_progress(state.from, state.to, state.at, now);
+                state.checked = checked;
+                state.to = if checked { 1. } else { 0. };
+                state.at = now;
+            }
+            if reduce_motion {
+                state.from = state.to;
+                return (state.to, false);
+            }
+            let value = check_progress(state.from, state.to, state.at, now);
+            let animating =
+                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+            (value, animating)
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let at = progress.clamp(0., 1.);
 
         let mark = div()
             .flex_none()
@@ -91,39 +114,12 @@ impl RenderOnce for CheckBox {
             .items_center()
             .justify_center()
             .rounded(px(4.))
-            .border_1();
+            .border_1()
+            .bg(fill_at(at, disabled, &theme))
+            .border_color(border_at(at, disabled, &theme))
+            .child(check_mark(at, disabled, &theme));
 
-        let mark = match playing {
-            Some(serial) => mark
-                .with_animation(("checkbox-mark", serial), motion::fade(), move |el, t| {
-                    let at = if checked { t } else { 1. - t };
-                    el.bg(fill_at(at, disabled, &theme))
-                        .border_color(border_at(at, disabled, &theme))
-                        .child(check_mark(at, disabled, &theme))
-                })
-                .into_any_element(),
-            None => mark
-                .border_color(if disabled {
-                    theme.line
-                } else if checked {
-                    theme.accent
-                } else {
-                    theme.line_strong
-                })
-                .when(checked, |box_el| {
-                    box_el.bg(if disabled {
-                        theme.fill_disabled
-                    } else {
-                        theme.accent
-                    })
-                })
-                .when(checked, |box_el| {
-                    box_el.child(check_mark(1., disabled, &theme))
-                })
-                .into_any_element(),
-        };
-
-        let label = self.label;
+        let label = label;
         let mut row = ToggleButton::new(id, checked)
             .role(Role::CheckBox)
             .accessibility_label(label.clone())
@@ -148,17 +144,24 @@ impl RenderOnce for CheckBox {
                 .cursor_pointer();
         }
         row = row.on_change(move |next, window, cx| {
-            LAST_TOGGLE.with_borrow_mut(|last| {
-                last.note(window.window_handle().window_id(), &toggle_id);
-            });
             if let Some(handler) = &on_change {
                 handler(next, window, cx);
             }
         });
 
-        row.style().refine(&self.refine);
+        row.style().refine(&refine);
         row
     }
+}
+
+/// The check box progress between `from` and `to` at `now`.
+fn check_progress(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * t
 }
 
 /// The check box fill at progress `at` (0 unchecked, 1 checked).
@@ -210,5 +213,13 @@ mod tests {
         assert_eq!(fill_at(1., false, &theme).a, theme.accent.a);
         assert_eq!(border_at(0., false, &theme), theme.line_strong);
         assert_eq!(border_at(1., false, &theme), theme.accent);
+    }
+
+    #[test]
+    fn the_mark_eases_between_states() {
+        let at = Instant::now();
+        assert_eq!(check_progress(0., 1., at, at), 0.);
+        assert!((check_progress(0., 1., at, at + motion::FAST / 2) - 0.5).abs() < 1e-6);
+        assert!((check_progress(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
     }
 }

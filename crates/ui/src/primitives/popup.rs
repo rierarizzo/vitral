@@ -1,13 +1,23 @@
 //! Anchored popup overlay primitive.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
     Window, anchored, deferred, div, prelude::*, px,
 };
 
+use crate::motion;
+
 type DismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+struct PopupState {
+    open: bool,
+    from: f32,
+    to: f32,
+    at: Instant,
+}
 
 /// A controlled popup painted above the window, with a click-catching backdrop.
 #[derive(IntoElement)]
@@ -66,26 +76,63 @@ impl Popup {
 }
 
 impl RenderOnce for Popup {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        if !self.open {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            id,
+            open,
+            at,
+            anchor,
+            offset,
+            on_dismiss,
+            content,
+        } = self;
+        let state = window.use_keyed_state((id.clone(), "popup-presence"), cx, |_, _| PopupState {
+            open,
+            from: 0.,
+            to: if open { 1. } else { 0. },
+            at: Instant::now(),
+        });
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (opacity, animating) = state.update(cx, |state, _| {
+            if state.open != open {
+                state.from = popup_opacity(state.from, state.to, state.at, now);
+                state.open = open;
+                state.to = if open { 1. } else { 0. };
+                state.at = now;
+            }
+            if reduce_motion {
+                state.from = state.to;
+                return (state.to, false);
+            }
+            let value = popup_opacity(state.from, state.to, state.at, now);
+            let animating =
+                state.from != state.to && now.saturating_duration_since(state.at) < motion::MENU;
+            (value, animating)
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let opacity = opacity.clamp(0., 1.);
+        if !open && opacity <= 0.001 {
             return div().into_any_element();
         }
         let size = window.bounds().size;
-        let content = self.content.unwrap_or_else(|| div().into_any_element());
-        let dismiss = self.on_dismiss;
-        let mut positioned = anchored().anchor(self.anchor).offset(self.offset);
-        if let Some(at) = self.at {
+        let content = content.unwrap_or_else(|| div().into_any_element());
+        let mut positioned = anchored().anchor(anchor).offset(offset);
+        if let Some(at) = at {
             positioned = positioned.position(at);
         }
         deferred(
             anchored().child(
                 div()
-                    .id(self.id)
+                    .id(id)
                     .w(size.width)
                     .h(size.height)
                     .occlude()
+                    .opacity(opacity)
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        if let Some(handler) = &dismiss {
+                        if let Some(handler) = &on_dismiss {
                             handler(window, cx);
                         }
                     })
@@ -94,5 +141,27 @@ impl RenderOnce for Popup {
         )
         .with_priority(100)
         .into_any_element()
+    }
+}
+
+fn popup_opacity(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::MENU.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_popup_fades_linearly() {
+        let at = Instant::now();
+        assert_eq!(popup_opacity(0., 1., at, at), 0.);
+        assert!((popup_opacity(0., 1., at, at + motion::MENU / 2) - 0.5).abs() < 1e-6);
+        assert!((popup_opacity(0., 1., at, at + motion::MENU) - 1.).abs() < 1e-6);
     }
 }

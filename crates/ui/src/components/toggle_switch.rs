@@ -1,26 +1,26 @@
 //! An on/off switch, composed from the ToggleButton primitive.
 
-use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, App, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, Role,
-    SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    App, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, Role, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
-use crate::motion::{self, Recent};
+use crate::motion;
 use crate::primitives::ToggleButton;
 use crate::theme::{self, Theme};
 
-thread_local! {
-    /// The switch toggled moments ago, with a serial per toggle. Only it animates, and only
-    /// while the toggle is fresh, so mounting the page again later doesn't replay it.
-    static LAST_TOGGLE: RefCell<Recent> = const { RefCell::new(Recent::new()) };
-}
-
 /// How far the thumb moves between off and on: track width less border, padding and thumb.
 const TRAVEL: f32 = 18.;
+
+struct ToggleState {
+    on: bool,
+    from: f32,
+    to: f32,
+    at: Instant,
+}
 
 /// What a switch runs when its state changes.
 pub type ToggleSwitchHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
@@ -73,20 +73,42 @@ impl Styled for ToggleSwitch {
 impl RenderOnce for ToggleSwitch {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        let id = self.id;
-        let on = self.on;
-        let disabled = self.disabled;
-        let on_change = self.on_change;
-        let window_id = window.window_handle().window_id();
-
-        let playing = if cx.reduce_motion() {
-            None
-        } else {
-            LAST_TOGGLE.with_borrow(|last| {
-                last.serial(window_id, &id, motion::FAST + Duration::from_millis(50))
-            })
-        };
-        let toggle_id = id.clone();
+        let Self {
+            id,
+            on,
+            label,
+            disabled,
+            on_change,
+            refine,
+        } = self;
+        let state = window.use_keyed_state((id.clone(), "switch-anim"), cx, |_, _| ToggleState {
+            on,
+            from: if on { 1. } else { 0. },
+            to: if on { 1. } else { 0. },
+            at: Instant::now(),
+        });
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (progress, animating) = state.update(cx, |state, _| {
+            if state.on != on {
+                state.from = toggle_progress(state.from, state.to, state.at, now);
+                state.on = on;
+                state.to = if on { 1. } else { 0. };
+                state.at = now;
+            }
+            if reduce_motion {
+                state.from = state.to;
+                return (state.to, false);
+            }
+            let value = toggle_progress(state.from, state.to, state.at, now);
+            let animating =
+                state.from != state.to && now.saturating_duration_since(state.at) < motion::BASE;
+            (value, animating)
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let amount = progress.clamp(0., 1.);
 
         let track = div()
             .flex_none()
@@ -96,48 +118,31 @@ impl RenderOnce for ToggleSwitch {
             .items_center()
             .px(px(3.))
             .rounded(px(999.))
-            .border_1();
-        let thumb = div().flex_none().size(px(14.)).rounded(px(999.));
+            .border_1()
+            .bg(theme::blend(
+                track_color(false, disabled, &theme),
+                track_color(true, disabled, &theme),
+                amount,
+            ))
+            .border_color(theme::blend(
+                track_border(false, disabled, &theme),
+                track_border(true, disabled, &theme),
+                amount,
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(14.))
+                    .rounded(px(999.))
+                    .ml(px(TRAVEL * amount))
+                    .bg(theme::blend(
+                        thumb_color(false, disabled, &theme),
+                        thumb_color(true, disabled, &theme),
+                        amount,
+                    )),
+            );
 
-        let track = match playing {
-            Some(serial) => {
-                let thumb =
-                    thumb.with_animation(("switch-thumb", serial), motion::fast(), move |el, t| {
-                        let at = if on { t } else { 1. - t };
-                        el.ml(px(TRAVEL * at)).bg(theme::blend(
-                            thumb_color(!on, disabled, &theme),
-                            thumb_color(on, disabled, &theme),
-                            t,
-                        ))
-                    });
-                track
-                    .child(thumb)
-                    .with_animation(("switch-track", serial), motion::fast(), move |el, t| {
-                        el.bg(theme::blend(
-                            track_color(!on, disabled, &theme),
-                            track_color(on, disabled, &theme),
-                            t,
-                        ))
-                        .border_color(theme::blend(
-                            track_border(!on, disabled, &theme),
-                            track_border(on, disabled, &theme),
-                            t,
-                        ))
-                    })
-                    .into_any_element()
-            }
-            None => track
-                .bg(track_color(on, disabled, &theme))
-                .border_color(track_border(on, disabled, &theme))
-                .child(
-                    thumb
-                        .ml(px(if on { TRAVEL } else { 0. }))
-                        .bg(thumb_color(on, disabled, &theme)),
-                )
-                .into_any_element(),
-        };
-
-        let label = self.label;
+        let label = label;
         let mut row = ToggleButton::new(id, on)
             .role(Role::Switch)
             .disabled(disabled)
@@ -162,17 +167,24 @@ impl RenderOnce for ToggleSwitch {
                 .cursor_pointer();
         }
         row = row.on_change(move |next, window, cx| {
-            LAST_TOGGLE.with_borrow_mut(|last| {
-                last.note(window.window_handle().window_id(), &toggle_id);
-            });
             if let Some(handler) = &on_change {
                 handler(next, window, cx);
             }
         });
 
-        row.style().refine(&self.refine);
+        row.style().refine(&refine);
         row
     }
+}
+
+/// The switch progress between `from` and `to` at `now`, eased out.
+fn toggle_progress(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * motion::ease_out_soft(t)
 }
 
 /// The track's fill for a state.
@@ -200,5 +212,19 @@ fn thumb_color(on: bool, disabled: bool, theme: &Theme) -> Rgba {
         (true, false) => theme.on_accent,
         (false, false) => theme.text_muted,
         (_, true) => theme.text_disabled,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_switch_eases_between_states() {
+        let at = Instant::now();
+        assert_eq!(toggle_progress(0., 1., at, at), 0.);
+        let half = toggle_progress(0., 1., at, at + motion::BASE / 2);
+        assert!(half > 0.5 && half < 1.);
+        assert!((toggle_progress(0., 1., at, at + motion::BASE) - 1.).abs() < 1e-6);
     }
 }

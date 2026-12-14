@@ -2,12 +2,15 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     App, Bounds, BoxShadow, DispatchPhase, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Rgba, Role, StyleRefinement, Styled, Window, WindowId, canvas, div, fill,
     point, prelude::*, px, size,
 };
+
+use crate::motion;
 
 thread_local! {
     static DRAGGING: RefCell<Option<(WindowId, ElementId)>> = const { RefCell::new(None) };
@@ -16,6 +19,12 @@ thread_local! {
 const KNOB: f32 = 18.;
 const TRACK: f32 = 4.;
 const DOT: f32 = 10.;
+
+struct RangeState {
+    from: f32,
+    to: f32,
+    at: Instant,
+}
 
 /// What a range control runs with the new position, 0 (left) to 1 (right).
 pub type RangeBaseHandler = Rc<dyn Fn(f32, &mut Window, &mut App) + 'static>;
@@ -108,13 +117,46 @@ impl Styled for RangeBase {
 }
 
 impl RenderOnce for RangeBase {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let value = if self.value.is_finite() {
             self.value.clamp(0., 1.)
         } else {
             0.
         };
         let id = self.id;
+        let window_id = window.window_handle().window_id();
+        let dragging_now = DRAGGING.with(|d| {
+            d.borrow()
+                .as_ref()
+                .is_some_and(|(last_window, last_id)| *last_window == window_id && last_id == &id)
+        });
+        let state = window.use_keyed_state((id.clone(), "range-value"), cx, |_, _| RangeState {
+            from: value,
+            to: value,
+            at: Instant::now(),
+        });
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (shown_value, animating) = state.update(cx, |state, _| {
+            if reduce_motion || dragging_now {
+                state.from = value;
+                state.to = value;
+                state.at = now;
+                return (value, false);
+            }
+            if state.to != value {
+                state.from = range_value(state.from, state.to, state.at, now);
+                state.to = value;
+                state.at = now;
+            }
+            let shown = range_value(state.from, state.to, state.at, now);
+            let animating =
+                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+            (shown, animating)
+        });
+        if animating {
+            window.request_animation_frame();
+        }
         let disabled = self.disabled;
         let on_change = self.on_change;
         let key_handler = on_change.clone();
@@ -159,32 +201,41 @@ impl RenderOnce for RangeBase {
                 |bounds, _, _| bounds,
                 move |_, bounds: Bounds<Pixels>, window, _cx| {
                     let mid = bounds.origin.y + bounds.size.height / 2.;
+                    let dragging = DRAGGING.with(|d| {
+                        d.borrow().as_ref().is_some_and(|(last_window, last_id)| {
+                            *last_window == window.window_handle().window_id() && last_id == &id
+                        })
+                    });
+                    let hovered = bounds.contains(&window.mouse_position());
+                    let active = !disabled && (hovered || dragging);
+                    let knob_size = if active { KNOB + 2. } else { KNOB };
+                    let dot_size = if active { DOT + 2. } else { DOT };
                     let left = bounds.origin.x + px(KNOB / 2.);
                     let width = (bounds.size.width - px(KNOB)).max(px(1.));
                     let track =
                         Bounds::new(point(left, mid - px(TRACK / 2.)), size(width, px(TRACK)));
                     window.paint_quad(fill(track, track_color).corner_radii(px(TRACK / 2.)));
 
-                    let filled = Bounds::new(track.origin, size(width * value, px(TRACK)));
+                    let filled = Bounds::new(track.origin, size(width * shown_value, px(TRACK)));
                     window.paint_quad(fill(filled, fill_color).corner_radii(px(TRACK / 2.)));
 
-                    let x = left + width * value;
+                    let x = left + width * shown_value;
                     let knob = Bounds::new(
-                        point(x - px(KNOB / 2.), mid - px(KNOB / 2.)),
-                        size(px(KNOB), px(KNOB)),
+                        point(x - px(knob_size / 2.), mid - px(knob_size / 2.)),
+                        size(px(knob_size), px(knob_size)),
                     );
                     window.paint_quad(
                         fill(knob, thumb_color)
-                            .corner_radii(px(KNOB / 2.))
+                            .corner_radii(px(knob_size / 2.))
                             .border_widths(px(1.))
                             .border_color(thumb_border_color),
                     );
 
                     let center = Bounds::new(
-                        point(x - px(DOT / 2.), mid - px(DOT / 2.)),
-                        size(px(DOT), px(DOT)),
+                        point(x - px(dot_size / 2.), mid - px(dot_size / 2.)),
+                        size(px(dot_size), px(dot_size)),
                     );
-                    window.paint_quad(fill(center, dot_color).corner_radii(px(DOT / 2.)));
+                    window.paint_quad(fill(center, dot_color).corner_radii(px(dot_size / 2.)));
 
                     if disabled {
                         return;
@@ -260,6 +311,16 @@ impl RenderOnce for RangeBase {
     }
 }
 
+/// The eased range value between `from` and `to` at `now`.
+fn range_value(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+    if from == to {
+        return to;
+    }
+    let elapsed = now.saturating_duration_since(at).as_secs_f32();
+    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    from + (to - from) * motion::ease_out(t)
+}
+
 /// The value a range key moves to, or None for other keys.
 fn slide_value(key: &str, value: f32) -> Option<f32> {
     Some(match key {
@@ -283,5 +344,14 @@ mod tests {
         assert_eq!(slide_value("home", 0.7), Some(0.0));
         assert_eq!(slide_value("end", 0.2), Some(1.0));
         assert_eq!(slide_value("a", 0.5), None);
+    }
+
+    #[test]
+    fn keyboard_steps_ease_between_values() {
+        let at = Instant::now();
+        assert_eq!(range_value(0.5, 0.51, at, at), 0.5);
+        let half = range_value(0.5, 0.51, at, at + motion::FAST / 2);
+        assert!(half > 0.5 && half < 0.51);
+        assert!((range_value(0.5, 0.51, at, at + motion::FAST) - 0.51).abs() < 1e-6);
     }
 }

@@ -1,23 +1,19 @@
 //! A square button with only an icon, like WinUI's icon buttons.
 
-use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce,
-    SharedString, StyleRefinement, Styled, Window, prelude::*, px,
+    App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window, prelude::*, px,
 };
 
 use crate::components::FontIcon;
-use crate::motion::{self, Recent};
+use crate::motion::PressState;
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
-thread_local! {
-    /// The icon button pressed moments ago, with a serial per press.
-    static LAST_PRESS: RefCell<Recent> = const { RefCell::new(Recent::new()) };
-}
+const PRESSED_SCALE: f32 = 0.96;
 
 /// What an icon button runs when pressed.
 pub type IconHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -83,28 +79,31 @@ impl RenderOnce for IconButton {
             refine,
         } = self;
         let clickable = on_click.is_some() && !disabled;
-        let window_id = window.window_handle().window_id();
-        let pressing = if cx.reduce_motion() {
-            None
-        } else {
-            LAST_PRESS.with_borrow(|last| {
-                last.serial(window_id, &id, motion::BASE + Duration::from_millis(50))
-            })
-        };
-        let press_id = id.clone();
+        let press_state =
+            window.use_keyed_state((id.clone(), "icon-press"), cx, |_, _| PressState::new());
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (amount, animating) = press_state.update(cx, |state, _| {
+            if reduce_motion {
+                state.rest(now);
+                return (0., false);
+            }
+            state.advance(now);
+            (state.amount(now), state.animating(now))
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let scale = 1. - (1. - PRESSED_SCALE) * amount;
+        let press_events = press_state.clone();
+        let press_keyboard = press_state;
         let hover = theme.wash;
         let pressed = theme.wash_strong;
-        let icon = match pressing {
-            // Squeeze the glyph, not the button: the button keeps its 32 px so
-            // the title beside it never moves and the focus handle stays put.
-            Some(serial) => FontIcon::new(glyph)
-                .size(px(16.))
-                .with_animation(("icon-button-press", serial), motion::press(), |icon, t| {
-                    icon.size(px(16. * t))
-                })
-                .into_any_element(),
-            None => FontIcon::new(glyph).size(px(16.)).into_any_element(),
-        };
+        // Squeeze the glyph, not the button: the button keeps its 32 px so
+        // the title beside it never moves and the focus handle stays put.
+        let icon = FontIcon::new(glyph)
+            .size(px(16. * scale))
+            .into_any_element();
 
         let mut button = ButtonBase::new(id)
             .disabled(disabled)
@@ -132,11 +131,24 @@ impl RenderOnce for IconButton {
                 .cursor_pointer()
                 .hover(move |button| button.bg(hover).text_color(theme.text))
                 .active(move |button| button.bg(pressed))
-                .on_click(move |event, window, cx| {
-                    LAST_PRESS.with_borrow_mut(|last| {
-                        last.note(window.window_handle().window_id(), &press_id)
+                .on_press_change(move |down, _window, cx| {
+                    press_events.update(cx, |state, cx| {
+                        let now = Instant::now();
+                        if down {
+                            state.start(now, false);
+                        } else {
+                            state.release(now);
+                        }
+                        cx.notify();
                     });
-                    window.refresh();
+                })
+                .on_click(move |event, window, cx| {
+                    if matches!(event, ClickEvent::Keyboard(_)) {
+                        press_keyboard.update(cx, |state, cx| {
+                            state.start(Instant::now(), true);
+                            cx.notify();
+                        });
+                    }
                     if let Some(handler) = &on_click {
                         handler(event, window, cx);
                     }
@@ -145,5 +157,46 @@ impl RenderOnce for IconButton {
 
         button.style().refine(&refine);
         button
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::motion;
+
+    fn scale_for(amount: f32) -> f32 {
+        1. - (1. - PRESSED_SCALE) * amount
+    }
+
+    #[test]
+    fn a_press_holds_at_96_percent_and_releases_softly() {
+        let start = Instant::now();
+        let mut state = PressState::new();
+        assert_eq!(scale_for(state.amount(start)), 1.);
+        state.start(start, false);
+        let halfway = scale_for(state.amount(start + motion::FAST / 2));
+        assert!(halfway < 1. && halfway > PRESSED_SCALE);
+        let held = start + motion::FAST * 2;
+        assert!((scale_for(state.amount(held)) - PRESSED_SCALE).abs() < 1e-5);
+        assert!(!state.animating(held));
+
+        state.release(held);
+        let returning = scale_for(state.amount(held + motion::BASE / 2));
+        assert!(returning > PRESSED_SCALE && returning < 1.);
+        let done = held + motion::BASE * 2;
+        assert!((scale_for(state.amount(done)) - 1.).abs() < 1e-5);
+        assert!(!state.animating(done));
+    }
+
+    #[test]
+    fn a_keyboard_press_releases_itself() {
+        let start = Instant::now();
+        let mut state = PressState::new();
+        state.start(start, true);
+        let after_hold = start + motion::FAST;
+        state.advance(after_hold);
+        assert!((scale_for(state.amount(after_hold)) - PRESSED_SCALE).abs() < 1e-4);
+        assert!((scale_for(state.amount(after_hold + motion::BASE)) - 1.).abs() < 1e-4);
     }
 }

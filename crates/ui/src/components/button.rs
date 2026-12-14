@@ -1,12 +1,14 @@
 //! A text button: accent, outlined, subtle, danger or outlined danger.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, Rgba,
     SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
+use crate::motion::PressState;
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
@@ -101,13 +103,39 @@ impl Styled for Button {
 }
 
 impl RenderOnce for Button {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        let look = Look::new(&theme, self.variant, self.size, self.disabled);
+        let Self {
+            id,
+            label,
+            variant,
+            size,
+            disabled,
+            on_click,
+            refine,
+        } = self;
+        let look = Look::new(&theme, variant, size, disabled);
+        let press_state =
+            window.use_keyed_state((id.clone(), "button-press"), cx, |_, _| PressState::new());
+        let now = Instant::now();
+        let reduce_motion = cx.reduce_motion();
+        let (press, animating) = press_state.update(cx, |state, _| {
+            if reduce_motion {
+                state.rest(now);
+                return (0., false);
+            }
+            state.advance(now);
+            (state.amount(now), state.animating(now))
+        });
+        if animating {
+            window.request_animation_frame();
+        }
+        let press_events = press_state.clone();
+        let press_keyboard = press_state;
 
-        let mut el = ButtonBase::new(self.id)
-            .disabled(self.disabled)
-            .accessibility_label(self.label.clone())
+        let mut el = ButtonBase::new(id)
+            .disabled(disabled)
+            .accessibility_label(label.clone())
             .flex()
             .flex_none()
             .items_center()
@@ -119,9 +147,9 @@ impl RenderOnce for Button {
             .text_size(look.text_size)
             .font_weight(FontWeight::MEDIUM)
             .text_color(look.text)
-            .child(self.label);
+            .child(label);
 
-        el = match (self.variant, self.disabled) {
+        el = match (variant, disabled) {
             (ButtonVariant::Accent, false) => el.bg(theme.accent),
             (ButtonVariant::Danger, false) => el.bg(theme.danger),
             (ButtonVariant::Accent | ButtonVariant::Danger, true) => el.bg(theme.fill_disabled),
@@ -137,20 +165,39 @@ impl RenderOnce for Button {
             (ButtonVariant::Subtle, _) => el,
         };
 
-        if !self.disabled {
+        if !disabled {
             el = el
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
                 .hover(move |style| style.bg(look.hover))
-                .active(move |style| style.bg(look.pressed));
+                .active(move |style| style.bg(look.pressed))
+                .on_press_change(move |down, _window, cx| {
+                    press_events.update(cx, |state, cx| {
+                        let now = Instant::now();
+                        if down {
+                            state.start(now, false);
+                        } else {
+                            state.release(now);
+                        }
+                        cx.notify();
+                    });
+                });
 
-            if let Some(handler) = self.on_click {
-                el = el.on_click(move |event, window, cx| handler(event, window, cx));
+            if let Some(handler) = on_click {
+                el = el.on_click(move |event, window, cx| {
+                    if matches!(event, ClickEvent::Keyboard(_)) {
+                        press_keyboard.update(cx, |state, cx| {
+                            state.start(Instant::now(), true);
+                            cx.notify();
+                        });
+                    }
+                    handler(event, window, cx);
+                });
             }
         }
 
-        el.style().refine(&self.refine);
-        el
+        el.style().refine(&refine);
+        el.opacity(1. - 0.08 * press)
     }
 }
 

@@ -3,11 +3,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, IntoElement, ParentElement, Refineable as _,
-    RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*,
+    AnyElement, App, ClickEvent, ElementId, IntoElement, MouseButton, ParentElement,
+    Refineable as _, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div,
+    prelude::*,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
+type PressHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// An unstyled pressable element with focus, keyboard and accessibility behavior.
 #[derive(IntoElement)]
@@ -19,6 +21,7 @@ pub struct ButtonBase {
     focusable: bool,
     tab_stop: bool,
     on_click: Option<ClickHandler>,
+    on_press_change: Option<PressHandler>,
     style: StyleRefinement,
     hover_style: Option<StyleRefinement>,
     active_style: Option<StyleRefinement>,
@@ -36,6 +39,7 @@ impl ButtonBase {
             focusable: true,
             tab_stop: true,
             on_click: None,
+            on_press_change: None,
             style: StyleRefinement::default(),
             hover_style: None,
             active_style: None,
@@ -77,6 +81,16 @@ impl ButtonBase {
         self
     }
 
+    /// Runs when a pointer press starts or ends on the control: `true` on mouse down,
+    /// `false` on mouse up inside or outside it.
+    pub fn on_press_change(
+        mut self,
+        handler: impl Fn(bool, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_press_change = Some(Rc::new(handler));
+        self
+    }
+
     pub fn hover(mut self, build: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
         self.hover_style = Some(build(StyleRefinement::default()));
         self
@@ -108,6 +122,7 @@ impl ParentElement for ButtonBase {
 impl RenderOnce for ButtonBase {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let disabled = self.disabled;
+        let press_change = self.on_press_change;
         let mut el = div().id(self.id).role(self.role);
         if let Some(label) = self.accessibility_label {
             el = el.aria_label(label);
@@ -127,6 +142,19 @@ impl RenderOnce for ButtonBase {
             }
             if let Some(handler) = self.on_click {
                 el = el.on_click(move |event, window, cx| handler(event, window, cx));
+            }
+            if let Some(handler) = press_change {
+                let down = handler.clone();
+                el = el.on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    down(true, window, cx)
+                });
+                let up = handler.clone();
+                el = el.on_mouse_up(MouseButton::Left, move |_, window, cx| {
+                    up(false, window, cx)
+                });
+                el = el.on_mouse_up_out(MouseButton::Left, move |_, window, cx| {
+                    handler(false, window, cx)
+                });
             }
         }
         let mut el = el.children(self.children);

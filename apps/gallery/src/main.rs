@@ -149,7 +149,7 @@ impl Page {
                 "Las insignias etiquetan estados con color semántico: neutral, acento, éxito o peligro."
             }
             Page::Progress => {
-                "Las barras de progreso muestran cuánto falta para terminar una tarea determinada."
+                "Las barras de progreso muestran cuánto falta para una tarea determinada o esperan sin un valor fijo."
             }
             Page::Navigation => {
                 "El panel de navegación reúne las secciones de la app; se pliega a un raíl de 48 px cuando falta espacio."
@@ -994,8 +994,24 @@ impl Gallery {
                 0.18,
             ));
 
+        let indeterminate = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child("Sincronizando"),
+            )
+            .child(ProgressBar::indeterminate("progress-sync"));
+
         div()
             .child(example(theme, "Progreso determinado", progress))
+            .child(example(theme, "Progreso indeterminado", indeterminate))
             .into_any_element()
     }
 

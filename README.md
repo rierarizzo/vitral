@@ -94,7 +94,7 @@ Fluent Icons.
 | `SelectorBar` | Selector bar with WinUI-style tabs. |
 | `Card` | Raised surface with title, description and content. |
 | `InfoBadge` | Neutral, accent, success and danger labels. |
-| `ProgressBar` | Determinate accent progress bar. |
+| `ProgressBar` | Determinate or indeterminate accent progress bar. |
 | `TitleBar` | Custom title bar with native caption buttons. |
 | `NavigationView` | Collapsible pane with items, headers and footer. |
 | `NavigationViewItem` | Navigation row with icon, label and selection. |
