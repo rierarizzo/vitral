@@ -2,10 +2,16 @@
 //! messaging-specific colors that Vitral does not define.
 
 use gpui::{Rgba, rgb, rgba};
-use vitral_ui::theme::Theme;
-use vitral_ui::theme::ThemeMode;
+use vitral_ui::theme::{Theme, ThemeBuilder, ThemeMode, ThemeSet};
 
-pub fn paloma_theme(mode: ThemeMode) -> Theme {
+pub fn paloma_theme_set() -> ThemeSet {
+    ThemeBuilder::new()
+        .light(|theme| *theme = paloma_theme(ThemeMode::Light))
+        .dark(|theme| *theme = paloma_theme(ThemeMode::Dark))
+        .build()
+}
+
+fn paloma_theme(mode: ThemeMode) -> Theme {
     match mode {
         ThemeMode::Light => Theme {
             mode: ThemeMode::Light,
@@ -13,6 +19,7 @@ pub fn paloma_theme(mode: ThemeMode) -> Theme {
             surface: rgba(0x00000000),
             layer: rgba(0xffffff70),
             card: rgba(0xffffffd9),
+            scrim: rgba(0x00000066),
             overlay: rgb(0xfbfdfc),
             text: rgb(0x1b1f1e),
             text_muted: rgba(0x1b1f1ec2),
@@ -44,6 +51,7 @@ pub fn paloma_theme(mode: ThemeMode) -> Theme {
             surface: rgba(0x00000000),
             layer: rgba(0xffffff0a),
             card: rgba(0xffffff12),
+            scrim: rgba(0x00000066),
             overlay: rgb(0x2a322f),
             text: rgb(0xf1f4f3),
             text_muted: rgba(0xf1f4f3c7),

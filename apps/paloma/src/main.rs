@@ -21,7 +21,7 @@ use vitral_ui::primitives::Popup;
 use vitral_ui::theme::{self as vitral_theme, Theme, ThemeMode};
 
 use model::*;
-use palette::{PalomaColors, hex, paloma_theme};
+use palette::{PalomaColors, hex, paloma_theme_set};
 use time as local_time;
 
 const TITLE_SUBTITLE: &str = "Modo demo · datos de ejemplo";
@@ -214,7 +214,7 @@ impl Paloma {
             _ => Theme::for_appearance(cx.window_appearance()).mode,
         };
         self.mode = mode;
-        cx.set_global(paloma_theme(mode));
+        vitral_theme::set_mode(cx, mode);
         cx.notify();
     }
 
@@ -3602,8 +3602,7 @@ impl Paloma {
 fn main() {
     application().with_assets(PalomaAssets).run(|cx: &mut App| {
         vitral_ui::init(cx);
-        let mode = Theme::global(cx).mode;
-        cx.set_global(paloma_theme(mode));
+        paloma_theme_set().apply(cx);
 
         let bounds = Bounds::centered(None, size(px(1320.), px(850.)), cx);
         cx.open_window(
