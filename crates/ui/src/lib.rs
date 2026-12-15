@@ -44,12 +44,15 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
     pub use crate::components::{
-        BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card, CheckBox, ComboBox, Dialog,
-        DropDownButton, Expander, FontIcon, HyperlinkButton, IconButton, InfoBadge,
-        InfoBadgeVariant, InfoBar, InfoBarSeverity, MenuFlyoutItem, NavigationView,
-        NavigationViewItem, PaneTogglePlacement, PersonPicture, PipsPager, ProgressBar,
-        ProgressRing, RadioButton, SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance,
-        Slider, SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch,
+        AutoSuggestBox, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card, CheckBox, ComboBox,
+        ContentDialog, ContentDialogButton, ContextFlyout, Dialog, DropDownButton, Expander,
+        Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton, IconButton,
+        InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater, ItemsStretch,
+        ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
+        MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneTogglePlacement,
+        PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton, ScrollViewer,
+        SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance, SelectorBarItem, Slider,
+        SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch, UniformGridLayout,
     };
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::theme::{DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, UiFont};

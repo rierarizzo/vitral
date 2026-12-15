@@ -1,0 +1,257 @@
+//! A wrapping grid of selectable items, like WinUI's `GridView`.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollEvent,
+    ScrollHandle, StyleRefinement, Styled, Window, div, prelude::*, px,
+};
+
+use crate::components::list_view::{
+    ListViewItemClickHandler, ListViewSelectionHandler, ListViewSelectionMode,
+};
+use crate::primitives::ButtonBase;
+use crate::scroll::SmoothScroll;
+use crate::theme::{self, Theme};
+
+struct GridScroll {
+    handle: ScrollHandle,
+    smooth: SmoothScroll,
+}
+
+/// One tile of a [`GridView`].
+pub struct GridViewItem {
+    content: Option<AnyElement>,
+    width: Option<Pixels>,
+    height: Option<Pixels>,
+    disabled: bool,
+}
+
+impl Default for GridViewItem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl GridViewItem {
+    pub fn new() -> Self {
+        Self {
+            content: None,
+            width: None,
+            height: None,
+            disabled: false,
+        }
+    }
+
+    pub fn child(mut self, content: impl IntoElement) -> Self {
+        self.content = Some(content.into_any_element());
+        self
+    }
+
+    pub fn width(mut self, width: Pixels) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    pub fn height(mut self, height: Pixels) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    pub fn size(mut self, size: Pixels) -> Self {
+        self.width = Some(size);
+        self.height = Some(size);
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// A wrapping grid with selectable tiles.
+#[derive(IntoElement)]
+pub struct GridView {
+    id: ElementId,
+    items: Vec<GridViewItem>,
+    selected: Option<usize>,
+    selection_mode: ListViewSelectionMode,
+    on_select: Option<ListViewSelectionHandler>,
+    on_item_click: Option<ListViewItemClickHandler>,
+    refine: StyleRefinement,
+}
+
+impl GridView {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            items: Vec::new(),
+            selected: None,
+            selection_mode: ListViewSelectionMode::default(),
+            on_select: None,
+            on_item_click: None,
+            refine: StyleRefinement::default(),
+        }
+    }
+
+    pub fn item(mut self, item: GridViewItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = GridViewItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
+    pub fn selected(mut self, selected: Option<usize>) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn selection_mode(mut self, mode: ListViewSelectionMode) -> Self {
+        self.selection_mode = mode;
+        self
+    }
+
+    pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn on_item_click(
+        mut self,
+        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_item_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl Styled for GridView {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.refine
+    }
+}
+
+impl RenderOnce for GridView {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let Self {
+            id,
+            items,
+            selected,
+            selection_mode,
+            on_select,
+            on_item_click,
+            refine,
+        } = self;
+        let state = window.use_keyed_state((id.clone(), "grid-scroll"), cx, |_, _| GridScroll {
+            handle: ScrollHandle::new(),
+            smooth: SmoothScroll::new(),
+        });
+        let handle = state.read(cx).handle.clone();
+        let wheel_state = state.clone();
+        let view_id = window.current_view();
+        state.update(cx, |state, cx| {
+            let GridScroll { handle, smooth } = state;
+            smooth.advance(handle, window, cx);
+        });
+
+        let mut tiles = div()
+            .id((id.clone(), "tiles"))
+            .flex()
+            .flex_wrap()
+            .gap(px(2.))
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&handle)
+            .on_scroll(move |event: &ScrollEvent, window, cx| {
+                let state = wheel_state.clone();
+                state.update(cx, |state, cx| {
+                    let GridScroll { handle, smooth } = state;
+                    if smooth.on_wheel(handle, event, window, cx) {
+                        window.on_next_frame(move |_, cx| cx.notify(view_id));
+                    }
+                });
+            });
+
+        for (ix, item) in items.into_iter().enumerate() {
+            let is_selected = selection_mode != ListViewSelectionMode::None && selected == Some(ix);
+            let select_handler = on_select.clone();
+            let click_handler = on_item_click.clone();
+            let clickable = !item.disabled
+                && (selection_mode == ListViewSelectionMode::Single || click_handler.is_some());
+            let mut tile = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
+                .role(Role::ListItem)
+                .disabled(item.disabled)
+                .focusable(clickable)
+                .tab_stop(clickable)
+                .aria_selected(is_selected)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(8.))
+                .text_color(if item.disabled {
+                    theme.text_disabled
+                } else {
+                    theme.text
+                })
+                .when(is_selected, |tile| tile.bg(theme::accent_soft(&theme)))
+                .when_some(item.width, |tile, width| tile.w(width))
+                .when_some(item.height, |tile, height| tile.h(height))
+                .when(clickable, |tile| {
+                    tile.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+                        .cursor_pointer()
+                        .hover(move |style| {
+                            style.bg(if is_selected {
+                                theme.wash_strong
+                            } else {
+                                theme.wash
+                            })
+                        })
+                        .on_click(move |_, window, cx| {
+                            if selection_mode == ListViewSelectionMode::Single
+                                && selected != Some(ix)
+                                && let Some(handler) = &select_handler
+                            {
+                                handler(ix, window, cx);
+                            }
+                            if let Some(handler) = &click_handler {
+                                handler(ix, window, cx);
+                            }
+                        })
+                });
+            if let Some(content) = item.content {
+                tile = tile.child(content);
+            }
+            tiles = tiles.child(tile);
+        }
+
+        let mut root = div()
+            .id(id)
+            .role(Role::List)
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(tiles);
+        root.style().refine(&refine);
+        root
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_items_keep_their_size() {
+        let item = GridViewItem::new().size(px(42.)).child("🙂");
+        assert_eq!(item.width, Some(px(42.)));
+        assert_eq!(item.height, Some(px(42.)));
+    }
+}

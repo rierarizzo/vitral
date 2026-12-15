@@ -155,9 +155,14 @@ NavigationView::new("nav")
 | `HyperlinkButton` | Inline text link with focus and press feedback. |
 | `Slider` | Horizontal slider. |
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
-| `TextBox` | Single-line input with IME, selection and clipboard support; `frameless()` and `height()` for embedded fields. |
+| `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
+| `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
 | `ComboBox` | Drop-down single-choice list with keyboard navigation. |
-| `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
+| `ListView` | Vertical list with item rows, selection modes and item click handling. |
+| `GridView` | Wrapping grid of selectable tiles. |
+| `ItemsRepeater` | Repeated children with a `UniformGridLayout`. |
+| `ScrollViewer` | Smooth scrolling viewport, optionally wrapping an app `ScrollHandle`.
+| `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; items can be strings or `SelectorBarItem`s; selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
 | `PipsPager` | Compact page dots with an animated active pip. |
 | `BreadcrumbBar` | Trail of links to the current location. |
 | `Expander` | Collapsible section with an animated chevron. |
@@ -166,12 +171,15 @@ NavigationView::new("nav")
 | `InfoBar` | Informational, success, warning and error banners. |
 | `ProgressBar` | Determinate or indeterminate accent progress bar. |
 | `ProgressRing` | Indeterminate circular loading spinner. |
-| `PersonPicture` | Circular avatar with initials. |
+| `PersonPicture` | Circular avatar with initials and optional `badge_glyph()` / `badge_number()`. |
 | `TitleBar` | Custom title bar with native caption buttons. |
 | `NavigationView` | Collapsible pane with items, badges, headers and footer; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar, and selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
 | `NavigationViewItem` | Navigation row with icon, label, badge, and selection. |
 | `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
-| `Dialog` | Modal surface with scrim, close action and an enter transition. |
+| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation. |
+| `ContextFlyout` | Right-click context menu wrapper around any element. |
+| `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`. |
+| `ContentDialog` | Modal dialog with primary, secondary and close buttons; `Dialog` remains an alias. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
 | `IconButton` | 32 px icon-only button. |
 

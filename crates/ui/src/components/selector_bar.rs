@@ -42,11 +42,59 @@ struct SelectionState {
     at: Instant,
 }
 
+/// One item of a [`SelectorBar`], equivalent to WinUI's `SelectorBarItem`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SelectorBarItem {
+    label: SharedString,
+    tag: Option<SharedString>,
+}
+
+impl SelectorBarItem {
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            tag: None,
+        }
+    }
+
+    /// An optional app value carried by the item.
+    pub fn tag(mut self, tag: impl Into<SharedString>) -> Self {
+        self.tag = Some(tag.into());
+        self
+    }
+
+    pub fn label(&self) -> &SharedString {
+        &self.label
+    }
+
+    pub fn tag_value(&self) -> Option<&SharedString> {
+        self.tag.as_ref()
+    }
+}
+
+impl From<&str> for SelectorBarItem {
+    fn from(label: &str) -> Self {
+        Self::new(label.to_owned())
+    }
+}
+
+impl From<String> for SelectorBarItem {
+    fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<SharedString> for SelectorBarItem {
+    fn from(label: SharedString) -> Self {
+        Self::new(label)
+    }
+}
+
 /// A segmented control.
 #[derive(IntoElement)]
 pub struct SelectorBar {
     id: ElementId,
-    items: Vec<SharedString>,
+    items: Vec<SelectorBarItem>,
     selected: usize,
     appearance: SelectorBarAppearance,
     indicator_animation: SelectionIndicatorAnimation,
@@ -57,7 +105,7 @@ pub struct SelectorBar {
 impl SelectorBar {
     pub fn new(
         id: impl Into<ElementId>,
-        items: impl IntoIterator<Item = impl Into<SharedString>>,
+        items: impl IntoIterator<Item = impl Into<SelectorBarItem>>,
     ) -> Self {
         Self {
             id: id.into(),
@@ -73,6 +121,11 @@ impl SelectorBar {
     pub fn selected(mut self, selected: usize) -> Self {
         self.selected = selected;
         self
+    }
+
+    /// The tag of the item at `index`, when one was set.
+    pub fn tag_at(&self, index: usize) -> Option<&SharedString> {
+        self.items.get(index).and_then(SelectorBarItem::tag_value)
     }
 
     /// Selects the segmented or tab look.
@@ -130,6 +183,7 @@ impl RenderOnce for SelectorBar {
         let mut rects = Vec::with_capacity(items.len());
         let mut x = 0.;
         for (ix, item) in items.iter().enumerate() {
+            let item = item.label();
             let width = measured_width(window, item, FontWeight::NORMAL, text_size)
                 .max(measured_width(
                     window,
@@ -288,6 +342,7 @@ impl RenderOnce for SelectorBar {
         }
 
         for (ix, item) in items.into_iter().enumerate() {
+            let item = item.label;
             let is_selected = ix == selected;
             let on_select = on_select.clone();
             let amount = fade_amount(ix, selected, previous, progress);

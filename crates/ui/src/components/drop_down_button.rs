@@ -4,63 +4,20 @@
 //! The flyout is anchored to the click point, paints above the window and light-dismisses
 //! on a click outside or Escape. Item handlers run before the flyout closes.
 
-use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, Context, ElementId, FocusHandle, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Pixels, Point, Render, Role, ScrollEvent,
-    ScrollHandle, SharedString, Window, div, point, prelude::*, px,
+    Anchor, AnyElement, ClickEvent, Context, ElementId, FocusHandle, IntoElement, KeyDownEvent,
+    MouseButton, ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle,
+    SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
+use crate::components::menu_flyout::{MenuFlyoutItem, step_highlight};
 use crate::motion::PressState;
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
-
-/// What a menu item runs when chosen.
-pub type MenuHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-
-/// One row of a [`DropDownButton`]'s menu, or a separator.
-pub struct MenuFlyoutItem {
-    label: Option<SharedString>,
-    danger: bool,
-    on_click: Option<MenuHandler>,
-}
-
-impl MenuFlyoutItem {
-    pub fn new(label: impl Into<SharedString>) -> Self {
-        Self {
-            label: Some(label.into()),
-            danger: false,
-            on_click: None,
-        }
-    }
-
-    /// A hairline between groups.
-    pub fn separator() -> Self {
-        Self {
-            label: None,
-            danger: false,
-            on_click: None,
-        }
-    }
-
-    /// Draws the row in the danger color.
-    pub fn danger(mut self, danger: bool) -> Self {
-        self.danger = danger;
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Rc::new(handler));
-        self
-    }
-}
 
 /// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
 pub struct DropDownButton {
@@ -109,8 +66,8 @@ impl DropDownButton {
         self
     }
 
-    pub fn item(mut self, item: MenuFlyoutItem) -> Self {
-        self.items.push(item);
+    pub fn item(mut self, item: impl Into<MenuFlyoutItem>) -> Self {
+        self.items.push(item.into());
         self
     }
 
@@ -215,7 +172,7 @@ impl Render for DropDownButton {
                     _ => window.mouse_position(),
                 };
                 let enabled: Vec<bool> =
-                    this.items.iter().map(|item| item.label.is_some()).collect();
+                    this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
                 this.highlighted = step_highlight(&enabled, None, true);
                 this.scroll.scroll_to_item(0);
                 window.focus(&this.focus, cx);
@@ -298,7 +255,7 @@ impl DropDownButton {
                     "escape" => this.close(window, cx),
                     "up" | "down" => {
                         let enabled: Vec<bool> =
-                            this.items.iter().map(|item| item.label.is_some()).collect();
+                            this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
                         if let Some(next) = step_highlight(
                             &enabled,
                             this.highlighted,
@@ -338,23 +295,34 @@ impl DropDownButton {
                 continue;
             };
             let danger = item.danger;
+            let disabled = item.disabled;
+            let icon = item.icon.clone();
             let handler = item.on_click.clone();
-            menu = menu.child(
-                ButtonBase::new(ElementId::named_usize("menu-item", ix))
-                    .role(Role::MenuItem)
-                    .focusable(false)
-                    .tab_stop(false)
-                    .when(highlighted == Some(ix), |row| row.bg(hover))
-                    .h(px(32.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .rounded(px(6.))
-                    .text_color(if danger {
-                        theme.danger_text
-                    } else {
-                        theme.text
-                    })
+            let mut row = ButtonBase::new(ElementId::named_usize(
+                format!("menu-item-{entity_id:?}"),
+                ix,
+            ))
+            .role(Role::MenuItem)
+            .accessibility_label(label.clone())
+            .disabled(disabled)
+            .focusable(false)
+            .tab_stop(false)
+            .when(highlighted == Some(ix), |row| row.bg(hover))
+            .h(px(32.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(6.))
+            .text_color(if disabled {
+                theme.text_disabled
+            } else if danger {
+                theme.danger_text
+            } else {
+                theme.text
+            });
+            if !disabled {
+                row = row
                     .cursor_pointer()
                     .hover(move |row| row.bg(hover))
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -362,33 +330,16 @@ impl DropDownButton {
                         if let Some(handler) = &handler {
                             handler(event, window, cx);
                         }
-                    }))
-                    .child(label),
-            );
+                    }));
+            }
+            if let Some(glyph) = icon {
+                row = row.child(FontIcon::new(glyph).size(px(14.)));
+            }
+            menu = menu.child(row.child(label));
         }
 
         menu.into_any_element()
     }
-}
-
-/// Moves the highlight to the next enabled row, wrapping around.
-fn step_highlight(enabled: &[bool], current: Option<usize>, forward: bool) -> Option<usize> {
-    if !enabled.iter().any(|enabled| *enabled) {
-        return None;
-    }
-    let count = enabled.len();
-    let mut index = current.unwrap_or(if forward { count - 1 } else { 0 });
-    for _ in 0..count {
-        index = if forward {
-            (index + 1) % count
-        } else {
-            (index + count - 1) % count
-        };
-        if enabled[index] {
-            return Some(index);
-        }
-    }
-    None
 }
 
 #[cfg(test)]

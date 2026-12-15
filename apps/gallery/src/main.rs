@@ -1,8 +1,8 @@
 use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, Context, ElementId, Entity, FontWeight,
-    IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, SharedString,
+    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FontWeight,
+    IntoElement, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
     Subscription, Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient,
     point, prelude::*, px, size,
 };
@@ -23,6 +23,11 @@ enum Page {
     ToggleSwitch,
     Slider,
     TextBox,
+    AutoSuggestBox,
+    ListView,
+    GridView,
+    ItemsRepeater,
+    ScrollViewer,
     SelectorBar,
     Card,
     InfoBadge,
@@ -31,7 +36,10 @@ enum Page {
     TitleBar,
     IconButton,
     DropDown,
-    Dialog,
+    MenuFlyout,
+    ContextFlyout,
+    Flyout,
+    ContentDialog,
     FontIcon,
     RadioButton,
     ToggleButton,
@@ -48,7 +56,7 @@ enum Page {
 
 impl Page {
     /// The samples listed under the pane's "Controles" header, in display order.
-    const CONTROLS: [Page; 26] = [
+    const CONTROLS: [Page; 34] = [
         Page::Buttons,
         Page::CheckBox,
         Page::RadioButton,
@@ -58,12 +66,17 @@ impl Page {
         Page::Slider,
         Page::SpinButton,
         Page::TextBox,
+        Page::AutoSuggestBox,
         Page::ComboBox,
         Page::SelectorBar,
         Page::PipsPager,
         Page::BreadcrumbBar,
         Page::Expander,
         Page::Card,
+        Page::ListView,
+        Page::GridView,
+        Page::ItemsRepeater,
+        Page::ScrollViewer,
         Page::InfoBadge,
         Page::InfoBar,
         Page::Progress,
@@ -73,7 +86,10 @@ impl Page {
         Page::TitleBar,
         Page::IconButton,
         Page::DropDown,
-        Page::Dialog,
+        Page::MenuFlyout,
+        Page::ContextFlyout,
+        Page::Flyout,
+        Page::ContentDialog,
         Page::FontIcon,
     ];
 
@@ -88,7 +104,12 @@ impl Page {
         Page::SpinButton,
         Page::IconButton,
     ];
-    const TEXT: [Page; 3] = [Page::TextBox, Page::ComboBox, Page::FontIcon];
+    const TEXT: [Page; 4] = [
+        Page::TextBox,
+        Page::AutoSuggestBox,
+        Page::ComboBox,
+        Page::FontIcon,
+    ];
     const STATUS: [Page; 4] = [
         Page::InfoBadge,
         Page::InfoBar,
@@ -102,7 +123,19 @@ impl Page {
         Page::BreadcrumbBar,
         Page::Expander,
     ];
-    const FLYOUTS: [Page; 2] = [Page::DropDown, Page::Dialog];
+    const LISTS: [Page; 4] = [
+        Page::ListView,
+        Page::GridView,
+        Page::ItemsRepeater,
+        Page::ScrollViewer,
+    ];
+    const FLYOUTS: [Page; 5] = [
+        Page::DropDown,
+        Page::MenuFlyout,
+        Page::ContextFlyout,
+        Page::Flyout,
+        Page::ContentDialog,
+    ];
     const WINDOW_LAYOUT: [Page; 3] = [Page::Card, Page::PersonPicture, Page::TitleBar];
 
     fn index(self) -> usize {
@@ -121,15 +154,23 @@ impl Page {
             Page::ToggleSwitch => "ToggleSwitch",
             Page::Slider => "Slider",
             Page::TextBox => "TextBox",
+            Page::AutoSuggestBox => "AutoSuggestBox",
             Page::SelectorBar => "SelectorBar",
             Page::Card => "Card",
+            Page::ListView => "ListView",
+            Page::GridView => "GridView",
+            Page::ItemsRepeater => "ItemsRepeater",
+            Page::ScrollViewer => "ScrollViewer",
             Page::InfoBadge => "InfoBadge",
             Page::Progress => "ProgressBar",
             Page::Navigation => "NavigationView",
             Page::TitleBar => "TitleBar",
             Page::IconButton => "IconButton",
             Page::DropDown => "DropDownButton",
-            Page::Dialog => "Dialog",
+            Page::MenuFlyout => "MenuFlyout",
+            Page::ContextFlyout => "ContextFlyout",
+            Page::Flyout => "Flyout",
+            Page::ContentDialog => "ContentDialog",
             Page::FontIcon => "FontIcon",
             Page::RadioButton => "RadioButton",
             Page::ToggleButton => "ToggleButton",
@@ -157,16 +198,24 @@ impl Page {
             Page::CheckBox => "Eligen varias opciones de una lista.",
             Page::ToggleSwitch => "Activan o desactivan un ajuste.",
             Page::Slider => "Ajustan un valor dentro de un rango.",
-            Page::TextBox => "Entrada de texto real, de una línea.",
+            Page::TextBox => "Entrada de texto con modo multilínea real.",
+            Page::AutoSuggestBox => "Búsqueda con icono, eventos y envío.",
             Page::SelectorBar => "Elige una opción entre pocas.",
             Page::Card => "Agrupan contenido relacionado.",
+            Page::ListView => "Lista vertical con selección y clic.",
+            Page::GridView => "Cuadrícula de mosaicos seleccionables.",
+            Page::ItemsRepeater => "Repite hijos con una cuadrícula uniforme.",
+            Page::ScrollViewer => "Viewport con scroll suave.",
             Page::InfoBadge => "Comunican un estado breve.",
             Page::Progress => "Muestran el avance de una tarea.",
             Page::Navigation => "Organizan las secciones de la app.",
             Page::TitleBar => "El nombre y los controles de ventana.",
             Page::IconButton => "Acciones compactas de 32 px.",
             Page::DropDown => "Acciones dentro de un menú.",
-            Page::Dialog => "Superficie modal con scrim y transición.",
+            Page::MenuFlyout => "Menú anclado con teclado y separadores.",
+            Page::ContextFlyout => "Menú contextual al clic derecho.",
+            Page::Flyout => "Superficie anclada con contenido libre.",
+            Page::ContentDialog => "Diálogo modal con acciones primaria y secundaria.",
             Page::FontIcon => "Símbolos de Segoe Fluent Icons.",
             Page::RadioButton => "Elige una opción entre varias.",
             Page::ToggleButton => "Un botón que queda activado.",
@@ -208,13 +257,28 @@ impl Page {
                 "Los deslizadores ajustan un valor continuo. La pista se llena con el color de acento hasta el valor elegido."
             }
             Page::TextBox => {
-                "Campos de una línea con teclado, IME, selección y portapapeles; el foco dibuja un borde de acento."
+                "Campos de una o varias líneas con teclado, IME, selección y portapapeles; el foco dibuja un borde de acento."
+            }
+            Page::AutoSuggestBox => {
+                "Un campo de búsqueda con icono de consulta, aviso de cambio de texto y evento al pulsar Intro."
             }
             Page::SelectorBar => {
                 "Un selector segmentado reparte pocas opciones en una fila y eleva la elegida sobre una pista hundida."
             }
             Page::Card => {
                 "Las tarjetas reúnen contenido relacionado en una superficie con título, descripción y acciones."
+            }
+            Page::ListView => {
+                "Una lista vertical con filas de título y subtítulo, selección controlada y eventos de clic."
+            }
+            Page::GridView => {
+                "Una cuadrícula que envuelve mosaicos seleccionables, como el selector de emojis de WinUI."
+            }
+            Page::ItemsRepeater => {
+                "Repite elementos en filas uniformes con un UniformGridLayout configurable."
+            }
+            Page::ScrollViewer => {
+                "Un viewport que encapsula el ScrollHandle y el desplazamiento suave."
             }
             Page::InfoBadge => {
                 "Las insignias etiquetan estados con color semántico: neutral, acento, éxito o peligro."
@@ -234,8 +298,17 @@ impl Page {
             Page::DropDown => {
                 "Un botón que abre un menú anclado. Los elementos se eligen con el puntero o el teclado; Escape lo cierra."
             }
-            Page::Dialog => {
-                "Un diálogo modal pinta un scrim, una tarjeta elevada y una entrada suave; el clic fuera o el botón de cierre lo descartan."
+            Page::MenuFlyout => {
+                "Un menú controlado con elementos, iconos, separadores y navegación por teclado."
+            }
+            Page::ContextFlyout => {
+                "Un elemento cualquiera abre un menú contextual con clic derecho."
+            }
+            Page::Flyout => {
+                "Una superficie anclada que contiene cualquier elemento, con colocación configurable."
+            }
+            Page::ContentDialog => {
+                "Un diálogo modal pinta un scrim, una tarjeta elevada y botones primario, secundario y de cierre."
             }
             Page::FontIcon => {
                 "FontIcon dibuja los símbolos de Segoe Fluent Icons que Windows 11 usa en toda la interfaz."
@@ -288,15 +361,23 @@ impl Page {
             Page::ToggleSwitch => "\u{EC12}",
             Page::Slider => "\u{EC13}",
             Page::TextBox => "\u{E70F}",
+            Page::AutoSuggestBox => "\u{E721}",
             Page::SelectorBar => "\u{E8A9}",
             Page::Card => "\u{ECA5}",
+            Page::ListView => "\u{E8FD}",
+            Page::GridView => "\u{F0E2}",
+            Page::ItemsRepeater => "\u{E8A9}",
+            Page::ScrollViewer => "\u{E7C8}",
             Page::InfoBadge => "\u{EC1B}",
             Page::Progress => "\u{E895}",
             Page::Navigation => "\u{E700}",
             Page::TitleBar => "\u{E8BA}",
             Page::IconButton => "\u{EECA}",
             Page::DropDown => "\u{E70D}",
-            Page::Dialog => "\u{E8BD}",
+            Page::MenuFlyout => "\u{E712}",
+            Page::ContextFlyout => "\u{E8A1}",
+            Page::Flyout => "\u{E8A1}",
+            Page::ContentDialog => "\u{E8BD}",
             Page::FontIcon => "\u{E8D2}",
             Page::RadioButton => "\u{ECCA}",
             Page::ToggleButton => "\u{E7E6}",
@@ -345,6 +426,15 @@ struct Gallery {
     name: Entity<TextBox>,
     search: Entity<TextBox>,
     frameless: Entity<TextBox>,
+    multiline: Entity<TextBox>,
+    auto_suggest: Entity<AutoSuggestBox>,
+    auto_suggest_text: String,
+    list_selected: Option<usize>,
+    grid_selected: Option<usize>,
+    menu_flyout_open: bool,
+    menu_flyout_at: Point<Pixels>,
+    flyout_open: bool,
+    flyout_at: Point<Pixels>,
     selector_tab: usize,
     selector_animation: SelectionIndicatorAnimation,
     demo_nav_open: bool,
@@ -354,7 +444,6 @@ struct Gallery {
     demo_nav_compact: bool,
     dialog_open: bool,
     scroll: ScrollHandle,
-    smooth_scroll: SmoothScroll,
     scroll_page: Page,
 }
 
@@ -370,6 +459,20 @@ impl Gallery {
             TextBox::new(cx, "Escribe un mensaje…")
                 .frameless()
                 .height(px(38.))
+        });
+        let multiline = cx.new(|cx| {
+            TextBox::new(cx, "Escribe una nota…")
+                .accepts_return(true)
+                .max_height(px(120.))
+        });
+        let suggest_gallery = cx.entity().downgrade();
+        let auto_suggest = cx.new(|cx| {
+            AutoSuggestBox::new(cx, "Buscar componentes").on_text_changed(move |text, _, cx| {
+                let _ = suggest_gallery.update(cx, |this, cx| {
+                    this.auto_suggest_text = text.to_string();
+                    cx.notify();
+                });
+            })
         });
 
         let gallery = cx.entity().downgrade();
@@ -488,6 +591,15 @@ impl Gallery {
             name,
             search,
             frameless,
+            multiline,
+            auto_suggest,
+            auto_suggest_text: String::new(),
+            list_selected: Some(0),
+            grid_selected: Some(3),
+            menu_flyout_open: false,
+            menu_flyout_at: point(px(0.), px(0.)),
+            flyout_open: false,
+            flyout_at: point(px(0.), px(0.)),
             selector_tab: 0,
             selector_animation: SelectionIndicatorAnimation::Slide,
             demo_nav_open: true,
@@ -497,7 +609,6 @@ impl Gallery {
             demo_nav_compact: true,
             dialog_open: false,
             scroll: ScrollHandle::new(),
-            smooth_scroll: SmoothScroll::new(),
             scroll_page: Page::Home,
         }
     }
@@ -646,6 +757,8 @@ impl Gallery {
             .selected(selected)
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.page = page;
+                this.menu_flyout_open = false;
+                this.flyout_open = false;
                 cx.notify();
             }))
     }
@@ -668,11 +781,12 @@ impl Gallery {
             selected_page == Page::AllControls,
             cx,
         ));
-        let groups: [(&str, &[Page]); 6] = [
+        let groups: [(&str, &[Page]); 7] = [
             ("Entrada básica", &Page::BASIC_INPUT),
             ("Texto e iconos", &Page::TEXT),
             ("Estado", &Page::STATUS),
             ("Navegación", &Page::NAVIGATION),
+            ("Listas", &Page::LISTS),
             ("Flyouts", &Page::FLYOUTS),
             ("Ventana y diseño", &Page::WINDOW_LAYOUT),
         ];
@@ -699,7 +813,10 @@ impl Gallery {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        self.animate_scroll(window, cx);
+        if self.page != self.scroll_page {
+            self.scroll_page = self.page;
+            self.scroll.set_offset(point(px(0.), px(0.)));
+        }
         let nav_width = if self.nav_open { 248. } else { 48. };
         let available = (window.bounds().size.width.as_f32() - nav_width - 72.).max(0.);
         let columns = grid_columns(available);
@@ -712,17 +829,10 @@ impl Gallery {
             page => self.control_page(page, theme, cx),
         };
 
-        div()
-            .id("content")
-            .track_scroll(&self.scroll)
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                this.scroll_wheel(event, window, cx);
-            }))
-            .flex()
-            .flex_col()
+        ScrollViewer::new("content")
+            .handle(self.scroll.clone())
             .flex_1()
             .h_full()
-            .overflow_y_scroll()
             .bg(theme.layer)
             .p(px(36.))
             .child(div().id("page").w_full().child(content).with_animation(
@@ -730,21 +840,6 @@ impl Gallery {
                 motion::enter(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
             ))
-    }
-
-    fn scroll_wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.smooth_scroll.on_wheel(&self.scroll, event, window, cx) {
-            cx.notify();
-        }
-    }
-
-    fn animate_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.page != self.scroll_page {
-            self.scroll_page = self.page;
-            self.smooth_scroll.reset();
-            self.scroll.set_offset(point(px(0.), px(0.)));
-        }
-        self.smooth_scroll.advance(&self.scroll, window, cx);
     }
 
     fn home_page(&mut self, theme: &Theme, columns: u16, cx: &mut Context<Self>) -> AnyElement {
@@ -995,15 +1090,23 @@ impl Gallery {
             Page::ToggleSwitch => self.toggle_switch_samples(theme, cx),
             Page::Slider => self.slider_samples(theme, cx),
             Page::TextBox => self.text_box_samples(theme),
+            Page::AutoSuggestBox => self.auto_suggest_box_samples(theme),
             Page::SelectorBar => self.selector_bar_samples(theme, cx),
             Page::Card => self.card_samples(theme),
+            Page::ListView => self.list_view_samples(theme, cx),
+            Page::GridView => self.grid_view_samples(theme, cx),
+            Page::ItemsRepeater => self.items_repeater_samples(theme),
+            Page::ScrollViewer => self.scroll_viewer_samples(theme),
             Page::InfoBadge => self.info_badge_samples(theme),
             Page::Progress => self.progress_samples(theme),
             Page::Navigation => self.navigation_samples(theme, cx),
             Page::TitleBar => self.title_bar_samples(theme),
             Page::IconButton => self.icon_button_samples(theme),
             Page::DropDown => self.drop_down_samples(theme),
-            Page::Dialog => self.dialog_samples(theme, cx),
+            Page::MenuFlyout => self.menu_flyout_samples(theme, cx),
+            Page::ContextFlyout => self.context_flyout_samples(theme, cx),
+            Page::Flyout => self.flyout_samples(theme, cx),
+            Page::ContentDialog => self.dialog_samples(theme, cx),
             Page::FontIcon => self.font_icon_samples(theme),
             Page::RadioButton => self.radio_button_samples(theme, cx),
             Page::ToggleButton => self.toggle_button_samples(theme, cx),
@@ -1036,6 +1139,11 @@ impl Gallery {
                     })),
             )
             .child(Button::new("cancel", "Cancelar").size(ButtonSize::Regular))
+            .child(
+                Button::new("save-icon", "Guardar copia")
+                    .icon("\u{E74E}")
+                    .size(ButtonSize::Regular),
+            )
             .child(
                 Button::new("more", "Más opciones")
                     .variant(ButtonVariant::Subtle)
@@ -1238,9 +1346,337 @@ impl Gallery {
                     ),
                 ),
             ))
+            .child(example(
+                theme,
+                "Campo multilínea",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(div().w(px(380.)).child(self.multiline.clone()))
+                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                        "accepts_return(true) y max_height(…) permiten crecer hasta 120 px.",
+                    )),
+            ))
             .into_any_element()
     }
 
+    fn auto_suggest_box_samples(&mut self, theme: &Theme) -> AnyElement {
+        let status = if self.auto_suggest_text.is_empty() {
+            "Sin texto todavía".to_string()
+        } else {
+            format!("Texto actual: {}", self.auto_suggest_text)
+        };
+        div()
+            .child(example(
+                theme,
+                "Búsqueda",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(div().w(px(360.)).child(self.auto_suggest.clone()))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child(status),
+                    ),
+            ))
+            .into_any_element()
+    }
+
+    fn list_view_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.list_selected;
+        let gallery = cx.entity().downgrade();
+        let list = ListView::new("gallery-list")
+            .w(px(380.))
+            .h(px(240.))
+            .selected(selected)
+            .items([
+                ListViewItem::new()
+                    .leading(FontIcon::new("\u{E8BD}"))
+                    .title("Chats")
+                    .subtitle("12 conversaciones"),
+                ListViewItem::new()
+                    .leading(FontIcon::new("\u{E717}"))
+                    .title("Llamadas")
+                    .subtitle("3 perdidas esta semana"),
+                ListViewItem::new()
+                    .leading(FontIcon::new("\u{E734}"))
+                    .title("Guardados")
+                    .subtitle("Mensajes para volver después"),
+                ListViewItem::new()
+                    .leading(FontIcon::new("\u{E7B8}"))
+                    .title("Archivados")
+                    .subtitle("Chats fuera de la lista principal")
+                    .disabled(true),
+            ])
+            .on_select(move |index, _, cx| {
+                let _ = gallery.update(cx, |this, cx| {
+                    this.list_selected = Some(index);
+                    cx.notify();
+                });
+            });
+        let status = selected
+            .map(|index| format!("Seleccionado: fila {}", index + 1))
+            .unwrap_or_else(|| "Sin selección".to_string());
+        div()
+            .child(example(
+                theme,
+                "Lista con selección",
+                div().flex().flex_col().gap(px(10.)).child(list).child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_muted)
+                        .child(status),
+                ),
+            ))
+            .into_any_element()
+    }
+
+    fn grid_view_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let selected = self.grid_selected;
+        let gallery = cx.entity().downgrade();
+        let emojis = [
+            "😀", "😄", "😊", "😍", "😂", "🎉", "🌿", "❤️", "🔥", "👍", "✨", "✅",
+        ];
+        let grid = GridView::new("gallery-grid")
+            .w(px(326.))
+            .h(px(146.))
+            .selected(selected)
+            .items(emojis.iter().map(|emoji| {
+                GridViewItem::new()
+                    .size(px(50.))
+                    .child(div().text_size(px(24.)).child(*emoji))
+            }))
+            .on_select(move |index, _, cx| {
+                let _ = gallery.update(cx, |this, cx| {
+                    this.grid_selected = Some(index);
+                    cx.notify();
+                });
+            });
+        let status = selected
+            .map(|index| format!("Mosaico seleccionado: {}", emojis[index]))
+            .unwrap_or_else(|| "Sin selección".to_string());
+        div()
+            .child(example(
+                theme,
+                "Cuadrícula de mosaicos",
+                div().flex().flex_col().gap(px(10.)).child(grid).child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(theme.text_muted)
+                        .child(status),
+                ),
+            ))
+            .into_any_element()
+    }
+
+    fn items_repeater_samples(&mut self, theme: &Theme) -> AnyElement {
+        let layout = UniformGridLayout::new()
+            .min_item_width(px(128.))
+            .min_item_height(px(80.))
+            .min_column_spacing(px(12.))
+            .min_row_spacing(px(12.))
+            .items_stretch(ItemsStretch::Fill);
+        let repeater = ItemsRepeater::new("gallery-repeater")
+            .w(px(560.))
+            .layout(layout)
+            .items((1..=4).map(|n| {
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .justify_center()
+                    .gap(px(2.))
+                    .px(px(14.))
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(theme.line)
+                    .bg(theme.card)
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(format!("Elemento {n}")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme.text_muted)
+                            .child("UniformGridLayout"),
+                    )
+            }));
+        div()
+            .child(example(
+                theme,
+                "Repetición uniforme",
+                div().flex().flex_col().gap(px(10.)).child(repeater).child(
+                    div().text_size(px(12.)).text_color(theme.text_muted).child(
+                        "ItemsRepeater coloca los hijos en filas con MinItemWidth y MinItemHeight.",
+                    ),
+                ),
+            ))
+            .into_any_element()
+    }
+
+    fn scroll_viewer_samples(&mut self, theme: &Theme) -> AnyElement {
+        let rows = div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .children((1..=12).map(|n| {
+                div()
+                    .flex_none()
+                    .h(px(30.))
+                    .px(px(12.))
+                    .rounded(px(6.))
+                    .bg(theme.wash)
+                    .flex()
+                    .items_center()
+                    .text_size(px(13.))
+                    .child(format!("Fila {n}"))
+            }));
+        let viewer = ScrollViewer::new("gallery-scroll-demo")
+            .w(px(340.))
+            .h(px(190.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(theme.line)
+            .p(px(10.))
+            .child(rows);
+        div()
+            .child(example(
+                theme,
+                "Viewport con scroll suave",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(viewer)
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("ScrollViewer conserva el desplazamiento suave global y acepta un ScrollHandle."),
+                    ),
+            ))
+            .into_any_element()
+    }
+
+    fn menu_flyout_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .child(example(
+                theme,
+                "Menú de acciones",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        Button::new("open-menu-flyout", "Abrir menú")
+                            .variant(ButtonVariant::Accent)
+                            .size(ButtonSize::Regular)
+                            .on_click(cx.listener(|this, event, _, cx| {
+                                this.menu_flyout_at = click_point(event);
+                                this.menu_flyout_open = !this.menu_flyout_open;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("MenuFlyout se controla con open() y at(); las flechas recorren los elementos y Escape lo cierra."),
+                    ),
+            ))
+            .into_any_element()
+    }
+
+    fn context_flyout_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let settings = cx.entity().downgrade();
+        let about = cx.entity().downgrade();
+        let target = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .w(px(300.))
+            .h(px(112.))
+            .rounded(px(10.))
+            .border_1()
+            .border_color(theme.line_strong)
+            .bg(theme.card)
+            .text_size(px(13.))
+            .text_color(theme.text_muted)
+            .child("Haz clic derecho aquí");
+        let menu = ContextFlyout::new("gallery-context-menu", target)
+            .item(
+                MenuFlyoutItem::new("Abrir ajustes")
+                    .icon("\u{E713}")
+                    .on_click(move |_, _, cx| {
+                        let _ = settings.update(cx, |this, cx| {
+                            this.page = Page::Settings;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .item(
+                MenuFlyoutItem::new("Acerca de Vitral")
+                    .icon("\u{E946}")
+                    .on_click(move |_, _, cx| {
+                        let _ = about.update(cx, |this, cx| {
+                            this.page = Page::About;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .separator()
+            .item(MenuFlyoutItem::new("Elemento deshabilitado").disabled(true));
+        div()
+            .child(example(
+                theme,
+                "Menú contextual",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(menu)
+                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    "ContextFlyout envuelve cualquier elemento y abre su menú con clic derecho.",
+                )),
+            ))
+            .into_any_element()
+    }
+
+    fn flyout_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .child(example(
+                theme,
+                "Contenido libre",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        Button::new("open-flyout", "Abrir flyout")
+                            .variant(ButtonVariant::Accent)
+                            .size(ButtonSize::Regular)
+                            .on_click(cx.listener(|this, event, _, cx| {
+                                this.flyout_at = click_point(event);
+                                this.flyout_open = true;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("Flyout coloca contenido arbitrario junto al punto de apertura con FlyoutPlacementMode."),
+                    ),
+            ))
+            .into_any_element()
+    }
     fn selector_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let animation = self.selector_animation;
         let view = div()
@@ -1254,18 +1690,25 @@ impl Gallery {
                     .child("Vista"),
             )
             .child(
-                SelectorBar::new("view", ["Detalles", "Mosaico", "Columnas"])
-                    .selected(self.view)
-                    .indicator_animation(animation)
-                    .on_select({
-                        let gallery = cx.entity();
-                        move |ix, _, cx| {
-                            gallery.update(cx, |this, cx| {
-                                this.view = ix;
-                                cx.notify();
-                            });
-                        }
-                    }),
+                SelectorBar::new(
+                    "view",
+                    [
+                        SelectorBarItem::new("Detalles").tag("details"),
+                        SelectorBarItem::new("Mosaico").tag("grid"),
+                        SelectorBarItem::new("Columnas").tag("columns"),
+                    ],
+                )
+                .selected(self.view)
+                .indicator_animation(animation)
+                .on_select({
+                    let gallery = cx.entity();
+                    move |ix, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.view = ix;
+                            cx.notify();
+                        });
+                    }
+                }),
             );
 
         let tabs = div()
@@ -2103,8 +2546,22 @@ impl Gallery {
                 "Ada Lovelace",
             ))
             .child(person(
-                PersonPicture::new("Grace Hopper").size(px(40.)),
-                "Grace Hopper",
+                PersonPicture::new("Grace Hopper")
+                    .size(px(40.))
+                    .badge_glyph("\u{E73E}"),
+                "Grace Hopper · BadgeGlyph",
+            ))
+            .child(person(
+                PersonPicture::new("Margaret Hamilton")
+                    .size(px(48.))
+                    .badge_number(3),
+                "BadgeNumber 3",
+            ))
+            .child(person(
+                PersonPicture::new("Katherine Johnson")
+                    .size(px(48.))
+                    .badge_number(120),
+                "BadgeNumber 99+",
             ))
             .child(person(
                 PersonPicture::new("Vitral").initials("VT").size(px(32.)),
@@ -2175,12 +2632,29 @@ impl Render for Gallery {
                     ),
             );
         if self.dialog_open {
+            let primary = cx.entity().downgrade();
+            let secondary = cx.entity().downgrade();
             let close = cx.entity().downgrade();
             root = root.child(
-                Dialog::new("gallery-dialog", "Nuevo proyecto")
+                ContentDialog::new("gallery-dialog", "Nuevo proyecto")
                     .open(true)
                     .width(px(420.))
-                    .close_label("Cerrar")
+                    .primary_label("Crear")
+                    .secondary_label("Descartar")
+                    .close_label("Cancelar")
+                    .default_button(ContentDialogButton::Primary)
+                    .on_primary(move |_, cx| {
+                        let _ = primary.update(cx, |this, cx| {
+                            this.dialog_open = false;
+                            cx.notify();
+                        });
+                    })
+                    .on_secondary(move |_, cx| {
+                        let _ = secondary.update(cx, |this, cx| {
+                            this.dialog_open = false;
+                            cx.notify();
+                        });
+                    })
                     .on_dismiss(move |_, cx| {
                         let _ = close.update(cx, |this, cx| {
                             this.dialog_open = false;
@@ -2193,7 +2667,7 @@ impl Render for Gallery {
                             .line_height(px(20.))
                             .text_color(theme.text_muted)
                             .whitespace_normal()
-                            .child("Los diálogos de Vitral comparten el tema global, la tipografía de la app y el movimiento del sistema. El scrim descarta el diálogo al pulsar fuera."),
+                            .child("ContentDialog comparte el tema global, la tipografía de la app y el movimiento del sistema. El scrim descarta el diálogo al pulsar fuera."),
                     )
                     .child(
                         div()
@@ -2205,10 +2679,85 @@ impl Render for Gallery {
                     ),
             );
         }
+        if self.menu_flyout_open {
+            let settings = cx.entity().downgrade();
+            let about = cx.entity().downgrade();
+            let close = cx.entity().downgrade();
+            let menu = MenuFlyout::new("gallery-menu-flyout")
+                .open(true)
+                .at(self.menu_flyout_at)
+                .item(
+                    MenuFlyoutItem::new("Abrir ajustes")
+                        .icon("\u{E713}")
+                        .on_click(move |_, _, cx| {
+                            let _ = settings.update(cx, |this, cx| {
+                                this.menu_flyout_open = false;
+                                this.page = Page::Settings;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .item(
+                    MenuFlyoutItem::new("Acerca de Vitral")
+                        .icon("\u{E946}")
+                        .on_click(move |_, _, cx| {
+                            let _ = about.update(cx, |this, cx| {
+                                this.menu_flyout_open = false;
+                                this.page = Page::About;
+                                cx.notify();
+                            });
+                        }),
+                )
+                .separator()
+                .item(MenuFlyoutItem::new("Cerrar menú").icon("\u{E711}"))
+                .on_dismiss(move |_, cx| {
+                    let _ = close.update(cx, |this, cx| {
+                        this.menu_flyout_open = false;
+                        cx.notify();
+                    });
+                });
+            root = root.child(menu);
+        }
+        if self.flyout_open {
+            let close = cx.entity().downgrade();
+            let flyout = Flyout::new("gallery-flyout")
+                .open(true)
+                .at(self.flyout_at)
+                .placement(FlyoutPlacementMode::BottomEdgeAlignedRight)
+                .on_dismiss(move |_, cx| {
+                    let _ = close.update(cx, |this, cx| {
+                        this.flyout_open = false;
+                        cx.notify();
+                    });
+                })
+                .content(
+                    div()
+                        .p(px(16.))
+                        .flex()
+                        .flex_col()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Flyout"),
+                        )
+                        .child(
+                            div()
+                                .max_w(px(240.))
+                                .text_size(px(12.))
+                                .text_color(theme.text_muted)
+                                .whitespace_normal()
+                                .child(
+                                    "Contenido libre anclado al botón, con cierre ligero y Escape.",
+                                ),
+                        ),
+                );
+            root = root.child(flyout);
+        }
         root
     }
 }
-
 fn app_mark(theme: &Theme) -> impl IntoElement {
     let refracted = theme::refraction(theme);
     let pane = |color: gpui::Rgba| div().size(px(8.)).rounded(px(2.)).bg(color);
@@ -2577,6 +3126,14 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
 }
 
 /// How many 220 px minimum tiles fit in the available page width.
+fn click_point(event: &ClickEvent) -> Point<Pixels> {
+    match event {
+        ClickEvent::Mouse(mouse) => mouse.down.position,
+        ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
+        _ => point(px(0.), px(0.)),
+    }
+}
+
 fn grid_columns(available: f32) -> u16 {
     (((available + 12.) / (220. + 12.)).floor() as i32).clamp(1, 6) as u16
 }

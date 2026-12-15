@@ -8,6 +8,7 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
+use crate::components::FontIcon;
 use crate::motion::PressState;
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
@@ -52,6 +53,7 @@ pub enum ButtonSize {
 pub struct Button {
     id: ElementId,
     label: SharedString,
+    icon: Option<SharedString>,
     variant: ButtonVariant,
     size: ButtonSize,
     disabled: bool,
@@ -64,12 +66,19 @@ impl Button {
         Self {
             id: id.into(),
             label: label.into(),
+            icon: None,
             variant: ButtonVariant::default(),
             size: ButtonSize::default(),
             disabled: false,
             on_click: None,
             refine: StyleRefinement::default(),
         }
+    }
+
+    /// Draws a [`FontIcon`] before the label.
+    pub fn icon(mut self, glyph: impl Into<SharedString>) -> Self {
+        self.icon = Some(glyph.into());
+        self
     }
 
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
@@ -108,6 +117,7 @@ impl RenderOnce for Button {
         let Self {
             id,
             label,
+            icon,
             variant,
             size,
             disabled,
@@ -146,8 +156,13 @@ impl RenderOnce for Button {
             .whitespace_nowrap()
             .text_size(look.text_size)
             .font_weight(FontWeight::MEDIUM)
-            .text_color(look.text)
-            .child(label);
+            .text_color(look.text);
+        if let Some(icon) = icon {
+            el = el
+                .gap(px(6.))
+                .child(FontIcon::new(icon).size(px(look.text_size.as_f32() + 2.)));
+        }
+        el = el.child(label);
 
         el = match (variant, disabled) {
             (ButtonVariant::Accent, false) => el.bg(theme.accent),

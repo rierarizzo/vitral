@@ -1,0 +1,318 @@
+//! A vertical list with selection and item click handling, like WinUI's `ListView`.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
+    ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+};
+
+use crate::primitives::ButtonBase;
+use crate::scroll::SmoothScroll;
+use crate::theme::{self, Theme};
+
+/// How many rows a list may select. WinUI's `ListViewSelectionMode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListViewSelectionMode {
+    None,
+    #[default]
+    Single,
+}
+
+/// What a list runs when the selected item changes.
+pub type ListViewSelectionHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+/// What a list runs when an item is clicked.
+pub type ListViewItemClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+
+struct ListScroll {
+    handle: ScrollHandle,
+    smooth: SmoothScroll,
+}
+
+/// One row of a [`ListView`].
+pub struct ListViewItem {
+    leading: Option<AnyElement>,
+    title: Option<SharedString>,
+    subtitle: Option<SharedString>,
+    content: Option<AnyElement>,
+    trailing: Option<AnyElement>,
+    disabled: bool,
+}
+
+impl Default for ListViewItem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ListViewItem {
+    pub fn new() -> Self {
+        Self {
+            leading: None,
+            title: None,
+            subtitle: None,
+            content: None,
+            trailing: None,
+            disabled: false,
+        }
+    }
+
+    pub fn leading(mut self, leading: impl IntoElement) -> Self {
+        self.leading = Some(leading.into_any_element());
+        self
+    }
+
+    pub fn title(mut self, title: impl Into<SharedString>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn subtitle(mut self, subtitle: impl Into<SharedString>) -> Self {
+        self.subtitle = Some(subtitle.into());
+        self
+    }
+
+    /// Free-form row content, used instead of title/subtitle/leading/trailing.
+    pub fn child(mut self, content: impl IntoElement) -> Self {
+        self.content = Some(content.into_any_element());
+        self
+    }
+
+    pub fn trailing(mut self, trailing: impl IntoElement) -> Self {
+        self.trailing = Some(trailing.into_any_element());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// A vertically scrollable list.
+#[derive(IntoElement)]
+pub struct ListView {
+    id: ElementId,
+    items: Vec<ListViewItem>,
+    selected: Option<usize>,
+    selection_mode: ListViewSelectionMode,
+    on_select: Option<ListViewSelectionHandler>,
+    on_item_click: Option<ListViewItemClickHandler>,
+    refine: StyleRefinement,
+}
+
+impl ListView {
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            items: Vec::new(),
+            selected: None,
+            selection_mode: ListViewSelectionMode::default(),
+            on_select: None,
+            on_item_click: None,
+            refine: StyleRefinement::default(),
+        }
+    }
+
+    pub fn item(mut self, item: ListViewItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = ListViewItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
+    pub fn selected(mut self, selected: Option<usize>) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    pub fn selection_mode(mut self, mode: ListViewSelectionMode) -> Self {
+        self.selection_mode = mode;
+        self
+    }
+
+    pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_select = Some(Rc::new(handler));
+        self
+    }
+
+    pub fn on_item_click(
+        mut self,
+        handler: impl Fn(usize, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_item_click = Some(Rc::new(handler));
+        self
+    }
+}
+
+impl Styled for ListView {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.refine
+    }
+}
+
+impl RenderOnce for ListView {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let Self {
+            id,
+            items,
+            selected,
+            selection_mode,
+            on_select,
+            on_item_click,
+            refine,
+        } = self;
+        let state = window.use_keyed_state((id.clone(), "list-scroll"), cx, |_, _| ListScroll {
+            handle: ScrollHandle::new(),
+            smooth: SmoothScroll::new(),
+        });
+        let handle = state.read(cx).handle.clone();
+        let wheel_state = state.clone();
+        let view_id = window.current_view();
+        state.update(cx, |state, cx| {
+            let ListScroll { handle, smooth } = state;
+            smooth.advance(handle, window, cx);
+        });
+
+        let mut list = div()
+            .id(id.clone())
+            .role(Role::List)
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(2.))
+            .overflow_y_scroll()
+            .track_scroll(&handle)
+            .on_scroll(move |event: &ScrollEvent, window, cx| {
+                let state = wheel_state.clone();
+                state.update(cx, |state, cx| {
+                    let ListScroll { handle, smooth } = state;
+                    if smooth.on_wheel(handle, event, window, cx) {
+                        window.on_next_frame(move |_, cx| cx.notify(view_id));
+                    }
+                });
+            });
+
+        for (ix, item) in items.into_iter().enumerate() {
+            let ListViewItem {
+                leading,
+                title,
+                subtitle,
+                content,
+                trailing,
+                disabled,
+            } = item;
+            let is_selected = selection_mode != ListViewSelectionMode::None && selected == Some(ix);
+            let select_handler = on_select.clone();
+            let click_handler = on_item_click.clone();
+            let clickable = !disabled
+                && (selection_mode == ListViewSelectionMode::Single || click_handler.is_some());
+            let label = title.clone().unwrap_or_default();
+            let mut row = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
+                .role(Role::ListItem)
+                .accessibility_label(label)
+                .disabled(disabled)
+                .focusable(clickable)
+                .tab_stop(clickable)
+                .aria_selected(is_selected)
+                .w_full()
+                .flex_none()
+                .px(px(12.))
+                .py(px(8.))
+                .min_h(px(40.))
+                .rounded(px(8.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .text_color(if disabled {
+                    theme.text_disabled
+                } else {
+                    theme.text
+                })
+                .when(is_selected, |row| row.bg(theme::accent_soft(&theme)))
+                .when(clickable, |row| {
+                    row.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+                        .cursor_pointer()
+                        .hover(move |style| {
+                            style.bg(if is_selected {
+                                theme.wash_strong
+                            } else {
+                                theme.wash
+                            })
+                        })
+                        .on_click(move |_, window, cx| {
+                            if selection_mode == ListViewSelectionMode::Single
+                                && selected != Some(ix)
+                                && let Some(handler) = &select_handler
+                            {
+                                handler(ix, window, cx);
+                            }
+                            if let Some(handler) = &click_handler {
+                                handler(ix, window, cx);
+                            }
+                        })
+                });
+
+            if let Some(content) = content {
+                row = row.child(content);
+            } else {
+                if let Some(leading) = leading {
+                    row = row.child(div().flex_none().child(leading));
+                }
+                let mut text_col = div().flex().flex_col().flex_1().min_w_0().gap(px(2.));
+                if let Some(title) = title {
+                    text_col = text_col.child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(title),
+                    );
+                }
+                if let Some(subtitle) = subtitle {
+                    text_col = text_col.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child(subtitle),
+                    );
+                }
+                row = row.child(text_col);
+                if let Some(trailing) = trailing {
+                    row = row.child(div().flex_none().child(trailing));
+                }
+            }
+            list = list.child(row);
+        }
+
+        list.style().refine(&refine);
+        list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_list_selection_is_single() {
+        assert_eq!(
+            ListView::new("list").selection_mode,
+            ListViewSelectionMode::Single
+        );
+    }
+
+    #[test]
+    fn list_accepts_items_and_none_selection() {
+        let list = ListView::new("list")
+            .selection_mode(ListViewSelectionMode::None)
+            .item(ListViewItem::new().title("One"))
+            .item(ListViewItem::new().title("Two"));
+        assert_eq!(list.items.len(), 2);
+        assert_eq!(list.selection_mode, ListViewSelectionMode::None);
+    }
+}
