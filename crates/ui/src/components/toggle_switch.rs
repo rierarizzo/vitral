@@ -142,7 +142,6 @@ impl RenderOnce for ToggleSwitch {
                     )),
             );
 
-        let label = label;
         let mut row = ToggleButton::new(id, on)
             .role(Role::Switch)
             .disabled(disabled)

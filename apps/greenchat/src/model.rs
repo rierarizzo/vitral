@@ -410,7 +410,7 @@ impl AppModel {
 
     pub fn archived_chat_ids(&self) -> Vec<String> {
         let mut chats: Vec<&Chat> = self.chats.iter().filter(|c| c.is_archived).collect();
-        chats.sort_by(|a, b| b.last_activity().cmp(&a.last_activity()));
+        chats.sort_by_key(|c| std::cmp::Reverse(c.last_activity()));
         chats.into_iter().map(|c| c.id.clone()).collect()
     }
 
@@ -660,7 +660,7 @@ impl AppModel {
             .iter()
             .filter(|c| !self.calls_missed_only || c.direction == CallDirection::Missed)
             .collect();
-        calls.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+        calls.sort_by_key(|c| std::cmp::Reverse(c.timestamp));
         calls
     }
 

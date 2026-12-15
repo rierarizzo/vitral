@@ -134,7 +134,7 @@ impl GreenChatColors {
                 chat_list_bg: rgba(0xf6f2ead9),
                 conversation_bg: rgba(0xf1f6f2e6),
                 conversation_header_bg: rgba(0xfbfdfccc),
-                composer_bg: rgba(0xffffffF2),
+                composer_bg: rgba(0xfffffff2),
                 composer_border: rgba(0x1b2b271f),
                 chat_divider: rgba(0x00000014),
                 incoming_bubble_bg: rgb(0xffffff),

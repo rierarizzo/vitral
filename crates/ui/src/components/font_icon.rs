@@ -8,7 +8,7 @@ use gpui::{IntoElement, Pixels, RenderOnce, SharedString, Window, div, prelude::
 /// WinUI 3's symbol font, installed with Windows 11.
 pub const SYMBOL_FONT: &str = "Segoe Fluent Icons";
 
-/// A symbol from [`SYMBOL_FONT`], sized like WinUI's `FontIcon`.
+/// A symbol from Segoe Fluent Icons, sized like WinUI's `FontIcon`.
 #[derive(IntoElement)]
 pub struct FontIcon {
     glyph: SharedString,

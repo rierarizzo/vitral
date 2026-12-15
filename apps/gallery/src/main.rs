@@ -577,7 +577,7 @@ impl Gallery {
                         let gallery = cx.entity();
                         move |on, _, cx| {
                             cx.set_reduce_motion(!on);
-                            let _ = gallery.update(cx, |this, cx| {
+                            gallery.update(cx, |this, cx| {
                                 this.animations = on;
                                 cx.notify();
                             });
@@ -1260,7 +1260,7 @@ impl Gallery {
                     .on_select({
                         let gallery = cx.entity();
                         move |ix, _, cx| {
-                            let _ = gallery.update(cx, |this, cx| {
+                            gallery.update(cx, |this, cx| {
                                 this.view = ix;
                                 cx.notify();
                             });
@@ -1286,7 +1286,7 @@ impl Gallery {
                     .on_select({
                         let gallery = cx.entity();
                         move |ix, _, cx| {
-                            let _ = gallery.update(cx, |this, cx| {
+                            gallery.update(cx, |this, cx| {
                                 this.selector_tab = ix;
                                 cx.notify();
                             });
@@ -1316,7 +1316,7 @@ impl Gallery {
                     .on_select({
                         let gallery = cx.entity();
                         move |ix, _, cx| {
-                            let _ = gallery.update(cx, |this, cx| {
+                            gallery.update(cx, |this, cx| {
                                 this.selector_animation = if ix == 0 {
                                     SelectionIndicatorAnimation::Slide
                                 } else {
@@ -1444,7 +1444,7 @@ impl Gallery {
             .show_footer_when_collapsed(true)
             .indicator_animation(animation)
             .on_toggle(move |next, _, cx| {
-                let _ = toggle_gallery.update(cx, |this, cx| {
+                toggle_gallery.update(cx, |this, cx| {
                     this.demo_nav_open = next;
                     cx.notify();
                 });
@@ -1549,7 +1549,7 @@ impl Gallery {
             .on_select({
                 let gallery = cx.entity();
                 move |ix, _, cx| {
-                    let _ = gallery.update(cx, |this, cx| {
+                    gallery.update(cx, |this, cx| {
                         this.demo_nav_placement = if ix == 0 {
                             PaneTogglePlacement::Pane
                         } else {
@@ -1568,7 +1568,7 @@ impl Gallery {
             .on_select({
                 let gallery = cx.entity();
                 move |ix, _, cx| {
-                    let _ = gallery.update(cx, |this, cx| {
+                    gallery.update(cx, |this, cx| {
                         this.demo_nav_animation = if ix == 0 {
                             SelectionIndicatorAnimation::Slide
                         } else {
@@ -1583,7 +1583,7 @@ impl Gallery {
             .on_change({
                 let gallery = cx.entity();
                 move |on, _, cx| {
-                    let _ = gallery.update(cx, |this, cx| {
+                    gallery.update(cx, |this, cx| {
                         this.demo_nav_compact = on;
                         cx.notify();
                     });
@@ -2367,7 +2367,7 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
         .aria_label(page.title())
         .focusable()
         .tab_stop(true)
-        .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+        .focus_visible(move |style| style.shadow(vec![theme::focus_ring(theme)]))
         .flex()
         .flex_col()
         .justify_between()

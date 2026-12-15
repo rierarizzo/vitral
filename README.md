@@ -7,6 +7,8 @@ copper accent and restrained teal refraction.
 
 Only `gpui` and `gpui_platform` are dependencies.
 
+> Current status: `0.1.0-alpha.1`. The API may still change between alpha releases.
+
 ## References
 
 Vitral is an original GPUI implementation, not a WinUI port. These sources guide
@@ -53,6 +55,20 @@ vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
     enabled: false,
     ..Default::default()
 });
+```
+
+## Installation
+
+Pin the alpha tag in `Cargo.toml`:
+
+```toml
+vitral-ui = { git = "https://github.com/rierarizzo/vitral", tag = "v0.1.0-alpha.1" }
+```
+
+The crate metadata is prepared for crates.io; once published, use:
+
+```toml
+vitral-ui = "0.1.0-alpha.1"
 ```
 
 ## Usage
@@ -160,3 +176,12 @@ NavigationView::new("nav")
 Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
 menus, and Escape closes overlays.
+
+## License
+
+Licensed under either of
+
+- [MIT License](LICENSE-MIT)
+- [Apache License, Version 2.0](LICENSE-APACHE)
+
+at your option.

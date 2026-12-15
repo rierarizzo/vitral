@@ -1,6 +1,6 @@
 [package]
 name = "greenchat"
-description = "GreenChat, replicated with Vitral UI"
+description = "GreenChat: a WhatsApp-style messaging demo built with Vitral UI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

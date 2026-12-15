@@ -126,7 +126,7 @@ mod tests {
     fn the_ring_tail_spans_the_full_alpha_range() {
         for index in 0..DOTS {
             let alpha = ring_alpha(index, DOTS, 0.25);
-            assert!(alpha >= 0.12 && alpha <= 1.);
+            assert!((0.12..=1.).contains(&alpha));
         }
         assert!(ring_alpha(0, DOTS, 0.) < ring_alpha(DOTS - 1, DOTS, 0.));
     }

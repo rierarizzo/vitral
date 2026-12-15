@@ -1474,11 +1474,9 @@ impl GreenChat {
             .pt(px(8.))
             .pb(px(18.))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "enter" {
-                    if !event.keystroke.modifiers.shift {
-                        cx.stop_propagation();
-                        this.send_draft(cx);
-                    }
+                if event.keystroke.key == "enter" && !event.keystroke.modifiers.shift {
+                    cx.stop_propagation();
+                    this.send_draft(cx);
                 }
             }))
             .child(composer_pill)

@@ -119,7 +119,6 @@ impl RenderOnce for CheckBox {
             .border_color(border_at(at, disabled, &theme))
             .child(check_mark(at, disabled, &theme));
 
-        let label = label;
         let mut row = ToggleButton::new(id, checked)
             .role(Role::CheckBox)
             .accessibility_label(label.clone())

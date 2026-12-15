@@ -1,11 +1,16 @@
 [package]
 name = "vitral-ui"
-description = "Vitral's design tokens and GPUI components"
+description = "A Windows-first UI toolkit for Rust built on GPUI with WinUI-inspired components, theming, and motion."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-publish.workspace = true
+repository = "https://github.com/rierarizzo/vitral"
+documentation = "https://docs.rs/vitral-ui"
+readme = "../../README.md"
+keywords = ["ui", "gpui", "winui", "windows", "components"]
+categories = ["gui", "windows"]
+publish = ["crates-io"]
 
 [dependencies]
 gpui.workspace = true
