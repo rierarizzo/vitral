@@ -602,7 +602,7 @@ impl Gallery {
                 div()
                     .text_size(px(12.))
                     .text_color(theme.text_subtle)
-                    .child("vitral-ui 0.1.0"),
+                    .child(format!("vitral-ui {}", env!("CARGO_PKG_VERSION"))),
             )
             .into_any_element()
     }
