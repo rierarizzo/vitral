@@ -28,6 +28,7 @@ enum Page {
     TitleBar,
     IconButton,
     DropDown,
+    Dialog,
     FontIcon,
     RadioButton,
     ToggleButton,
@@ -44,7 +45,7 @@ enum Page {
 
 impl Page {
     /// The samples listed under the pane's "Controles" header, in display order.
-    const CONTROLS: [Page; 25] = [
+    const CONTROLS: [Page; 26] = [
         Page::Buttons,
         Page::CheckBox,
         Page::RadioButton,
@@ -69,6 +70,7 @@ impl Page {
         Page::TitleBar,
         Page::IconButton,
         Page::DropDown,
+        Page::Dialog,
         Page::FontIcon,
     ];
 
@@ -97,7 +99,7 @@ impl Page {
         Page::BreadcrumbBar,
         Page::Expander,
     ];
-    const FLYOUTS: [Page; 1] = [Page::DropDown];
+    const FLYOUTS: [Page; 2] = [Page::DropDown, Page::Dialog];
     const WINDOW_LAYOUT: [Page; 3] = [Page::Card, Page::PersonPicture, Page::TitleBar];
 
     fn index(self) -> usize {
@@ -123,6 +125,7 @@ impl Page {
             Page::TitleBar => "TitleBar",
             Page::IconButton => "IconButton",
             Page::DropDown => "DropDownButton",
+            Page::Dialog => "Dialog",
             Page::FontIcon => "FontIcon",
             Page::RadioButton => "RadioButton",
             Page::ToggleButton => "ToggleButton",
@@ -158,6 +161,7 @@ impl Page {
             Page::TitleBar => "El nombre y los controles de ventana.",
             Page::IconButton => "Acciones compactas de 32 px.",
             Page::DropDown => "Acciones dentro de un menú.",
+            Page::Dialog => "Superficie modal con scrim y transición.",
             Page::FontIcon => "Símbolos de Segoe Fluent Icons.",
             Page::RadioButton => "Elige una opción entre varias.",
             Page::ToggleButton => "Un botón que queda activado.",
@@ -222,6 +226,9 @@ impl Page {
             Page::DropDown => {
                 "Un botón que abre un menú anclado. Los elementos se eligen con el puntero o el teclado; Escape lo cierra."
             }
+            Page::Dialog => {
+                "Un diálogo modal pinta un scrim, una tarjeta elevada y una entrada suave; el clic fuera o el botón de cierre lo descartan."
+            }
             Page::FontIcon => {
                 "FontIcon dibuja los símbolos de Segoe Fluent Icons que Windows 11 usa en toda la interfaz."
             }
@@ -280,6 +287,7 @@ impl Page {
             Page::TitleBar => "\u{E8BA}",
             Page::IconButton => "\u{EECA}",
             Page::DropDown => "\u{E70D}",
+            Page::Dialog => "\u{E8BD}",
             Page::FontIcon => "\u{E8D2}",
             Page::RadioButton => "\u{ECCA}",
             Page::ToggleButton => "\u{E7E6}",
@@ -322,6 +330,15 @@ struct Gallery {
     view: usize,
     name: Entity<TextBox>,
     search: Entity<TextBox>,
+    frameless: Entity<TextBox>,
+    selector_tab: usize,
+    selector_animation: SelectionIndicatorAnimation,
+    demo_nav_open: bool,
+    demo_nav_selected: usize,
+    demo_nav_placement: PaneTogglePlacement,
+    demo_nav_animation: SelectionIndicatorAnimation,
+    demo_nav_compact: bool,
+    dialog_open: bool,
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
     scroll_page: Page,
@@ -335,6 +352,11 @@ impl Gallery {
             field
         });
         let search = cx.new(|cx| TextBox::new(cx, "Buscar componentes"));
+        let frameless = cx.new(|cx| {
+            TextBox::new(cx, "Escribe un mensaje…")
+                .frameless()
+                .height(px(38.))
+        });
 
         let gallery = cx.entity().downgrade();
         let menu = cx.new(|cx| {
@@ -439,6 +461,15 @@ impl Gallery {
             view: 0,
             name,
             search,
+            frameless,
+            selector_tab: 0,
+            selector_animation: SelectionIndicatorAnimation::Slide,
+            demo_nav_open: true,
+            demo_nav_selected: 0,
+            demo_nav_placement: PaneTogglePlacement::Pane,
+            demo_nav_animation: SelectionIndicatorAnimation::Slide,
+            demo_nav_compact: true,
+            dialog_open: false,
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
             scroll_page: Page::Home,
@@ -835,10 +866,11 @@ impl Gallery {
             Page::Card => self.card_samples(theme),
             Page::InfoBadge => self.info_badge_samples(theme),
             Page::Progress => self.progress_samples(theme),
-            Page::Navigation => self.navigation_samples(theme),
+            Page::Navigation => self.navigation_samples(theme, cx),
             Page::TitleBar => self.title_bar_samples(theme),
             Page::IconButton => self.icon_button_samples(theme),
             Page::DropDown => self.drop_down_samples(theme),
+            Page::Dialog => self.dialog_samples(theme, cx),
             Page::FontIcon => self.font_icon_samples(theme),
             Page::RadioButton => self.radio_button_samples(theme, cx),
             Page::ToggleButton => self.toggle_button_samples(theme, cx),
@@ -1026,6 +1058,31 @@ impl Gallery {
             .child(div().w(px(260.)).child(self.name.clone()))
             .child(div().w(px(260.)).child(self.search.clone()));
 
+        let composer = div()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .w(px(360.))
+            .h(px(44.))
+            .px(px(6.))
+            .rounded(px(22.))
+            .border_1()
+            .border_color(theme.line_strong)
+            .bg(theme.card)
+            .child(
+                IconButton::new("textbox-attach", "\u{E723}")
+                    .label("Adjuntar")
+                    .rounded(px(16.))
+                    .on_click(|_, _, _| {}),
+            )
+            .child(div().flex_1().min_w_0().child(self.frameless.clone()))
+            .child(
+                IconButton::new("textbox-emoji", "\u{E76E}")
+                    .label("Insertar emoji")
+                    .rounded(px(16.))
+                    .on_click(|_, _, _| {}),
+            );
+
         div()
             .child(example(
                 theme,
@@ -1039,10 +1096,20 @@ impl Gallery {
                     "Tab mueve el foco, las flechas el cursor y Ctrl+V pega desde el portapapeles.",
                 )),
             ))
+            .child(example(
+                theme,
+                "Campo sin marco dentro de una píldora",
+                div().flex().flex_col().gap(px(10.)).child(composer).child(
+                    div().text_size(px(12.)).text_color(theme.text_muted).child(
+                        "TextBox::frameless().height(…) con IconButton de radio concéntrico.",
+                    ),
+                ),
+            ))
             .into_any_element()
     }
 
     fn selector_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let animation = self.selector_animation;
         let view = div()
             .flex()
             .items_center()
@@ -1056,10 +1123,11 @@ impl Gallery {
             .child(
                 SelectorBar::new("view", ["Detalles", "Mosaico", "Columnas"])
                     .selected(self.view)
+                    .indicator_animation(animation)
                     .on_select({
                         let gallery = cx.entity();
                         move |ix, _, cx| {
-                            gallery.update(cx, |this, cx| {
+                            let _ = gallery.update(cx, |this, cx| {
                                 this.view = ix;
                                 cx.notify();
                             });
@@ -1067,8 +1135,70 @@ impl Gallery {
                     }),
             );
 
+        let tabs = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child("Filtro"),
+            )
+            .child(
+                SelectorBar::new("view-tabs", ["Todos", "No leídos", "Fijados", "Grupos"])
+                    .appearance(SelectorBarAppearance::Tabs)
+                    .selected(self.selector_tab)
+                    .indicator_animation(animation)
+                    .on_select({
+                        let gallery = cx.entity();
+                        move |ix, _, cx| {
+                            let _ = gallery.update(cx, |this, cx| {
+                                this.selector_tab = ix;
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
+
+        let animation_picker = div()
+            .flex()
+            .items_center()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_muted)
+                    .child("Animación del indicador"),
+            )
+            .child(
+                SelectorBar::new("selector-animation", ["Slide", "Fade"])
+                    .selected(
+                        if self.selector_animation == SelectionIndicatorAnimation::Slide {
+                            0
+                        } else {
+                            1
+                        },
+                    )
+                    .on_select({
+                        let gallery = cx.entity();
+                        move |ix, _, cx| {
+                            let _ = gallery.update(cx, |this, cx| {
+                                this.selector_animation = if ix == 0 {
+                                    SelectionIndicatorAnimation::Slide
+                                } else {
+                                    SelectionIndicatorAnimation::Fade
+                                };
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
+
         div()
-            .child(example(theme, "Selector", view))
+            .child(example(theme, "Animación del indicador", animation_picker))
+            .child(example(theme, "Selector segmentado", view))
+            .child(example(theme, "Tabs (WinUI)", tabs))
             .into_any_element()
     }
 
@@ -1164,34 +1294,98 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn navigation_samples(&mut self, theme: &Theme) -> AnyElement {
-        let nav = NavigationView::new("nav-demo")
-            .open(true)
-            .pane_toggle(false)
-            .pane_title("Navegación")
-            .width(px(200.))
-            .item(
-                NavigationViewItem::new("demo-home", "Inicio")
-                    .icon(FontIcon::new("\u{E80F}"))
-                    .selected(true),
-            )
-            .item(
-                NavigationViewItem::new("demo-files", "Documentos").icon(FontIcon::new("\u{E8A5}")),
-            )
-            .item(
-                NavigationViewItem::new("demo-settings", "Ajustes").icon(FontIcon::new("\u{E713}")),
-            );
+    fn navigation_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.demo_nav_open;
+        let selected = self.demo_nav_selected;
+        let placement = self.demo_nav_placement;
+        let animation = self.demo_nav_animation;
+        let compact = self.demo_nav_compact;
 
-        let preview = div()
+        let toggle_gallery = cx.entity();
+        let mut nav = NavigationView::new("nav-demo")
+            .open(open)
+            .toggle_placement(placement)
+            .pane_title("Navegación")
+            .width(px(220.))
+            .compact_width(if compact { px(56.) } else { px(48.) })
+            .show_footer_when_collapsed(true)
+            .indicator_animation(animation)
+            .on_toggle(move |next, _, cx| {
+                let _ = toggle_gallery.update(cx, |this, cx| {
+                    this.demo_nav_open = next;
+                    cx.notify();
+                });
+            });
+        let items = [
+            ("demo-home", "Inicio", "\u{E80F}"),
+            ("demo-files", "Documentos", "\u{E8A5}"),
+            ("demo-updates", "Novedades", "\u{E91B}"),
+        ];
+        for (index, (id, label, glyph)) in items.into_iter().enumerate() {
+            let mut item = NavigationViewItem::new(id, label)
+                .icon(FontIcon::new(glyph))
+                .selected(selected == index)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.demo_nav_selected = index;
+                    cx.notify();
+                }));
+            if index == 0 {
+                item = item.badge("3");
+            }
+            nav = nav.item(item);
+        }
+        let settings = NavigationViewItem::new("demo-settings", "Ajustes")
+            .icon(FontIcon::new("\u{E713}"))
+            .selected(selected == 3)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.demo_nav_selected = 3;
+                cx.notify();
+            }));
+        nav = nav.footer_item(settings);
+
+        let page_title = match selected {
+            0 => "Inicio",
+            1 => "Documentos",
+            2 => "Novedades",
+            _ => "Ajustes",
+        };
+        let mut preview = div()
             .flex()
-            .h(px(300.))
+            .flex_col()
+            .h(px(330.))
             .rounded(px(8.))
             .border_1()
             .border_color(theme.line)
             .overflow_hidden()
-            .bg(theme.card)
-            .child(nav)
-            .child(
+            .bg(theme.card);
+        if placement == PaneTogglePlacement::TitleBar {
+            preview = preview.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .h(px(44.))
+                    .px(px(8.))
+                    .border_b_1()
+                    .border_color(theme.line)
+                    .child(
+                        IconButton::new("demo-titlebar-toggle", "\u{E700}")
+                            .label("Alternar navegación")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.demo_nav_open = !this.demo_nav_open;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Vista previa"),
+                    ),
+            );
+        }
+        preview = preview.child(
+            div().flex().flex_1().min_h_0().child(nav).child(
                 div()
                     .flex()
                     .flex_col()
@@ -1202,7 +1396,7 @@ impl Gallery {
                         div()
                             .text_size(px(16.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Inicio"),
+                            .child(page_title),
                     )
                     .child(
                         div()
@@ -1210,10 +1404,102 @@ impl Gallery {
                             .text_color(theme.text_muted)
                             .child("El contenido de la sección elegida aparece aquí."),
                     ),
-            );
+            ),
+        );
+
+        let placement_picker = SelectorBar::new("nav-placement", ["Pane", "TitleBar"])
+            .selected(if placement == PaneTogglePlacement::Pane {
+                0
+            } else {
+                1
+            })
+            .on_select({
+                let gallery = cx.entity();
+                move |ix, _, cx| {
+                    let _ = gallery.update(cx, |this, cx| {
+                        this.demo_nav_placement = if ix == 0 {
+                            PaneTogglePlacement::Pane
+                        } else {
+                            PaneTogglePlacement::TitleBar
+                        };
+                        cx.notify();
+                    });
+                }
+            });
+        let animation_picker = SelectorBar::new("nav-animation", ["Slide", "Fade"])
+            .selected(if animation == SelectionIndicatorAnimation::Slide {
+                0
+            } else {
+                1
+            })
+            .on_select({
+                let gallery = cx.entity();
+                move |ix, _, cx| {
+                    let _ = gallery.update(cx, |this, cx| {
+                        this.demo_nav_animation = if ix == 0 {
+                            SelectionIndicatorAnimation::Slide
+                        } else {
+                            SelectionIndicatorAnimation::Fade
+                        };
+                        cx.notify();
+                    });
+                }
+            });
+        let compact_toggle = ToggleSwitch::new("nav-compact", compact)
+            .label("Raíl 56 px")
+            .on_change({
+                let gallery = cx.entity();
+                move |on, _, cx| {
+                    let _ = gallery.update(cx, |this, cx| {
+                        this.demo_nav_compact = on;
+                        cx.notify();
+                    });
+                }
+            });
+        let controls = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(14.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("Toggle"),
+                    )
+                    .child(placement_picker),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("Indicador"),
+                    )
+                    .child(animation_picker),
+            )
+            .child(compact_toggle);
 
         div()
-            .child(example(theme, "Panel de navegación", preview))
+            .child(example(
+                theme,
+                "Panel de navegación",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.))
+                    .child(controls)
+                    .child(preview),
+            ))
             .into_any_element()
     }
 
@@ -1285,6 +1571,36 @@ impl Gallery {
 
         div()
             .child(example(theme, "Menú de acciones", menu))
+            .into_any_element()
+    }
+
+    fn dialog_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .child(example(
+                theme,
+                "Diálogo modal",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .max_w(px(560.))
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(theme.text_muted)
+                            .child("El diálogo aparece sobre un scrim, con tarjeta elevada, botón de cierre y animación de entrada. Haz clic fuera de la tarjeta para descartarlo."),
+                    )
+                    .child(
+                        Button::new("open-dialog", "Abrir diálogo")
+                            .variant(ButtonVariant::Accent)
+                            .size(ButtonSize::Regular)
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.dialog_open = true;
+                                cx.notify();
+                            })),
+                    ),
+            ))
             .into_any_element()
     }
 
@@ -1670,7 +1986,8 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        div()
+        let mut root = div()
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -1698,7 +2015,39 @@ impl Render for Gallery {
                     .min_h_0()
                     .child(self.navigation(&theme, cx))
                     .child(self.page_view(&theme, window, cx)),
-            )
+            );
+        if self.dialog_open {
+            let close = cx.entity().downgrade();
+            root = root.child(
+                Dialog::new("gallery-dialog", "Nuevo proyecto")
+                    .open(true)
+                    .width(px(420.))
+                    .close_label("Cerrar")
+                    .on_dismiss(move |_, cx| {
+                        let _ = close.update(cx, |this, cx| {
+                            this.dialog_open = false;
+                            cx.notify();
+                        });
+                    })
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .line_height(px(20.))
+                            .text_color(theme.text_muted)
+                            .whitespace_normal()
+                            .child("Los diálogos de Vitral comparten el tema global, la tipografía de la app y el movimiento del sistema. El scrim descarta el diálogo al pulsar fuera."),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(InfoBadge::new("Modal").variant(InfoBadgeVariant::Accent))
+                            .child(InfoBadge::new("Animado").variant(InfoBadgeVariant::Success)),
+                    ),
+            );
+        }
+        root
     }
 }
 
