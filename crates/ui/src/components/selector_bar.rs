@@ -8,6 +8,9 @@ use gpui::{
     StyleRefinement, Styled, TextRun, Window, div, hsla, prelude::*, px,
 };
 
+use crate::components::selection_indicator::{
+    SelectionIndicatorAnimation, fade_amount, slide_rect,
+};
 use crate::motion;
 use crate::theme::{self, Theme, UiFont};
 
@@ -18,6 +21,16 @@ const SEGMENT_HEIGHT: f32 = 28.;
 
 /// What a segmented control runs when another segment is picked.
 pub type SelectorBarHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+
+/// How a [`SelectorBar`] draws its items.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SelectorBarAppearance {
+    /// A recessed track with a raised pill: Vitral's own segmented control.
+    #[default]
+    Segmented,
+    /// WinUI's SelectorBar: plain tabs with an accent underline under the selection.
+    Tabs,
+}
 
 struct SelectionState {
     selected: usize,
@@ -35,6 +48,8 @@ pub struct SelectorBar {
     id: ElementId,
     items: Vec<SharedString>,
     selected: usize,
+    appearance: SelectorBarAppearance,
+    indicator_animation: SelectionIndicatorAnimation,
     on_select: Option<SelectorBarHandler>,
     refine: StyleRefinement,
 }
@@ -48,6 +63,8 @@ impl SelectorBar {
             id: id.into(),
             items: items.into_iter().map(Into::into).collect(),
             selected: 0,
+            appearance: SelectorBarAppearance::default(),
+            indicator_animation: SelectionIndicatorAnimation::default(),
             on_select: None,
             refine: StyleRefinement::default(),
         }
@@ -55,6 +72,18 @@ impl SelectorBar {
 
     pub fn selected(mut self, selected: usize) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Selects the segmented or tab look.
+    pub fn appearance(mut self, appearance: SelectorBarAppearance) -> Self {
+        self.appearance = appearance;
+        self
+    }
+
+    /// Chooses the sliding mark or the in-place crossfade.
+    pub fn indicator_animation(mut self, animation: SelectionIndicatorAnimation) -> Self {
+        self.indicator_animation = animation;
         self
     }
 
@@ -77,29 +106,56 @@ impl RenderOnce for SelectorBar {
             id,
             items,
             selected,
+            appearance,
+            indicator_animation,
             on_select,
             refine,
         } = self;
+        let tabs = appearance == SelectorBarAppearance::Tabs;
+        let slide = indicator_animation == SelectionIndicatorAnimation::Slide;
+        let (item_padding, item_gap, track_padding, segment_height, text_size) = if tabs {
+            (12., 4., 0., 36., 14.)
+        } else {
+            (
+                SEGMENT_PADDING,
+                TRACK_GAP,
+                TRACK_PADDING,
+                SEGMENT_HEIGHT,
+                13.,
+            )
+        };
         let count = items.len();
         let on_key_select = on_select.clone();
 
         let mut rects = Vec::with_capacity(items.len());
         let mut x = 0.;
         for (ix, item) in items.iter().enumerate() {
-            let width = measured_width(window, item, FontWeight::NORMAL)
-                .max(measured_width(window, item, FontWeight::SEMIBOLD))
+            let width = measured_width(window, item, FontWeight::NORMAL, text_size)
+                .max(measured_width(
+                    window,
+                    item,
+                    FontWeight::SEMIBOLD,
+                    text_size,
+                ))
                 .ceil()
-                + SEGMENT_PADDING * 2.;
+                + item_padding * 2.;
             if ix > 0 {
-                x += TRACK_GAP;
+                x += item_gap;
             }
             rects.push((x, width));
             x += width;
         }
         let inner_width = x;
-        let track_width = inner_width + TRACK_PADDING * 2.;
-        let target_left = rects.get(selected).map_or(0., |&(left, _)| left);
-        let target_width = rects.get(selected).map_or(0., |&(_, width)| width);
+        let track_width = inner_width + track_padding * 2.;
+        let (target_left, target_width) = if tabs {
+            rects
+                .get(selected)
+                .map_or((0., 0.), |&(left, width)| tab_indicator_rect(left, width))
+        } else {
+            rects
+                .get(selected)
+                .map_or((0., 0.), |&(left, width)| (left, width))
+        };
 
         let state =
             window.use_keyed_state((id.clone(), "selector-thumb"), cx, |_, _| SelectionState {
@@ -118,7 +174,7 @@ impl RenderOnce for SelectorBar {
             let geometry_changed = (state.to_left - target_left).abs() > 0.01
                 || (state.to_width - target_width).abs() > 0.01;
             if selection_changed || geometry_changed {
-                let (current_left, current_width) = pill_rect(
+                let (current_left, current_width) = slide_rect(
                     state.from_left,
                     state.from_width,
                     state.to_left,
@@ -157,7 +213,7 @@ impl RenderOnce for SelectorBar {
                 state.previous = None;
                 (state.to_left, state.to_width, None, 1., false)
             } else {
-                let (left, width) = pill_rect(
+                let (left, width) = slide_rect(
                     state.from_left,
                     state.from_width,
                     state.to_left,
@@ -199,28 +255,42 @@ impl RenderOnce for SelectorBar {
             .relative()
             .w(px(track_width))
             .flex()
-            .gap(px(TRACK_GAP))
-            .p(px(TRACK_PADDING))
-            .rounded(px(10.))
-            .bg(theme.segment_track);
+            .gap(px(item_gap));
+        if tabs {
+            track = track.h(px(segment_height)).items_center();
+        } else {
+            track = track
+                .p(px(track_padding))
+                .rounded(px(10.))
+                .bg(theme.segment_track);
+        }
 
-        if width > 0.01 {
-            track = track.child(
+        if slide && width > 0.01 {
+            track = track.child(if tabs {
                 div()
                     .absolute()
-                    .left(px(TRACK_PADDING + left))
-                    .top(px(TRACK_PADDING))
+                    .left(px(left))
+                    .bottom(px(0.))
                     .w(px(width))
-                    .h(px(SEGMENT_HEIGHT))
+                    .h(px(3.))
+                    .rounded(px(999.))
+                    .bg(theme.accent)
+            } else {
+                div()
+                    .absolute()
+                    .left(px(track_padding + left))
+                    .top(px(track_padding))
+                    .w(px(width))
+                    .h(px(segment_height))
                     .rounded(px(8.))
-                    .bg(theme.segment_thumb),
-            );
+                    .bg(theme.segment_thumb)
+            });
         }
 
         for (ix, item) in items.into_iter().enumerate() {
             let is_selected = ix == selected;
             let on_select = on_select.clone();
-            let amount = segment_amount(ix, selected, previous, progress);
+            let amount = fade_amount(ix, selected, previous, progress);
             let text_color = theme::blend(theme.text_muted, theme.text, amount);
             let normal = div()
                 .absolute()
@@ -247,16 +317,16 @@ impl RenderOnce for SelectorBar {
                 .opacity(amount.clamp(0., 1.))
                 .child(item);
             let (_, segment_width) = rects[ix];
-            let segment = div()
+            let mut segment = div()
                 .id(ElementId::named_usize("segment", ix))
                 .role(Role::RadioButton)
                 .aria_toggled(is_selected.into())
                 .relative()
                 .flex_none()
                 .w(px(segment_width))
-                .h(px(SEGMENT_HEIGHT))
-                .rounded(px(8.))
-                .text_size(px(13.))
+                .h(px(segment_height))
+                .rounded(if tabs { px(4.) } else { px(8.) })
+                .text_size(px(text_size))
                 .text_color(text_color)
                 .when(!is_selected, |segment| {
                     segment
@@ -266,9 +336,30 @@ impl RenderOnce for SelectorBar {
                 })
                 .when_some(on_select, |segment, handler| {
                     segment.on_click(move |_, window, cx| handler(ix, window, cx))
-                })
-                .child(normal)
-                .child(semibold);
+                });
+            if !slide && amount > 0.001 {
+                segment = segment.child(if tabs {
+                    div()
+                        .absolute()
+                        .bottom(px(0.))
+                        .left(px((segment_width - 16.) / 2.))
+                        .w(px(16.))
+                        .h(px(3.))
+                        .rounded(px(999.))
+                        .bg(theme.accent)
+                        .opacity(amount)
+                } else {
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full()
+                        .rounded(px(8.))
+                        .bg(theme.segment_thumb)
+                        .opacity(amount)
+                });
+            }
+            segment = segment.child(normal).child(semibold);
 
             track = track.child(segment);
         }
@@ -278,8 +369,14 @@ impl RenderOnce for SelectorBar {
     }
 }
 
+/// The underline under a tab: 16 px wide, centered in the item.
+fn tab_indicator_rect(left: f32, width: f32) -> (f32, f32) {
+    let indicator = 16.;
+    (left + (width - indicator) / 2., indicator)
+}
+
 /// The width of `text` at the selector's type scale and `weight`.
-fn measured_width(window: &Window, text: &str, weight: FontWeight) -> f32 {
+fn measured_width(window: &Window, text: &str, weight: FontWeight, size: f32) -> f32 {
     if text.is_empty() {
         return 0.;
     }
@@ -294,50 +391,13 @@ fn measured_width(window: &Window, text: &str, weight: FontWeight) -> f32 {
         color: hsla(0., 0., 0., 1.),
         ..Default::default()
     };
-    let line =
-        window
-            .text_system()
-            .shape_line(SharedString::from(text.to_owned()), px(13.), &[run], None);
+    let line = window.text_system().shape_line(
+        SharedString::from(text.to_owned()),
+        px(size),
+        &[run],
+        None,
+    );
     line.x_for_index(text.len()).as_f32()
-}
-
-/// The liquid pill between two segments at `now`, clamped inside `inner_width`.
-fn pill_rect(
-    from_left: f32,
-    from_width: f32,
-    to_left: f32,
-    to_width: f32,
-    at: Instant,
-    now: Instant,
-    inner_width: f32,
-) -> (f32, f32) {
-    if inner_width <= 0. {
-        return (0., 0.);
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
-    let eased = motion::ease_out_soft(t);
-    let from_center = from_left + from_width / 2.;
-    let to_center = to_left + to_width / 2.;
-    let center = from_center + (to_center - from_center) * eased;
-    let base_width = from_width + (to_width - from_width) * eased;
-    let travel = (to_center - from_center).abs();
-    let bulge = (travel * 0.12).clamp(0., 6.) * (eased * std::f32::consts::PI).sin();
-    let width = (base_width + bulge).min(inner_width);
-    let half = width / 2.;
-    let center = center.clamp(half, (inner_width - half).max(half));
-    (center - half, width)
-}
-
-/// How raised `ix` is at `progress`: the new selection fades in, the old one out.
-fn segment_amount(ix: usize, selected: usize, previous: Option<usize>, progress: f32) -> f32 {
-    if ix == selected {
-        progress.clamp(0., 1.)
-    } else if previous == Some(ix) {
-        (1. - progress).clamp(0., 1.)
-    } else {
-        0.
-    }
 }
 
 /// The segment a key selects, or None for other keys.
@@ -368,31 +428,36 @@ mod tests {
     }
 
     #[test]
+    fn the_tab_underline_is_centered_under_its_item() {
+        assert_eq!(tab_indicator_rect(10., 60.), (32., 16.));
+    }
+
+    #[test]
     fn the_thumb_crossfades_between_segments() {
-        assert_eq!(segment_amount(1, 1, None, 1.), 1.);
-        assert_eq!(segment_amount(0, 1, Some(0), 0.), 1.);
-        assert_eq!(segment_amount(1, 1, Some(0), 0.), 0.);
-        assert_eq!(segment_amount(0, 1, Some(0), 0.5), 0.5);
-        assert_eq!(segment_amount(1, 1, Some(0), 0.5), 0.5);
-        assert_eq!(segment_amount(2, 1, Some(0), 0.5), 0.);
+        assert_eq!(fade_amount(1, 1, None, 1.), 1.);
+        assert_eq!(fade_amount(0, 1, Some(0), 0.), 1.);
+        assert_eq!(fade_amount(1, 1, Some(0), 0.), 0.);
+        assert_eq!(fade_amount(0, 1, Some(0), 0.5), 0.5);
+        assert_eq!(fade_amount(1, 1, Some(0), 0.5), 0.5);
+        assert_eq!(fade_amount(2, 1, Some(0), 0.5), 0.);
     }
 
     #[test]
     fn the_pill_slides_and_bulges_inside_the_track() {
         let at = Instant::now();
-        let from = pill_rect(0., 60., 90., 80., at, at, 200.);
+        let from = slide_rect(0., 60., 90., 80., at, at, 200.);
         assert!((from.0 - 0.).abs() < 1e-4 && (from.1 - 60.).abs() < 1e-4);
-        let end = pill_rect(0., 60., 90., 80., at, at + motion::BASE, 200.);
+        let end = slide_rect(0., 60., 90., 80., at, at + motion::BASE, 200.);
         assert!((end.0 - 90.).abs() < 1e-4 && (end.1 - 80.).abs() < 1e-4);
 
-        let mid = pill_rect(0., 60., 90., 80., at, at + motion::BASE / 2, 200.);
+        let mid = slide_rect(0., 60., 90., 80., at, at + motion::BASE / 2, 200.);
         let eased = motion::ease_out_soft(0.5);
         let base_width = 60. + 20. * eased;
         assert!(mid.1 > base_width);
         assert!(mid.0 >= 0.);
         assert!(mid.0 + mid.1 <= 200.);
 
-        let single = pill_rect(0., 200., 0., 200., at, at + motion::BASE / 2, 200.);
+        let single = slide_rect(0., 200., 0., 200., at, at + motion::BASE / 2, 200.);
         assert_eq!(single, (0., 200.));
     }
 }

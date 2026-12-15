@@ -36,6 +36,10 @@ pub struct TextBox {
     marked: Option<Range<usize>>,
     placeholder: SharedString,
     focus: FocusHandle,
+    /// Whether to draw the outer frame, fill and focus border.
+    framed: bool,
+    /// The field height; the default matches WinUI's 32 px control height.
+    height: Pixels,
     /// Set during paint; the platform asks for text geometry by window position.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// How far the text scrolls left to keep the caret in view.
@@ -63,6 +67,8 @@ impl TextBox {
             marked: None,
             placeholder: placeholder.into(),
             focus: cx.focus_handle().tab_stop(true),
+            framed: true,
+            height: px(32.),
             bounds: Rc::new(Cell::new(None)),
             scroll_x: px(0.),
             drag_anchor: None,
@@ -77,6 +83,18 @@ impl TextBox {
 
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// Removes the frame and fill so the field can sit inside a custom container.
+    pub fn frameless(mut self) -> Self {
+        self.framed = false;
+        self
+    }
+
+    /// Sets the field height.
+    pub fn height(mut self, height: Pixels) -> Self {
+        self.height = height;
+        self
     }
 
     pub fn set_text(&mut self, text: impl Into<String>) {
@@ -389,25 +407,32 @@ impl Render for TextBox {
             None
         };
         let empty = self.text.is_empty();
-        let text = if empty {
+        let content_top = px((self.height.as_f32() - 18.) / 2.);
+        let text: SharedString = if empty {
             self.placeholder.clone()
         } else {
             self.text.clone().into()
         };
 
-        div()
+        let field = div()
             .id(("text-field", entity_id))
             .relative()
-            .h(px(32.))
+            .h(self.height)
             .w_full()
             .px(px(PADDING))
             .flex()
             .items_center()
-            .overflow_hidden()
-            .rounded(px(8.))
-            .border_1()
-            .bg(theme::blend(theme.wash, theme.wash_strong, focus_t))
-            .border_color(theme::blend(theme.line, theme.signal_line, focus_t))
+            .overflow_hidden();
+        let field = if self.framed {
+            field
+                .rounded(px(8.))
+                .border_1()
+                .bg(theme::blend(theme.wash, theme.wash_strong, focus_t))
+                .border_color(theme::blend(theme.line, theme.signal_line, focus_t))
+        } else {
+            field
+        };
+        field
             .text_size(px(14.))
             .text_color(theme.text)
             .ui_font()
@@ -516,7 +541,7 @@ impl Render for TextBox {
                     div()
                         .absolute()
                         .left(px(PADDING) + start - scroll)
-                        .top(px(6.))
+                        .top(content_top)
                         .w(end - start)
                         .h(px(18.))
                         .rounded(px(3.))
@@ -531,7 +556,7 @@ impl Render for TextBox {
                     .flex_none()
                     .whitespace_nowrap()
                     .ml(px(-scroll.as_f32()))
-                    .when(empty, |text| text.text_color(theme.text_subtle))
+                    .when(empty, |text| text.text_color(theme.text_subtle).ml(px(2.)))
                     .child(text),
             )
             .when(show_caret, |row| {
@@ -539,7 +564,7 @@ impl Render for TextBox {
                     div()
                         .absolute()
                         .left(px(PADDING) + caret_x - scroll)
-                        .top(px(6.))
+                        .top(content_top)
                         .w(px(1.))
                         .h(px(18.))
                         .bg(theme.accent),
