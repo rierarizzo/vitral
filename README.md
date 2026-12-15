@@ -26,12 +26,14 @@ crates/ui/primitives   # ButtonBase, ToggleButton, RangeBase, Popup
 crates/ui/components   # WinUI-style controls
 crates/ui              # theme, motion and scroll foundations
 apps/gallery           # Gallery: a preview of every component
+apps/paloma            # Paloma: WhatsApp-style messaging demo built with Vitral
 ```
 
 ## Run
 
 ```powershell
 cargo run -p gallery
+cargo run -p paloma
 ```
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
@@ -96,7 +98,7 @@ Fluent Icons.
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Single-line input with IME, selection and clipboard support. |
 | `ComboBox` | Drop-down single-choice list with keyboard navigation. |
-| `SelectorBar` | Segmented selector with a sliding liquid thumb. |
+| `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
 | `PipsPager` | Compact page dots with an animated active pip. |
 | `BreadcrumbBar` | Trail of links to the current location. |
 | `Expander` | Collapsible section with an animated chevron. |
@@ -107,9 +109,10 @@ Fluent Icons.
 | `ProgressRing` | Indeterminate circular loading spinner. |
 | `PersonPicture` | Circular avatar with initials. |
 | `TitleBar` | Custom title bar with native caption buttons. |
-| `NavigationView` | Collapsible pane with items, headers and footer. |
+| `NavigationView` | Collapsible pane with items, badges, headers and footer; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar, and selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
 | `NavigationViewItem` | Navigation row with icon, label and selection. |
 | `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
+| `Dialog` | Modal surface with scrim, close action and an enter transition. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
 | `IconButton` | 32 px icon-only button. |
 
