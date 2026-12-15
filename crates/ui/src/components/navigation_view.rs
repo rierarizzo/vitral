@@ -844,10 +844,7 @@ impl RenderOnce for NavigationViewItem {
                 div()
                     .absolute()
                     .right(px(-2.))
-                    .top_0()
-                    .bottom_0()
-                    .flex()
-                    .items_center()
+                    .top(px(-2.))
                     .child(pill)
             });
         }
