@@ -25,15 +25,21 @@ the visual and behavioral design for Windows:
 crates/ui/primitives   # ButtonBase, ToggleButton, RangeBase, Popup
 crates/ui/components   # WinUI-style controls
 crates/ui              # theme, motion and scroll foundations
-apps/gallery           # Gallery: a preview of every component
-apps/paloma            # Paloma: WhatsApp-style messaging demo built with Vitral
+apps/gallery           # Component gallery: previews every control
+apps/greenchat         # Reference demo: WhatsApp-style messaging app
 ```
 
 ## Run
 
 ```powershell
+# component gallery
 cargo run -p gallery
-cargo run -p paloma
+
+# reference messaging demo
+cargo run -p greenchat
+
+# tests
+cargo test --workspace
 ```
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
@@ -80,6 +86,8 @@ Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
 `ToggleButton`, `RangeBase`, `Popup`) and back the controls in
 `vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`.
 
+### Themes
+
 Customize light and dark together from Vitral's defaults; any token you leave
 untouched keeps its built-in color:
 
@@ -94,10 +102,28 @@ ThemeBuilder::new()
 ```
 
 `ThemeBuilder` installs both palettes, and `theme::set_mode` switches between
-them without discarding them. `motion` defines `FAST` (120 ms), `MENU` (80 ms) and `BASE`
-(180 ms), and `cx.set_reduce_motion(true)` disables animations. Use `.ui_font()`
-on the app root and `.display_font()` for headings; `FontIcon` uses Segoe
-Fluent Icons.
+them without discarding them. `Theme` is a single global set of semantic tokens,
+so every control updates from one place.
+
+### Motion and selection indicators
+
+`motion` defines `FAST` (120 ms), `MENU` (80 ms) and `BASE` (180 ms), and
+`cx.set_reduce_motion(true)` disables animations. Use `.ui_font()` on the app
+root and `.display_font()` for headings; `FontIcon` uses Segoe Fluent Icons.
+
+`SelectorBar` and `NavigationView` share the same configurable selection
+indicator motion. `Slide` follows WinUI's same-level travelling mark; `Fade`
+crossfades in place:
+
+```rust
+SelectorBar::new("tabs", ["All", "Unread"])
+    .appearance(SelectorBarAppearance::Tabs)
+    .indicator_animation(SelectionIndicatorAnimation::Slide);
+
+NavigationView::new("nav")
+    .toggle_placement(PaneTogglePlacement::Pane)
+    .indicator_animation(SelectionIndicatorAnimation::Fade);
+```
 
 ## Components
 
@@ -125,7 +151,7 @@ Fluent Icons.
 | `PersonPicture` | Circular avatar with initials. |
 | `TitleBar` | Custom title bar with native caption buttons. |
 | `NavigationView` | Collapsible pane with items, badges, headers and footer; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar, and selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
-| `NavigationViewItem` | Navigation row with icon, label and selection. |
+| `NavigationViewItem` | Navigation row with icon, label, badge, and selection. |
 | `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
 | `Dialog` | Modal surface with scrim, close action and an enter transition. |
 | `FontIcon` | Segoe Fluent Icons symbol. |

@@ -1,4 +1,4 @@
-//! In-memory sample data mirroring the original Paloma demo.
+//! In-memory sample data mirroring the original GreenChat demo.
 
 use crate::model::*;
 use crate::time;
@@ -66,7 +66,7 @@ pub fn chats(now: i64) -> Vec<Chat> {
             is_online: false,
             subtitle: "4 participantes".to_string(),
             phone: "Grupo · 4 participantes".to_string(),
-            about: "Equipo de lanzamiento de Paloma. Aquí compartimos avances, fechas y detalles del lanzamiento.".to_string(),
+            about: "Equipo de lanzamiento de GreenChat. Aquí compartimos avances, fechas y detalles del lanzamiento.".to_string(),
             is_pinned: true,
             is_muted: false,
             is_archived: false,

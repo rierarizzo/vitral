@@ -1,6 +1,6 @@
 [package]
-name = "paloma"
-description = "Paloma, replicated with Vitral UI"
+name = "greenchat"
+description = "GreenChat, replicated with Vitral UI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,17 +1,17 @@
-//! Paloma's jade palette mapped onto Vitral's theme tokens, plus the
+//! GreenChat's jade palette mapped onto Vitral's theme tokens, plus the
 //! messaging-specific colors that Vitral does not define.
 
 use gpui::{Rgba, rgb, rgba};
 use vitral_ui::theme::{Theme, ThemeBuilder, ThemeMode, ThemeSet};
 
-pub fn paloma_theme_set() -> ThemeSet {
+pub fn greenchat_theme_set() -> ThemeSet {
     ThemeBuilder::new()
-        .light(|theme| *theme = paloma_theme(ThemeMode::Light))
-        .dark(|theme| *theme = paloma_theme(ThemeMode::Dark))
+        .light(|theme| *theme = greenchat_theme(ThemeMode::Light))
+        .dark(|theme| *theme = greenchat_theme(ThemeMode::Dark))
         .build()
 }
 
-fn paloma_theme(mode: ThemeMode) -> Theme {
+fn greenchat_theme(mode: ThemeMode) -> Theme {
     match mode {
         ThemeMode::Light => Theme {
             mode: ThemeMode::Light,
@@ -81,7 +81,7 @@ fn paloma_theme(mode: ThemeMode) -> Theme {
 }
 
 #[derive(Clone, Copy)]
-pub struct PalomaColors {
+pub struct GreenChatColors {
     pub brand_foreground: Rgba,
     pub brand_soft_bg: Rgba,
     pub brand_soft_fg: Rgba,
@@ -124,7 +124,7 @@ pub struct PalomaColors {
     pub voice_play_out: Rgba,
 }
 
-impl PalomaColors {
+impl GreenChatColors {
     pub fn from_theme(theme: &Theme) -> Self {
         match theme.mode {
             ThemeMode::Light => Self {

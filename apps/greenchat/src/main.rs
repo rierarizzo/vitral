@@ -21,7 +21,7 @@ use vitral_ui::primitives::Popup;
 use vitral_ui::theme::{self as vitral_theme, Theme, ThemeMode};
 
 use model::*;
-use palette::{PalomaColors, hex, paloma_theme_set};
+use palette::{GreenChatColors, greenchat_theme_set, hex};
 use time as local_time;
 
 const TITLE_SUBTITLE: &str = "Modo demo · datos de ejemplo";
@@ -33,9 +33,9 @@ const WAVEFORM: [f32; 18] = [
     8., 14., 20., 12., 24., 18., 10., 22., 16., 26., 14., 20., 9., 18., 12., 22., 15., 8.,
 ];
 
-struct PalomaAssets;
+struct GreenChatAssets;
 
-impl AssetSource for PalomaAssets {
+impl AssetSource for GreenChatAssets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
         let bytes: Option<&'static [u8]> = match path {
             "AppIcon.png" => Some(include_bytes!("../assets/AppIcon.png")),
@@ -108,7 +108,7 @@ enum Overlay {
     Emoji(Point<Pixels>),
 }
 
-struct Paloma {
+struct GreenChat {
     model: AppModel,
     page: Page,
     nav_open: bool,
@@ -136,7 +136,7 @@ struct Paloma {
     _subscriptions: Vec<Subscription>,
 }
 
-impl Paloma {
+impl GreenChat {
     fn new(cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| TextBox::new(cx, "Buscar chats o mensajes"));
         let composer = cx.new(|cx| {
@@ -160,16 +160,16 @@ impl Paloma {
             }
         });
 
-        let paloma = cx.entity().downgrade();
+        let greenchat = cx.entity().downgrade();
         let theme_combo = cx.new(|cx| {
-            let paloma = paloma.clone();
+            let greenchat = greenchat.clone();
             ComboBox::new(cx)
                 .label("Tema de la aplicación")
                 .items(["Usar el tema del sistema", "Claro", "Oscuro"])
                 .selected(0)
                 .width(px(236.))
                 .on_select(move |index, _, cx| {
-                    let _ = paloma.update(cx, |this, cx| {
+                    let _ = greenchat.update(cx, |this, cx| {
                         this.model.settings.selected_theme_index = index;
                         this.apply_theme(cx);
                     });
@@ -443,10 +443,10 @@ impl Paloma {
     }
 }
 
-impl Render for Paloma {
+impl Render for GreenChat {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        let colors = PalomaColors::from_theme(&theme);
+        let colors = GreenChatColors::from_theme(&theme);
         self.advance_page_scroll(window, cx);
 
         let main_content = match self.page {
@@ -468,13 +468,13 @@ impl Render for Paloma {
             .min_h_0()
             .child(main_content)
             .with_animation(
-                ("paloma-page-enter", self.page as usize),
+                ("greenchat-page-enter", self.page as usize),
                 motion::enter(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
             );
 
         let mut root = div()
-            .id("paloma-root")
+            .id("greenchat-root")
             .relative()
             .size_full()
             .flex()
@@ -493,7 +493,7 @@ impl Render for Paloma {
                 }
             }))
             .child(
-                TitleBar::new("paloma-title-bar", "Paloma")
+                TitleBar::new("greenchat-title-bar", "GreenChat")
                     .subtitle(TITLE_SUBTITLE)
                     .icon(
                         div()
@@ -535,7 +535,13 @@ impl Render for Paloma {
 
 // ---------- shared UI helpers ----------
 
-fn avatar(initials: &str, color: &str, diameter: f32, online: bool, colors: &PalomaColors) -> Div {
+fn avatar(
+    initials: &str,
+    color: &str,
+    diameter: f32,
+    online: bool,
+    colors: &GreenChatColors,
+) -> Div {
     let mut root = div().relative().flex_none().size(px(diameter)).child(
         PersonPicture::new(initials)
             .initials(initials)
@@ -670,7 +676,7 @@ fn page_heading(theme: &Theme, title: &str, subtitle: &str) -> Div {
 
 fn empty_state(
     theme: &Theme,
-    colors: &PalomaColors,
+    colors: &GreenChatColors,
     glyph: &'static str,
     title: &str,
     body: &str,
@@ -737,10 +743,10 @@ fn menu_row(
         .child(label)
 }
 
-impl Paloma {
+impl GreenChat {
     fn navigation(&self, cx: &mut Context<Self>) -> NavigationView {
         let nav_entity = cx.entity().downgrade();
-        let mut nav = NavigationView::new("paloma-nav")
+        let mut nav = NavigationView::new("greenchat-nav")
             .open(self.nav_open)
             .toggle_placement(PaneTogglePlacement::Pane)
             .compact_width(px(56.))
@@ -808,7 +814,7 @@ impl Paloma {
     fn render_chats(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -828,7 +834,7 @@ impl Paloma {
     fn render_chat_list(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -1188,7 +1194,7 @@ impl Paloma {
     fn render_conversation(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1515,7 +1521,7 @@ fn render_message(
     message: &Message,
     chat: &Chat,
     _theme: &Theme,
-    colors: &PalomaColors,
+    colors: &GreenChatColors,
     _now: i64,
 ) -> AnyElement {
     let outgoing = message.is_outgoing();
@@ -1769,7 +1775,7 @@ fn render_message(
         .into_any_element()
 }
 
-impl Paloma {
+impl GreenChat {
     fn render_page_scroll(
         &mut self,
         _theme: &Theme,
@@ -1798,7 +1804,7 @@ impl Paloma {
     fn render_calls(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -1991,7 +1997,7 @@ impl Paloma {
     fn render_updates(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -2119,7 +2125,7 @@ impl Paloma {
     fn render_saved(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -2279,7 +2285,7 @@ impl Paloma {
     fn render_archived(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -2452,7 +2458,7 @@ impl Paloma {
     fn render_settings(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -2568,7 +2574,7 @@ impl Paloma {
                                 div()
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Jade de Paloma"),
+                                    .child("Jade de GreenChat"),
                             )
                             .child(
                                 div()
@@ -2726,7 +2732,7 @@ impl Paloma {
                                 div()
                                     .text_size(px(17.))
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Paloma"),
+                                    .child("GreenChat"),
                             )
                             .child(
                                 div()
@@ -2823,7 +2829,7 @@ impl Paloma {
                         div()
                             .mt(px(6.))
                             .ml(px(2.))
-                            .child(section_title(&theme, "Acerca de Paloma")),
+                            .child(section_title(&theme, "Acerca de GreenChat")),
                     )
                     .child(about),
             );
@@ -2831,7 +2837,7 @@ impl Paloma {
     }
 }
 
-fn tech_tag(text: &str, colors: &PalomaColors) -> Div {
+fn tech_tag(text: &str, colors: &GreenChatColors) -> Div {
     div()
         .px(px(9.))
         .py(px(3.))
@@ -2846,8 +2852,8 @@ fn tech_tag(text: &str, colors: &PalomaColors) -> Div {
 fn render_status_card(
     update: &StatusUpdate,
     theme: &Theme,
-    colors: &PalomaColors,
-    cx: &mut Context<Paloma>,
+    colors: &GreenChatColors,
+    cx: &mut Context<GreenChat>,
 ) -> AnyElement {
     let theme = *theme;
     let colors = *colors;
@@ -2998,18 +3004,18 @@ fn render_status_card(
         .into_any_element()
 }
 
-impl Paloma {
+impl GreenChat {
     fn menu_content(
         &mut self,
         kind: MenuKind,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
         let mut menu = div()
-            .id("paloma-menu")
+            .id("greenchat-menu")
             .role(Role::Menu)
             .w(px(220.))
             .flex()
@@ -3242,7 +3248,7 @@ impl Paloma {
     fn render_overlays(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let theme = *theme;
@@ -3261,19 +3267,19 @@ impl Paloma {
                         MenuKind::ContextChat(_) | MenuKind::Attach => Anchor::TopLeft,
                         _ => Anchor::TopRight,
                     };
-                    (anchor, at, point(px(0.), px(6.)), "paloma-menu-popup")
+                    (anchor, at, point(px(0.), px(6.)), "greenchat-menu-popup")
                 }
                 Overlay::Info(at) => (
                     Anchor::TopRight,
                     at,
                     point(px(0.), px(6.)),
-                    "paloma-info-popup",
+                    "greenchat-info-popup",
                 ),
                 Overlay::Emoji(at) => (
                     Anchor::BottomRight,
                     at,
                     point(px(0.), px(-6.)),
-                    "paloma-emoji-popup",
+                    "greenchat-emoji-popup",
                 ),
             };
             overlays.push(
@@ -3302,14 +3308,14 @@ impl Paloma {
         overlays
     }
 
-    fn info_content(&self, theme: &Theme, colors: &PalomaColors) -> AnyElement {
+    fn info_content(&self, theme: &Theme, colors: &GreenChatColors) -> AnyElement {
         let Some(chat) = self.model.selected().cloned() else {
             return div().into_any_element();
         };
         let theme = *theme;
         let colors = *colors;
         div()
-            .id("paloma-info")
+            .id("greenchat-info")
             .w(px(320.))
             .flex()
             .flex_col()
@@ -3414,7 +3420,7 @@ impl Paloma {
             );
         }
         div()
-            .id("paloma-emoji")
+            .id("greenchat-emoji")
             .w(px(276.))
             .p(px(8.))
             .rounded(px(12.))
@@ -3430,7 +3436,7 @@ impl Paloma {
     fn render_new_chat_dialog(
         &mut self,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -3516,7 +3522,7 @@ impl Paloma {
         &mut self,
         status_id: &str,
         theme: &Theme,
-        colors: &PalomaColors,
+        colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
@@ -3600,26 +3606,28 @@ impl Paloma {
 }
 
 fn main() {
-    application().with_assets(PalomaAssets).run(|cx: &mut App| {
-        vitral_ui::init(cx);
-        paloma_theme_set().apply(cx);
+    application()
+        .with_assets(GreenChatAssets)
+        .run(|cx: &mut App| {
+            vitral_ui::init(cx);
+            greenchat_theme_set().apply(cx);
 
-        let bounds = Bounds::centered(None, size(px(1320.), px(850.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(gpui::TitlebarOptions {
-                    title: Some("Paloma".into()),
-                    appears_transparent: true,
+            let bounds = Bounds::centered(None, size(px(1320.), px(850.)), cx);
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(gpui::TitlebarOptions {
+                        title: Some("GreenChat".into()),
+                        appears_transparent: true,
+                        ..Default::default()
+                    }),
+                    window_background: gpui::WindowBackgroundAppearance::Opaque,
                     ..Default::default()
-                }),
-                window_background: gpui::WindowBackgroundAppearance::Opaque,
-                ..Default::default()
-            },
-            |_window, cx| cx.new(Paloma::new),
-        )
-        .detach_and_log_err(cx);
+                },
+                |_window, cx| cx.new(GreenChat::new),
+            )
+            .detach_and_log_err(cx);
 
-        cx.activate(true);
-    });
+            cx.activate(true);
+        });
 }
