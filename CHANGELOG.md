@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.3] - 2026-12-15
+
+### Added
+
+- Global `MotionConfig` with `motion::set_config` and `motion::set_enabled`
+  (also exported in the prelude), allowing apps to configure component motion
+  timings and disable animations without changing the timings.
+
+### Changed
+
+- Smooth wheel scrolling now uses a critically damped spring that stays
+  frame-rate independent and keeps velocity continuous when wheel steps overlap.
+- `ComboBox` now uses `initial_selected(Option<usize>)` for its initial builder
+  state and exposes `selected()`; `set_selected` and initial selection do not
+  invoke `on_select`. Out-of-range indices are treated as no selection.
+- `ToggleSwitch::new(id)` now takes only the id; use `.on(bool)` to set the
+  initial state.
+- `ToggleButton::new(id, label)` now takes identity and label only; use
+  `.checked(bool)` to set the initial state.
+- `IconButton::new(id, glyph, label)` now requires the accessible label as its
+  third argument; the `.label(...)` builder was removed.
+- Documented positional selection, stable-id mapping in app models, and the
+  shared WinUI `ListViewSelectionMode` used by `ListView` and `GridView`.
+
 ## [0.1.0-alpha.2] - 2026-12-15
 
 ### Added
