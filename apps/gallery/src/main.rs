@@ -15,6 +15,7 @@ enum Page {
     AllControls,
     Design,
     About,
+    Settings,
     Buttons,
     CheckBox,
     ToggleSwitch,
@@ -112,6 +113,7 @@ impl Page {
             Page::AllControls => "Todos los controles",
             Page::Design => "Diseño",
             Page::About => "Acerca de",
+            Page::Settings => "Ajustes",
             Page::Buttons => "Button",
             Page::CheckBox => "CheckBox",
             Page::ToggleSwitch => "ToggleSwitch",
@@ -148,6 +150,7 @@ impl Page {
             Page::AllControls => "Todos los controles disponibles.",
             Page::Design => "Color, luz, forma y voz.",
             Page::About => "El carácter de Vitral.",
+            Page::Settings => "Tema y preferencias de la galería.",
             Page::Buttons => "Inician una acción; cinco estilos.",
             Page::CheckBox => "Eligen varias opciones de una lista.",
             Page::ToggleSwitch => "Activan o desactivan un ajuste.",
@@ -186,6 +189,9 @@ impl Page {
             Page::Design => "Los tokens que sostienen el carácter: superficie, luz, forma y voz.",
             Page::About => {
                 "Un sistema de componentes para GPUI, hecho para Windows y con opiniones propias."
+            }
+            Page::Settings => {
+                "Tema de la aplicación y preferencias de movimiento, reunidos en una sola pantalla."
             }
             Page::Buttons => {
                 "Los botones inician una acción inmediata. La variante de acento marca la acción principal; el resto se mantiene en calma."
@@ -274,6 +280,7 @@ impl Page {
             Page::AllControls => "\u{E71D}",
             Page::Design => "\u{EB3C}",
             Page::About => "\u{E946}",
+            Page::Settings => "\u{E713}",
             Page::Buttons => "\u{EDE3}",
             Page::CheckBox => "\u{E73A}",
             Page::ToggleSwitch => "\u{EC12}",
@@ -306,7 +313,8 @@ impl Page {
 
 struct Gallery {
     page: Page,
-    mode: ThemeMode,
+    theme_choice: usize,
+    theme_combo: Entity<ComboBox>,
     nav_open: bool,
     window_width: Pixels,
     _window_bounds: Subscription,
@@ -361,7 +369,7 @@ impl Gallery {
         let gallery = cx.entity().downgrade();
         let menu = cx.new(|cx| {
             let toggle_nav = gallery.clone();
-            let toggle_theme = gallery.clone();
+            let settings = gallery.clone();
             let about = gallery;
             DropDownButton::new(cx)
                 .item(
@@ -372,19 +380,12 @@ impl Gallery {
                         });
                     }),
                 )
-                .item(
-                    MenuFlyoutItem::new("Cambiar tema").on_click(move |_, _, cx| {
-                        let _ = toggle_theme.update(cx, |this, cx| {
-                            this.mode = if this.mode == ThemeMode::Dark {
-                                ThemeMode::Light
-                            } else {
-                                ThemeMode::Dark
-                            };
-                            theme::set_mode(cx, this.mode);
-                            cx.notify();
-                        });
-                    }),
-                )
+                .item(MenuFlyoutItem::new("Ajustes").on_click(move |_, _, cx| {
+                    let _ = settings.update(cx, |this, cx| {
+                        this.page = Page::Settings;
+                        cx.notify();
+                    });
+                }))
                 .item(MenuFlyoutItem::separator())
                 .item(
                     MenuFlyoutItem::new("Acerca de Vitral").on_click(move |_, _, cx| {
@@ -426,6 +427,21 @@ impl Gallery {
                 })
         });
 
+        let theme_gallery = cx.entity().downgrade();
+        let theme_combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Tema de la aplicación")
+                .items(["Usar el tema del sistema", "Claro", "Oscuro"])
+                .selected(0)
+                .width(px(236.))
+                .on_select(move |index, _, cx| {
+                    let _ = theme_gallery.update(cx, |this, cx| {
+                        this.theme_choice = index;
+                        this.apply_theme_choice(index, cx);
+                    });
+                })
+        });
+
         let window_width = window.bounds().size.width;
         let window_bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             let width = window.bounds().size.width;
@@ -437,7 +453,8 @@ impl Gallery {
 
         Self {
             page: Page::Home,
-            mode: cx.global::<Theme>().mode,
+            theme_choice: 0,
+            theme_combo,
             nav_open: true,
             window_width,
             _window_bounds: window_bounds,
@@ -476,6 +493,111 @@ impl Gallery {
         }
     }
 
+    fn apply_theme_choice(&mut self, index: usize, cx: &mut Context<Self>) {
+        let mode = match index {
+            1 => ThemeMode::Light,
+            2 => ThemeMode::Dark,
+            _ => Theme::for_appearance(cx.window_appearance()).mode,
+        };
+        self.theme_choice = index;
+        theme::set_mode(cx, mode);
+        cx.notify();
+    }
+
+    fn settings_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let appearance = example(
+            theme,
+            "Apariencia",
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .gap(px(3.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Tema de la aplicación"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme.text_muted)
+                                .whitespace_normal()
+                                .child("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante."),
+                        ),
+                )
+                .child(self.theme_combo.clone()),
+        );
+        let motion = example(
+            theme,
+            "Movimiento",
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(16.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .gap(px(3.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Animaciones y transiciones"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme.text_muted)
+                                .whitespace_normal()
+                                .child("Activa o reduce las animaciones de controles, menús y navegación."),
+                        ),
+                )
+                .child(
+                    ToggleSwitch::new("settings-animations", self.animations).on_change({
+                        let gallery = cx.entity();
+                        move |on, _, cx| {
+                            cx.set_reduce_motion(!on);
+                            let _ = gallery.update(cx, |this, cx| {
+                                this.animations = on;
+                                cx.notify();
+                            });
+                        }
+                    }),
+                ),
+        );
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(24.))
+            .w_full()
+            .child(page_header(
+                theme,
+                "Ajustes",
+                "Apariencia y preferencias de Vitral Gallery.",
+            ))
+            .child(appearance)
+            .child(motion)
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .text_color(theme.text_subtle)
+                    .child("vitral-ui 0.1.0"),
+            )
+            .into_any_element()
+    }
+
     fn nav_item(page: Page, selected: bool, cx: &mut Context<Self>) -> NavigationViewItem {
         let id = ElementId::Name(format!("nav-{}", page.title()).into());
         NavigationViewItem::new(id, page.title())
@@ -488,49 +610,12 @@ impl Gallery {
     }
 
     fn navigation(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let dark = self.mode == ThemeMode::Dark;
+        let _ = theme;
         let selected_page = self.page;
         let mut nav = NavigationView::new("app-nav")
             .open(self.nav_open)
-            .pane_toggle(false)
-            .footer(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(10.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .text_color(theme.text_muted)
-                                    .child("Tema oscuro"),
-                            )
-                            .child(ToggleSwitch::new("theme", dark).on_change({
-                                let gallery = cx.entity();
-                                move |on, _, cx| {
-                                    gallery.update(cx, |this, cx| {
-                                        this.mode = if on {
-                                            ThemeMode::Dark
-                                        } else {
-                                            ThemeMode::Light
-                                        };
-                                        theme::set_mode(cx, this.mode);
-                                        cx.notify();
-                                    });
-                                }
-                            })),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(theme.text_subtle)
-                            .child("vitral-ui 0.1.0"),
-                    ),
-            );
+            .toggle_placement(PaneTogglePlacement::TitleBar)
+            .show_footer_when_collapsed(true);
 
         for page in [Page::Home, Page::Design, Page::About] {
             nav = nav.item(Self::nav_item(page, selected_page == page, cx));
@@ -560,7 +645,11 @@ impl Gallery {
             }
         }
 
-        nav
+        nav.footer_item(Self::nav_item(
+            Page::Settings,
+            selected_page == Page::Settings,
+            cx,
+        ))
     }
 
     fn page_view(
@@ -576,6 +665,7 @@ impl Gallery {
             Page::AllControls => self.all_controls_page(theme, columns, cx),
             Page::Design => self.design_page(theme),
             Page::About => self.about_page(theme),
+            Page::Settings => self.settings_page(theme, cx),
             page => self.control_page(page, theme, cx),
         };
 
