@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, ElementId, Entity, FontWeight,
     IntoElement, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle, SharedString,
@@ -316,6 +318,10 @@ struct Gallery {
     theme_choice: usize,
     theme_combo: Entity<ComboBox>,
     nav_open: bool,
+    nav_fraction: f32,
+    nav_from: f32,
+    nav_to: f32,
+    nav_at: Instant,
     window_width: Pixels,
     _window_bounds: Subscription,
     menu: Entity<DropDownButton>,
@@ -375,8 +381,7 @@ impl Gallery {
                 .item(
                     MenuFlyoutItem::new("Alternar navegación").on_click(move |_, _, cx| {
                         let _ = toggle_nav.update(cx, |this, cx| {
-                            this.nav_open = !this.nav_open;
-                            cx.notify();
+                            this.toggle_nav(cx);
                         });
                     }),
                 )
@@ -456,6 +461,10 @@ impl Gallery {
             theme_choice: 0,
             theme_combo,
             nav_open: true,
+            nav_fraction: 1.,
+            nav_from: 1.,
+            nav_to: 1.,
+            nav_at: Instant::now(),
             window_width,
             _window_bounds: window_bounds,
             menu,
@@ -598,6 +607,38 @@ impl Gallery {
             .into_any_element()
     }
 
+    fn nav_fraction_at(&self, now: Instant) -> f32 {
+        let elapsed = now.saturating_duration_since(self.nav_at).as_secs_f32();
+        let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
+        self.nav_from + (self.nav_to - self.nav_from) * motion::ease_out_soft(t)
+    }
+
+    fn set_nav_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let current = self.nav_fraction_at(now);
+        self.nav_open = open;
+        self.nav_from = current;
+        self.nav_to = if open { 1. } else { 0. };
+        self.nav_at = now;
+        cx.notify();
+    }
+
+    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        self.set_nav_open(!self.nav_open, cx);
+    }
+
+    fn advance_nav_fraction(&mut self, window: &mut Window, reduce_motion: bool) {
+        let now = Instant::now();
+        if reduce_motion {
+            self.nav_fraction = self.nav_to;
+            return;
+        }
+        self.nav_fraction = self.nav_fraction_at(now);
+        if now.saturating_duration_since(self.nav_at) < motion::BASE {
+            window.request_animation_frame();
+        }
+    }
+
     fn nav_item(page: Page, selected: bool, cx: &mut Context<Self>) -> NavigationViewItem {
         let id = ElementId::Name(format!("nav-{}", page.title()).into());
         NavigationViewItem::new(id, page.title())
@@ -659,7 +700,9 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         self.animate_scroll(window, cx);
-        let columns = grid_columns(window.bounds().size.width.as_f32(), self.nav_open);
+        let nav_width = if self.nav_open { 248. } else { 48. };
+        let available = (window.bounds().size.width.as_f32() - nav_width - 72.).max(0.);
+        let columns = grid_columns(available);
         let content = match self.page {
             Page::Home => self.home_page(theme, columns, cx),
             Page::AllControls => self.all_controls_page(theme, columns, cx),
@@ -2076,6 +2119,11 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
+        // The content takes its final width at once; only the pane slides over it like a drawer,
+        // so the controls grid lays out once per toggle instead of reflowing every frame.
+        self.advance_nav_fraction(window, cx.reduce_motion());
+        let nav_target_width = if self.nav_open { 248. } else { 48. };
+        let nav_animated_width = 48. + (248. - 48.) * self.nav_fraction.clamp(0., 1.);
         let mut root = div()
             .relative()
             .flex()
@@ -2091,8 +2139,7 @@ impl Render for Gallery {
                         IconButton::new("nav-toggle", "\u{E700}")
                             .label("Alternar navegación")
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.nav_open = !this.nav_open;
-                                cx.notify();
+                                this.toggle_nav(cx);
                             })),
                     )
                     .icon(app_mark(&theme))
@@ -2100,11 +2147,32 @@ impl Render for Gallery {
             )
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .child(self.navigation(&theme, cx))
-                    .child(self.page_view(&theme, window, cx)),
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(nav_target_width))
+                            .right_0()
+                            .top_0()
+                            .bottom_0()
+                            .flex()
+                            .flex_col()
+                            .child(self.page_view(&theme, window, cx)),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .left_0()
+                            .top_0()
+                            .bottom_0()
+                            .w(px(nav_animated_width))
+                            .bg(theme.background)
+                            .overflow_hidden()
+                            .child(self.navigation(&theme, cx)),
+                    ),
             );
         if self.dialog_open {
             let close = cx.entity().downgrade();
@@ -2508,10 +2576,8 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
         .child(div().text_size(px(12.)).child(label))
 }
 
-/// How many 220 px minimum tiles fit in the page width, including 36 px page padding.
-fn grid_columns(window_width: f32, nav_open: bool) -> u16 {
-    let nav_width = if nav_open { 248. } else { 48. };
-    let available = (window_width - nav_width - 72.).max(0.);
+/// How many 220 px minimum tiles fit in the available page width.
+fn grid_columns(available: f32) -> u16 {
     (((available + 12.) / (220. + 12.)).floor() as i32).clamp(1, 6) as u16
 }
 
@@ -2545,9 +2611,9 @@ mod tests {
 
     #[test]
     fn the_control_grid_adds_columns_with_the_window() {
-        assert_eq!(grid_columns(700., true), 1);
-        assert_eq!(grid_columns(1408., true), 4);
-        assert_eq!(grid_columns(1568., true), 5);
-        assert_eq!(grid_columns(700., false), 2);
+        assert_eq!(grid_columns(700. - 248. - 72.), 1);
+        assert_eq!(grid_columns(1408. - 248. - 72.), 4);
+        assert_eq!(grid_columns(1568. - 248. - 72.), 5);
+        assert_eq!(grid_columns(700. - 48. - 72.), 2);
     }
 }
