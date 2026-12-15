@@ -456,8 +456,9 @@ impl Render for TextBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let focused = self.focus.is_focused(window);
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         if reduce_motion {
             self.blink_task = None;
             self.caret_visible = true;
@@ -476,7 +477,13 @@ impl Render for TextBox {
 
         let focus_target = if focused { 1. } else { 0. };
         if (self.focus_to - focus_target).abs() > f32::EPSILON {
-            self.focus_from = focus_blend(self.focus_from, self.focus_to, self.focus_at, now);
+            self.focus_from = focus_blend(
+                self.focus_from,
+                self.focus_to,
+                self.focus_at,
+                now,
+                config.fast,
+            );
             self.focus_to = focus_target;
             self.focus_at = now;
         }
@@ -486,9 +493,15 @@ impl Render for TextBox {
             self.focus_at = now;
             focus_target
         } else {
-            let value = focus_blend(self.focus_from, self.focus_to, self.focus_at, now);
+            let value = focus_blend(
+                self.focus_from,
+                self.focus_to,
+                self.focus_at,
+                now,
+                config.fast,
+            );
             if self.focus_from != self.focus_to
-                && now.saturating_duration_since(self.focus_at) < motion::FAST
+                && now.saturating_duration_since(self.focus_at) < config.fast
             {
                 window.request_animation_frame();
             }
@@ -927,12 +940,22 @@ fn spawn_caret_blink(window: &Window, cx: &mut Context<TextBox>) -> Task<()> {
 }
 
 /// The eased focus-ring blend at `now`.
-fn focus_blend(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn focus_blend(
+    from: f32,
+    to: f32,
+    at: Instant,
+    now: Instant,
+    duration: std::time::Duration,
+) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * motion::ease_out(t)
 }
 
@@ -1445,9 +1468,9 @@ mod tests {
     #[test]
     fn the_focus_ring_eases_between_states() {
         let at = Instant::now();
-        assert_eq!(focus_blend(0., 1., at, at), 0.);
-        let half = focus_blend(0., 1., at, at + motion::FAST / 2);
+        assert_eq!(focus_blend(0., 1., at, at, motion::FAST), 0.);
+        let half = focus_blend(0., 1., at, at + motion::FAST / 2, motion::FAST);
         assert!(half > 0.5 && half < 1.);
-        assert!((focus_blend(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
+        assert!((focus_blend(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6);
     }
 }

@@ -242,12 +242,13 @@ impl RenderOnce for MenuFlyout {
             .track_scroll(&scroll)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = state_for_wheel.clone();
-                state.update(cx, |state, cx| {
+                let moved = state.update(cx, |state, cx| {
                     let MenuState { scroll, smooth, .. } = state;
-                    if smooth.on_wheel(scroll, event, window, cx) {
-                        window.on_next_frame(move |_, cx| cx.notify(view_id));
-                    }
+                    smooth.on_wheel(scroll, event, window, cx)
                 });
+                if moved {
+                    cx.notify(view_id);
+                }
             })
             .rounded(px(12.))
             .bg(theme.overlay)

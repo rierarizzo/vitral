@@ -90,6 +90,12 @@ impl ListViewItem {
 }
 
 /// A vertically scrollable list.
+///
+/// Selection is controlled by the app through [`selected`](Self::selected).
+/// Indices are positions in `items` for the current render, including disabled
+/// rows. If the app filters or reorders items, keep a stable item id in its
+/// model, translate it to the current index before rendering, and translate
+/// the callback index back through that render's item list.
 #[derive(IntoElement)]
 pub struct ListView {
     id: ElementId,
@@ -124,6 +130,8 @@ impl ListView {
         self
     }
 
+    /// Selects the row at `selected`'s position in [`items`](Self::items), or
+    /// clears the selection with `None`.
     pub fn selected(mut self, selected: Option<usize>) -> Self {
         self.selected = selected;
         self
@@ -134,11 +142,14 @@ impl ListView {
         self
     }
 
+    /// Runs when the user selects a different row, with its current index.
+    /// [`on_item_click`](Self::on_item_click) also runs after this when both are set.
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
     }
 
+    /// Runs when the user clicks or activates a row, with its current index.
     pub fn on_item_click(
         mut self,
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
@@ -190,12 +201,13 @@ impl RenderOnce for ListView {
             .track_scroll(&handle)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
-                state.update(cx, |state, cx| {
+                let moved = state.update(cx, |state, cx| {
                     let ListScroll { handle, smooth } = state;
-                    if smooth.on_wheel(handle, event, window, cx) {
-                        window.on_next_frame(move |_, cx| cx.notify(view_id));
-                    }
+                    smooth.on_wheel(handle, event, window, cx)
                 });
+                if moved {
+                    cx.notify(view_id);
+                }
             });
 
         for (ix, item) in items.into_iter().enumerate() {

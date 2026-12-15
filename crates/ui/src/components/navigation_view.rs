@@ -43,18 +43,23 @@ thread_local! {
 }
 
 /// The eased position of a pane at `now`.
-fn pane_fraction(state: PaneState, now: Instant) -> f32 {
+fn pane_fraction(state: PaneState, now: Instant, duration: Duration) -> f32 {
     if state.from == state.to {
         return state.to;
     }
     let elapsed = now.saturating_duration_since(state.at).as_secs_f32();
-    let t = (elapsed / motion::BASE.as_secs_f32()).min(1.);
+    let total = duration.as_secs_f32();
+    let t = if total <= 0. {
+        1.
+    } else {
+        (elapsed / total).min(1.)
+    };
     state.from + (state.to - state.from) * motion::ease_out_soft(t)
 }
 
 /// Whether a pane is still moving at `now`.
-fn pane_animating(state: PaneState, now: Instant) -> bool {
-    state.from != state.to && now.saturating_duration_since(state.at) < motion::BASE
+fn pane_animating(state: PaneState, now: Instant, duration: Duration) -> bool {
+    state.from != state.to && now.saturating_duration_since(state.at) < duration
 }
 
 /// The pane width at `fraction` between the rail and its expanded width.
@@ -236,6 +241,8 @@ impl RenderOnce for NavigationView {
         });
         let scroll_handle = scroll_state.read(cx).handle.clone();
         let scroll_wheel_state = scroll_state.clone();
+        let config = motion::MotionConfig::global(cx);
+        let reduce_motion = !config.active(cx);
         let now = Instant::now();
         let target = if open { 1. } else { 0. };
         let (fraction, animating) = PANES.with_borrow_mut(|panes| {
@@ -250,11 +257,11 @@ impl RenderOnce for NavigationView {
             });
             state.last_seen = now;
             if (state.to - target).abs() > f32::EPSILON {
-                state.from = pane_fraction(*state, now);
+                state.from = pane_fraction(*state, now, config.base);
                 state.to = target;
                 state.at = now;
             }
-            if cx.reduce_motion() {
+            if reduce_motion {
                 *state = PaneState {
                     from: target,
                     to: target,
@@ -263,7 +270,10 @@ impl RenderOnce for NavigationView {
                 };
                 return (target, false);
             }
-            (pane_fraction(*state, now), pane_animating(*state, now))
+            (
+                pane_fraction(*state, now, config.base),
+                pane_animating(*state, now, config.base),
+            )
         });
         if animating {
             window.request_animation_frame();
@@ -303,9 +313,14 @@ impl RenderOnce for NavigationView {
             NavIndicatorState::new(indicator_target)
         });
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
         let (indicator_rect, indicator_animating) = indicator_state.update(cx, |state, _| {
-            state.advance(indicator_target, indicator_axis_len, now, reduce_motion)
+            state.advance(
+                indicator_target,
+                indicator_axis_len,
+                now,
+                reduce_motion,
+                config.base,
+            )
         });
         if indicator_animating {
             window.request_animation_frame();
@@ -352,12 +367,13 @@ impl RenderOnce for NavigationView {
                     .track_scroll(&scroll_handle)
                     .on_scroll(move |event: &ScrollEvent, window, cx| {
                         let state = scroll_wheel_state.clone();
-                        state.update(cx, |state, cx| {
+                        let moved = state.update(cx, |state, cx| {
                             let NavigationScroll { handle, smooth } = state;
-                            if smooth.on_wheel(handle, event, window, cx) {
-                                window.on_next_frame(move |_, cx| cx.notify(view_id));
-                            }
+                            smooth.on_wheel(handle, event, window, cx)
                         });
+                        if moved {
+                            cx.notify(view_id);
+                        }
                     })
                     .flex()
                     .flex_col()
@@ -412,7 +428,7 @@ impl RenderOnce for NavigationView {
 }
 
 fn toggle_button(open: bool, handler: Option<NavigationToggleHandler>) -> IconButton {
-    let mut button = IconButton::new("navigation-toggle", "\u{E700}").label("Toggle navigation");
+    let mut button = IconButton::new("navigation-toggle", "\u{E700}", "Toggle navigation");
     if let Some(handler) = handler {
         button = button.on_click(move |_, window, cx| handler(!open, window, cx));
     }
@@ -435,9 +451,11 @@ mod tests {
     #[test]
     fn item_selection_blends_linearly() {
         let at = Instant::now();
-        assert_eq!(item_selection(0., 1., at, at), 0.);
-        assert!((item_selection(0., 1., at, at + motion::FAST / 2) - 0.5).abs() < 1e-6);
-        assert!((item_selection(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
+        assert_eq!(item_selection(0., 1., at, at, motion::FAST), 0.);
+        assert!(
+            (item_selection(0., 1., at, at + motion::FAST / 2, motion::FAST) - 0.5).abs() < 1e-6
+        );
+        assert!((item_selection(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6);
     }
 
     #[test]
@@ -449,20 +467,24 @@ mod tests {
             at,
             last_seen: at,
         };
-        assert_eq!(pane_fraction(state, at), 0.);
-        assert!((pane_fraction(state, at + motion::BASE) - 1.).abs() < 1e-6);
-        assert!(pane_animating(state, at));
-        assert!(!pane_animating(state, at + motion::BASE));
+        assert_eq!(pane_fraction(state, at, motion::BASE), 0.);
+        assert!((pane_fraction(state, at + motion::BASE, motion::BASE) - 1.).abs() < 1e-6);
+        assert!(pane_animating(state, at, motion::BASE));
+        assert!(!pane_animating(state, at + motion::BASE, motion::BASE));
     }
 }
 
 /// The linear selection blend between `from` and `to` at `now`.
-fn item_selection(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn item_selection(from: f32, to: f32, at: Instant, now: Instant, duration: Duration) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * t
 }
 
@@ -504,6 +526,7 @@ impl NavIndicatorState {
         axis_len: f32,
         now: Instant,
         reduce_motion: bool,
+        duration: Duration,
     ) -> (Option<(f32, f32)>, bool) {
         let target_idx = target.map(|(ix, _, _)| ix);
         let selection_changed = self.selected != target_idx;
@@ -522,6 +545,7 @@ impl NavIndicatorState {
                             self.at,
                             now,
                             axis_len,
+                            duration,
                         );
                         self.from_start = current_start;
                         self.from_len = current_len;
@@ -552,7 +576,12 @@ impl NavIndicatorState {
         if !moving {
             return (Some((self.to_start, self.to_len)), false);
         }
-        let t = now.saturating_duration_since(self.at).as_secs_f32() / motion::BASE.as_secs_f32();
+        let total = duration.as_secs_f32();
+        let t = if total <= 0. {
+            1.
+        } else {
+            now.saturating_duration_since(self.at).as_secs_f32() / total
+        };
         if t >= 1. {
             self.from_start = self.to_start;
             self.from_len = self.to_len;
@@ -566,6 +595,7 @@ impl NavIndicatorState {
                 self.at,
                 now,
                 axis_len,
+                duration,
             );
             (Some(rect), true)
         }
@@ -700,11 +730,12 @@ impl RenderOnce for NavigationViewItem {
             to: if selected { 1. } else { 0. },
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (selection, animating) = state.update(cx, |state, _| {
             if state.selected != selected {
-                state.from = item_selection(state.from, state.to, state.at, now);
+                state.from = item_selection(state.from, state.to, state.at, now, config.fast);
                 state.selected = selected;
                 state.to = if selected { 1. } else { 0. };
                 state.at = now;
@@ -713,9 +744,9 @@ impl RenderOnce for NavigationViewItem {
                 state.from = state.to;
                 return (state.to, false);
             }
-            let value = item_selection(state.from, state.to, state.at, now);
+            let value = item_selection(state.from, state.to, state.at, now, config.fast);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
             (value, animating)
         });
         if animating {

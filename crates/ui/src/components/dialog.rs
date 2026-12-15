@@ -220,6 +220,7 @@ impl RenderOnce for ContentDialog {
             Some(row.into_any_element())
         });
 
+        let config = motion::MotionConfig::global(cx);
         let mut card = div()
             .id((id.clone(), "surface"))
             .role(Role::Dialog)
@@ -248,9 +249,11 @@ impl RenderOnce for ContentDialog {
             card = card.child(div().flex().justify_end().child(footer));
         }
         card.style().refine(&refine);
-        let card = card.with_animation((id.clone(), "card-enter"), motion::enter(), |el, t| {
-            el.opacity(t).relative().top(px((1. - t) * 8.))
-        });
+        let card = card.with_animation(
+            (id.clone(), "card-enter"),
+            config.enter_animation(),
+            |el, t| el.opacity(t).relative().top(px((1. - t) * 8.)),
+        );
 
         let scrim = div()
             .id((id.clone(), "scrim"))
@@ -267,7 +270,9 @@ impl RenderOnce for ContentDialog {
                 }
             })
             .child(card)
-            .with_animation((id, "scrim-enter"), motion::enter(), |el, t| el.opacity(t));
+            .with_animation((id, "scrim-enter"), config.enter_animation(), |el, t| {
+                el.opacity(t)
+            });
 
         deferred(scrim).with_priority(200).into_any_element()
     }

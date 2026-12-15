@@ -149,15 +149,16 @@ impl RenderOnce for InfoBar {
             .children(action);
         if let Some(handler) = on_close {
             row = row.child(
-                IconButton::new((id.clone(), "close"), "\u{E8BB}")
-                    .label("Close")
+                IconButton::new((id.clone(), "close"), "\u{E8BB}", "Close")
                     .on_click(move |_, window, cx| handler(window, cx)),
             );
         }
         row.style().refine(&refine);
-        row.with_animation((id, "enter"), motion::enter(), |el, t| {
-            el.opacity(t).relative().top(px((1. - t) * 4.))
-        })
+        row.with_animation(
+            (id, "enter"),
+            motion::MotionConfig::global(cx).enter_animation(),
+            |el, t| el.opacity(t).relative().top(px((1. - t) * 4.)),
+        )
         .into_any_element()
     }
 }

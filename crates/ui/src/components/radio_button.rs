@@ -84,11 +84,12 @@ impl RenderOnce for RadioButton {
             to: if checked { 1. } else { 0. },
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
             if state.checked != checked {
-                state.from = radio_progress(state.from, state.to, state.at, now);
+                state.from = radio_progress(state.from, state.to, state.at, now, config.fast);
                 state.checked = checked;
                 state.to = if checked { 1. } else { 0. };
                 state.at = now;
@@ -97,9 +98,9 @@ impl RenderOnce for RadioButton {
                 state.from = state.to;
                 return (state.to, false);
             }
-            let value = radio_progress(state.from, state.to, state.at, now);
+            let value = radio_progress(state.from, state.to, state.at, now, config.fast);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
             (value, animating)
         });
         if animating {
@@ -169,12 +170,22 @@ impl RenderOnce for RadioButton {
     }
 }
 
-fn radio_progress(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn radio_progress(
+    from: f32,
+    to: f32,
+    at: Instant,
+    now: Instant,
+    duration: std::time::Duration,
+) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * motion::ease_out_soft(t)
 }
 
@@ -185,9 +196,9 @@ mod tests {
     #[test]
     fn the_dot_eases_in() {
         let at = Instant::now();
-        assert_eq!(radio_progress(0., 1., at, at), 0.);
-        let halfway = radio_progress(0., 1., at, at + motion::FAST / 2);
+        assert_eq!(radio_progress(0., 1., at, at, motion::FAST), 0.);
+        let halfway = radio_progress(0., 1., at, at + motion::FAST / 2, motion::FAST);
         assert!(halfway > 0.5 && halfway < 1.);
-        assert!((radio_progress(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
+        assert!((radio_progress(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6);
     }
 }

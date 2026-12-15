@@ -14,7 +14,7 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::components::menu_flyout::{MenuFlyoutItem, step_highlight};
-use crate::motion::PressState;
+use crate::motion::{MotionConfig, PressState};
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
@@ -38,6 +38,7 @@ pub struct DropDownButton {
 
 impl DropDownButton {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let config = MotionConfig::global(cx);
         Self {
             focus: cx.focus_handle(),
             button_focus: cx.focus_handle().tab_stop(true),
@@ -50,7 +51,7 @@ impl DropDownButton {
             anchor: Anchor::TopRight,
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
-            press: PressState::new(),
+            press: PressState::from_config(config),
         }
     }
 
@@ -87,8 +88,10 @@ impl DropDownButton {
 
 impl Render for DropDownButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let config = MotionConfig::global(cx);
+        self.press.set_durations(config.fast, config.base);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (press, press_animating) = if reduce_motion {
             self.press.rest(now);
             (0., false)

@@ -7,6 +7,7 @@ use gpui::{
     StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*, px, size,
 };
 
+use crate::motion;
 use crate::theme::Theme;
 
 const DOTS: usize = 12;
@@ -56,7 +57,7 @@ impl RenderOnce for ProgressRing {
         let state = window.use_keyed_state((id.clone(), "progress-ring"), cx, |_, _| RingState {
             start: Instant::now(),
         });
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !motion::MotionConfig::global(cx).active(cx);
         let phase = if reduce_motion {
             0.
         } else {

@@ -24,6 +24,9 @@ struct PagerState {
 }
 
 /// A row of dots showing the current page of a small set.
+///
+/// Selection is controlled by the app through [`selected`](Self::selected),
+/// a zero-based page index in `0..count`, and defaults to page `0`.
 #[derive(IntoElement)]
 pub struct PipsPager {
     id: ElementId,
@@ -44,11 +47,13 @@ impl PipsPager {
         }
     }
 
+    /// Selects the zero-based page index. Defaults to `0`.
     pub fn selected(mut self, selected: usize) -> Self {
         self.selected = selected;
         self
     }
 
+    /// Runs when the user picks another page, with its zero-based index.
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
@@ -76,8 +81,9 @@ impl RenderOnce for PipsPager {
             previous: None,
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (previous, progress, animating) = state.update(cx, |state, _| {
             if state.selected != selected {
                 state.previous = Some(state.selected);
@@ -91,8 +97,12 @@ impl RenderOnce for PipsPager {
             let Some(previous) = state.previous else {
                 return (None, 1., false);
             };
-            let t =
-                now.saturating_duration_since(state.at).as_secs_f32() / motion::BASE.as_secs_f32();
+            let total = config.base.as_secs_f32();
+            if total <= 0. {
+                state.previous = None;
+                return (None, 1., false);
+            }
+            let t = now.saturating_duration_since(state.at).as_secs_f32() / total;
             if t >= 1. {
                 state.previous = None;
                 (None, 1., false)

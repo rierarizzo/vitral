@@ -6,6 +6,10 @@
 //! nothing. [`App::set_reduce_motion`](gpui::App::set_reduce_motion) makes every
 //! animation render its final state at once and schedule no frames.
 //!
+//! The timings are global defaults in [`MotionConfig`]. Apps can override them
+//! once with [`set_config`] or disable all component motion with
+//! [`set_enabled`], mirroring [`scroll::ScrollConfig`](crate::scroll::ScrollConfig).
+//!
 //! Hover styles stay instant, as in Windows lists: GPUI has no style
 //! transitions, and an animated hover reads as lag. What moves is a control
 //! changing state or being pressed (a switch, a check, a button, a segment, a
@@ -14,7 +18,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use gpui::{Animation, ElementId, Styled, WindowId};
+use gpui::{Animation, App, ElementId, Global, Styled, WindowId};
 
 /// A control changing state in place: a switch thumb, a check mark.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -22,6 +26,77 @@ pub const FAST: Duration = Duration::from_millis(120);
 pub const MENU: Duration = Duration::from_millis(80);
 /// A surface entering or moving: a dialog, a pane, a page.
 pub const BASE: Duration = Duration::from_millis(180);
+
+/// Global animation timings for Vitral components.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MotionConfig {
+    /// Whether components animate. When false, they jump to the final state.
+    pub enabled: bool,
+    /// In-place control changes, like a check mark or switch thumb.
+    pub fast: Duration,
+    /// Menus, popups and tooltips appearing.
+    pub menu: Duration,
+    /// Surfaces entering or moving: dialogs, panes, pages.
+    pub base: Duration,
+}
+
+impl Default for MotionConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            fast: FAST,
+            menu: MENU,
+            base: BASE,
+        }
+    }
+}
+
+impl Global for MotionConfig {}
+
+impl MotionConfig {
+    /// The active configuration, or the default when the app never set one.
+    pub fn global(cx: &App) -> Self {
+        cx.try_global::<Self>().cloned().unwrap_or_default()
+    }
+
+    /// Whether components should animate right now.
+    pub fn active(&self, cx: &App) -> bool {
+        self.enabled && !cx.reduce_motion()
+    }
+
+    pub fn fast_animation(&self) -> Animation {
+        Animation::new(self.fast).with_easing(ease_out)
+    }
+
+    pub fn menu_animation(&self) -> Animation {
+        Animation::new(self.menu)
+    }
+
+    pub fn enter_animation(&self) -> Animation {
+        Animation::new(self.base).with_easing(ease_out)
+    }
+
+    pub fn press_animation(&self) -> Animation {
+        Animation::new(self.base).with_easing(press_ease)
+    }
+}
+
+/// Installs the default motion configuration.
+pub fn init(cx: &mut App) {
+    cx.set_global(MotionConfig::default());
+}
+
+/// Replaces the global motion configuration.
+pub fn set_config(cx: &mut App, config: MotionConfig) {
+    cx.set_global(config);
+}
+
+/// Enables or disables component animations without changing their timings.
+pub fn set_enabled(cx: &mut App, enabled: bool) {
+    let mut config = MotionConfig::global(cx);
+    config.enabled = enabled;
+    cx.set_global(config);
+}
 
 /// Decelerating curve: quick start, soft landing.
 pub fn ease_out(t: f32) -> f32 {
@@ -35,7 +110,7 @@ pub fn ease_out_soft(t: f32) -> f32 {
 
 /// A control changing state ([`FAST`], eased out).
 pub fn fast() -> Animation {
-    Animation::new(FAST).with_easing(ease_out)
+    MotionConfig::default().fast_animation()
 }
 
 /// A state seen through opacity, like a check mark: linear, so it is visible from the
@@ -46,17 +121,17 @@ pub fn fade() -> Animation {
 
 /// A menu appearing ([`MENU`], linear opacity so it is visible from the first frame).
 pub fn menu() -> Animation {
-    Animation::new(MENU)
+    MotionConfig::default().menu_animation()
 }
 
 /// A surface entering ([`BASE`], eased out).
 pub fn enter() -> Animation {
-    Animation::new(BASE).with_easing(ease_out)
+    MotionConfig::default().enter_animation()
 }
 
 /// A press: narrows to 96% and springs back over [`BASE`].
 pub fn press() -> Animation {
-    Animation::new(BASE).with_easing(press_ease)
+    MotionConfig::default().press_animation()
 }
 
 /// The width factor of a press: 1 at rest, 0.96 halfway, 1 again.
@@ -66,7 +141,7 @@ pub fn press_ease(t: f32) -> f32 {
 
 /// How far a control is pressed, 0 at rest to 1 fully pressed.
 ///
-/// Presses shrink over [`FAST`] and release softly over [`BASE`]. Keyboard
+/// Presses shrink over `fast` and release softly over `base`. Keyboard
 /// activation has no release event, so it releases after the press-in finishes.
 #[derive(Clone, Copy)]
 pub(crate) struct PressState {
@@ -75,28 +150,42 @@ pub(crate) struct PressState {
     to: f32,
     at: Instant,
     auto_release: bool,
+    fast: Duration,
+    base: Duration,
 }
 
 impl PressState {
     pub(crate) fn new() -> Self {
+        Self::from_config(MotionConfig::default())
+    }
+
+    pub(crate) fn from_config(config: MotionConfig) -> Self {
         Self {
             down: false,
             from: 0.,
             to: 0.,
             at: Instant::now(),
             auto_release: false,
+            fast: config.fast,
+            base: config.base,
         }
     }
 
+    pub(crate) fn set_durations(&mut self, fast: Duration, base: Duration) {
+        self.fast = fast;
+        self.base = base;
+    }
+
     pub(crate) fn rest(&mut self, now: Instant) {
-        *self = Self {
-            at: now,
-            ..Self::new()
-        };
+        self.down = false;
+        self.from = 0.;
+        self.to = 0.;
+        self.at = now;
+        self.auto_release = false;
     }
 
     fn duration(&self) -> Duration {
-        if self.down { FAST } else { BASE }
+        if self.down { self.fast } else { self.base }
     }
 
     pub(crate) fn amount(&self, now: Instant) -> f32 {
@@ -104,7 +193,11 @@ impl PressState {
             return self.to;
         }
         let elapsed = now.saturating_duration_since(self.at).as_secs_f32();
-        let t = (elapsed / self.duration().as_secs_f32()).clamp(0., 1.);
+        let duration = self.duration().as_secs_f32();
+        if duration <= 0. {
+            return self.to;
+        }
+        let t = (elapsed / duration).clamp(0., 1.);
         let eased = if self.down {
             ease_out(t)
         } else {
@@ -142,7 +235,7 @@ impl PressState {
     }
 
     pub(crate) fn advance(&mut self, now: Instant) {
-        if self.down && self.auto_release && now.saturating_duration_since(self.at) >= FAST {
+        if self.down && self.auto_release && now.saturating_duration_since(self.at) >= self.fast {
             let current = self.amount(now);
             self.down = false;
             self.from = current;
@@ -187,8 +280,8 @@ impl Recent {
 
     /// The serial of a change to `id` in `window` younger than `ttl`.
     pub fn serial(&mut self, window: WindowId, id: &ElementId, ttl: Duration) -> Option<usize> {
-        let now = Instant::now();
         let max_age = ttl.max(Duration::from_secs(5));
+        let now = Instant::now();
         self.entries
             .retain(|_, (_, at)| now.saturating_duration_since(*at) < max_age);
         self.entries
@@ -229,5 +322,30 @@ mod tests {
         assert_eq!(recent.serial(window, &b, ttl), Some(b_serial));
         assert_ne!(a_serial, b_serial);
         assert_eq!(recent.serial(WindowId::from(2), &a, ttl), None);
+    }
+
+    #[test]
+    fn motion_config_defaults_match_the_timing_tokens() {
+        let config = MotionConfig::default();
+        assert!(config.enabled);
+        assert_eq!(config.fast, FAST);
+        assert_eq!(config.menu, MENU);
+        assert_eq!(config.base, BASE);
+    }
+
+    #[test]
+    fn press_state_uses_custom_durations() {
+        let start = Instant::now();
+        let config = MotionConfig {
+            fast: Duration::from_millis(20),
+            base: Duration::from_millis(40),
+            ..MotionConfig::default()
+        };
+        let mut state = PressState::from_config(config);
+        state.start(start, false);
+        assert!(!state.animating(start + config.fast));
+        state.release(start + config.fast);
+        assert!(state.animating(start + config.fast + Duration::from_millis(10)));
+        assert!(!state.animating(start + config.fast + config.base));
     }
 }

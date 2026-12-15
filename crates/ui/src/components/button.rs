@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::PressState;
+use crate::motion::{MotionConfig, PressState};
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
@@ -125,11 +125,13 @@ impl RenderOnce for Button {
             refine,
         } = self;
         let look = Look::new(&theme, variant, size, disabled);
+        let config = MotionConfig::global(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "button-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (press, animating) = press_state.update(cx, |state, _| {
+            state.set_durations(config.fast, config.base);
             if reduce_motion {
                 state.rest(now);
                 return (0., false);

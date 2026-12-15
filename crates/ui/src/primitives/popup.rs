@@ -3,6 +3,8 @@
 use std::rc::Rc;
 use std::time::Instant;
 
+use std::time::Duration;
+
 use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
     Window, anchored, deferred, div, prelude::*, px,
@@ -92,11 +94,12 @@ impl RenderOnce for Popup {
             to: if open { 1. } else { 0. },
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (opacity, animating) = state.update(cx, |state, _| {
             if state.open != open {
-                state.from = popup_opacity(state.from, state.to, state.at, now);
+                state.from = popup_opacity(state.from, state.to, state.at, now, config.menu);
                 state.open = open;
                 state.to = if open { 1. } else { 0. };
                 state.at = now;
@@ -105,9 +108,9 @@ impl RenderOnce for Popup {
                 state.from = state.to;
                 return (state.to, false);
             }
-            let value = popup_opacity(state.from, state.to, state.at, now);
+            let value = popup_opacity(state.from, state.to, state.at, now, config.menu);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::MENU;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.menu;
             (value, animating)
         });
         if animating {
@@ -144,12 +147,16 @@ impl RenderOnce for Popup {
     }
 }
 
-fn popup_opacity(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn popup_opacity(from: f32, to: f32, at: Instant, now: Instant, duration: Duration) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::MENU.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * t
 }
 
@@ -160,8 +167,10 @@ mod tests {
     #[test]
     fn the_popup_fades_linearly() {
         let at = Instant::now();
-        assert_eq!(popup_opacity(0., 1., at, at), 0.);
-        assert!((popup_opacity(0., 1., at, at + motion::MENU / 2) - 0.5).abs() < 1e-6);
-        assert!((popup_opacity(0., 1., at, at + motion::MENU) - 1.).abs() < 1e-6);
+        assert_eq!(popup_opacity(0., 1., at, at, motion::MENU), 0.);
+        assert!(
+            (popup_opacity(0., 1., at, at + motion::MENU / 2, motion::MENU) - 0.5).abs() < 1e-6
+        );
+        assert!((popup_opacity(0., 1., at, at + motion::MENU, motion::MENU) - 1.).abs() < 1e-6);
     }
 }

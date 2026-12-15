@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::PressState;
+use crate::motion::{MotionConfig, PressState};
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
@@ -19,32 +19,37 @@ const PRESSED_SCALE: f32 = 0.96;
 pub type IconHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// A 32 px square icon button.
+///
+/// ```ignore
+/// IconButton::new("save", "\u{E74E}", "Save")
+///     .on_click(cx.listener(|this, _, _, cx| { ... }));
+/// ```
 #[derive(IntoElement)]
 pub struct IconButton {
     id: ElementId,
     glyph: SharedString,
-    label: Option<SharedString>,
+    label: SharedString,
     disabled: bool,
     on_click: Option<IconHandler>,
     refine: StyleRefinement,
 }
 
 impl IconButton {
-    pub fn new(id: impl Into<ElementId>, glyph: impl Into<SharedString>) -> Self {
+    /// Creates a 32 px icon button. `label` is the accessible name read by
+    /// screen readers.
+    pub fn new(
+        id: impl Into<ElementId>,
+        glyph: impl Into<SharedString>,
+        label: impl Into<SharedString>,
+    ) -> Self {
         Self {
             id: id.into(),
             glyph: glyph.into(),
-            label: None,
+            label: label.into(),
             disabled: false,
             on_click: None,
             refine: StyleRefinement::default(),
         }
-    }
-
-    /// The accessible name, read by screen readers. Give one to every icon-only button.
-    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
-        self.label = Some(label.into());
-        self
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
@@ -79,11 +84,13 @@ impl RenderOnce for IconButton {
             refine,
         } = self;
         let clickable = on_click.is_some() && !disabled;
+        let config = MotionConfig::global(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "icon-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (amount, animating) = press_state.update(cx, |state, _| {
+            state.set_durations(config.fast, config.base);
             if reduce_motion {
                 state.rest(now);
                 return (0., false);
@@ -106,6 +113,7 @@ impl RenderOnce for IconButton {
             .into_any_element();
 
         let mut button = ButtonBase::new(id)
+            .accessibility_label(label)
             .disabled(disabled)
             .focusable(clickable)
             .tab_stop(clickable)
@@ -120,9 +128,6 @@ impl RenderOnce for IconButton {
             } else {
                 theme.text_muted
             });
-        if let Some(label) = label {
-            button = button.accessibility_label(label);
-        }
         button = button.child(icon);
 
         if clickable {
@@ -167,6 +172,12 @@ mod tests {
 
     fn scale_for(amount: f32) -> f32 {
         1. - (1. - PRESSED_SCALE) * amount
+    }
+
+    #[test]
+    fn icon_button_keeps_its_accessible_label() {
+        let button = IconButton::new("save", "\u{E74E}", "Guardar");
+        assert_eq!(button.label, SharedString::new_static("Guardar"));
     }
 
     #[test]

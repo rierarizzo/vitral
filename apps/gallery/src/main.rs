@@ -396,7 +396,6 @@ impl Page {
 
 struct Gallery {
     page: Page,
-    theme_choice: usize,
     theme_combo: Entity<ComboBox>,
     nav_open: bool,
     nav_fraction: f32,
@@ -415,7 +414,6 @@ struct Gallery {
     toggle_button: bool,
     animations: bool,
     auto_save: bool,
-    combo_selected: usize,
     info_bar_open: bool,
     pips_page: usize,
     breadcrumb: usize,
@@ -526,12 +524,9 @@ impl Gallery {
                 .label("Framework")
                 .placeholder("Elige un framework")
                 .items(["WinUI 3", "Fluent 2", "GPUI", "Rust"])
-                .selected(0)
-                .on_select(move |ix, _, cx| {
-                    let _ = combo_gallery.update(cx, |this, cx| {
-                        this.combo_selected = ix;
-                        cx.notify();
-                    });
+                .initial_selected(Some(0))
+                .on_select(move |_, _, cx| {
+                    let _ = combo_gallery.update(cx, |_, cx| cx.notify());
                 })
         });
 
@@ -540,11 +535,10 @@ impl Gallery {
             ComboBox::new(cx)
                 .label("Tema de la aplicación")
                 .items(["Usar el tema del sistema", "Claro", "Oscuro"])
-                .selected(0)
+                .initial_selected(Some(0))
                 .width(px(236.))
                 .on_select(move |index, _, cx| {
                     let _ = theme_gallery.update(cx, |this, cx| {
-                        this.theme_choice = index;
                         this.apply_theme_choice(index, cx);
                     });
                 })
@@ -561,7 +555,6 @@ impl Gallery {
 
         Self {
             page: Page::Home,
-            theme_choice: 0,
             theme_combo,
             nav_open: true,
             nav_fraction: 1.,
@@ -580,7 +573,6 @@ impl Gallery {
             toggle_button: false,
             animations: true,
             auto_save: false,
-            combo_selected: 0,
             info_bar_open: true,
             pips_page: 1,
             breadcrumb: 2,
@@ -619,7 +611,6 @@ impl Gallery {
             2 => ThemeMode::Dark,
             _ => Theme::for_appearance(cx.window_appearance()).mode,
         };
-        self.theme_choice = index;
         theme::set_mode(cx, mode);
         cx.notify();
     }
@@ -684,10 +675,10 @@ impl Gallery {
                         ),
                 )
                 .child(
-                    ToggleSwitch::new("settings-animations", self.animations).on_change({
+                    ToggleSwitch::new("settings-animations").on(self.animations).on_change({
                         let gallery = cx.entity();
                         move |on, _, cx| {
-                            cx.set_reduce_motion(!on);
+                            motion::set_enabled(cx, on);
                             gallery.update(cx, |this, cx| {
                                 this.animations = on;
                                 cx.notify();
@@ -718,15 +709,21 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn nav_fraction_at(&self, now: Instant) -> f32 {
+    fn nav_fraction_at(&self, now: Instant, duration: std::time::Duration) -> f32 {
         let elapsed = now.saturating_duration_since(self.nav_at).as_secs_f32();
-        let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
+        let total = duration.as_secs_f32();
+        let t = if total <= 0. {
+            1.
+        } else {
+            (elapsed / total).clamp(0., 1.)
+        };
         self.nav_from + (self.nav_to - self.nav_from) * motion::ease_out_soft(t)
     }
 
     fn set_nav_open(&mut self, open: bool, cx: &mut Context<Self>) {
         let now = Instant::now();
-        let current = self.nav_fraction_at(now);
+        let duration = motion::MotionConfig::global(cx).base;
+        let current = self.nav_fraction_at(now, duration);
         self.nav_open = open;
         self.nav_from = current;
         self.nav_to = if open { 1. } else { 0. };
@@ -738,14 +735,19 @@ impl Gallery {
         self.set_nav_open(!self.nav_open, cx);
     }
 
-    fn advance_nav_fraction(&mut self, window: &mut Window, reduce_motion: bool) {
+    fn advance_nav_fraction(
+        &mut self,
+        window: &mut Window,
+        reduce_motion: bool,
+        duration: std::time::Duration,
+    ) {
         let now = Instant::now();
         if reduce_motion {
             self.nav_fraction = self.nav_to;
             return;
         }
-        self.nav_fraction = self.nav_fraction_at(now);
-        if now.saturating_duration_since(self.nav_at) < motion::BASE {
+        self.nav_fraction = self.nav_fraction_at(now, duration);
+        if now.saturating_duration_since(self.nav_at) < duration {
             window.request_animation_frame();
         }
     }
@@ -837,7 +839,7 @@ impl Gallery {
             .p(px(36.))
             .child(div().id("page").w_full().child(content).with_animation(
                 ("page-enter", self.page.index()),
-                motion::enter(),
+                motion::MotionConfig::global(cx).enter_animation(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
             ))
     }
@@ -1111,7 +1113,7 @@ impl Gallery {
             Page::RadioButton => self.radio_button_samples(theme, cx),
             Page::ToggleButton => self.toggle_button_samples(theme, cx),
             Page::HyperlinkButton => self.hyperlink_button_samples(theme, cx),
-            Page::ComboBox => self.combo_box_samples(theme),
+            Page::ComboBox => self.combo_box_samples(theme, cx),
             Page::InfoBar => self.info_bar_samples(theme, cx),
             Page::ProgressRing => self.progress_ring_samples(theme),
             Page::PipsPager => self.pips_pager_samples(theme, cx),
@@ -1227,12 +1229,13 @@ impl Gallery {
             .flex_col()
             .gap(px(12.))
             .child(
-                ToggleSwitch::new("animations", self.animations)
+                ToggleSwitch::new("animations")
+                    .on(self.animations)
                     .label("Animaciones")
                     .on_change({
                         let gallery = cx.entity();
                         move |on, _, cx| {
-                            cx.set_reduce_motion(!on);
+                            motion::set_enabled(cx, on);
                             gallery.update(cx, |this, cx| {
                                 this.animations = on;
                                 cx.notify();
@@ -1241,7 +1244,8 @@ impl Gallery {
                     }),
             )
             .child(
-                ToggleSwitch::new("autosave", self.auto_save)
+                ToggleSwitch::new("autosave")
+                    .on(self.auto_save)
                     .label("Guardado automático")
                     .on_change({
                         let gallery = cx.entity();
@@ -1311,15 +1315,13 @@ impl Gallery {
             .border_color(theme.line_strong)
             .bg(theme.card)
             .child(
-                IconButton::new("textbox-attach", "\u{E723}")
-                    .label("Adjuntar")
+                IconButton::new("textbox-attach", "\u{E723}", "Adjuntar")
                     .rounded(px(16.))
                     .on_click(|_, _, _| {}),
             )
             .child(div().flex_1().min_w_0().child(self.frameless.clone()))
             .child(
-                IconButton::new("textbox-emoji", "\u{E76E}")
-                    .label("Insertar emoji")
+                IconButton::new("textbox-emoji", "\u{E76E}", "Insertar emoji")
                     .rounded(px(16.))
                     .on_click(|_, _, _| {}),
             );
@@ -1945,8 +1947,7 @@ impl Gallery {
                     .border_b_1()
                     .border_color(theme.line)
                     .child(
-                        IconButton::new("demo-titlebar-toggle", "\u{E700}")
-                            .label("Alternar navegación")
+                        IconButton::new("demo-titlebar-toggle", "\u{E700}", "Alternar navegación")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.demo_nav_open = !this.demo_nav_open;
                                 cx.notify();
@@ -2021,7 +2022,8 @@ impl Gallery {
                     });
                 }
             });
-        let compact_toggle = ToggleSwitch::new("nav-compact", compact)
+        let compact_toggle = ToggleSwitch::new("nav-compact")
+            .on(compact)
             .label("Raíl 56 px")
             .on_change({
                 let gallery = cx.entity();
@@ -2104,7 +2106,7 @@ impl Gallery {
                     .child("Vista previa"),
             )
             .child(div().flex_1())
-            .child(IconButton::new("preview-menu", "\u{E712}").label("Más opciones"));
+            .child(IconButton::new("preview-menu", "\u{E712}", "Más opciones"));
 
         div()
             .child(example(theme, "Barra de título", preview))
@@ -2117,15 +2119,11 @@ impl Gallery {
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .child(IconButton::new("icon-nav", "\u{E700}").label("Navegación"))
-            .child(IconButton::new("icon-more", "\u{E712}").label("Más opciones"))
-            .child(IconButton::new("icon-save", "\u{E74E}").label("Guardar"))
-            .child(IconButton::new("icon-download", "\u{E896}").label("Descargar"))
-            .child(
-                IconButton::new("icon-disabled", "\u{E74E}")
-                    .label("Guardar")
-                    .disabled(true),
-            );
+            .child(IconButton::new("icon-nav", "\u{E700}", "Navegación"))
+            .child(IconButton::new("icon-more", "\u{E712}", "Más opciones"))
+            .child(IconButton::new("icon-save", "\u{E74E}", "Guardar"))
+            .child(IconButton::new("icon-download", "\u{E896}", "Descargar"))
+            .child(IconButton::new("icon-disabled", "\u{E74E}", "Guardar").disabled(true));
 
         div()
             .child(example(theme, "Botones de icono", buttons))
@@ -2242,18 +2240,20 @@ impl Gallery {
             .items_center()
             .gap(px(8.))
             .child(
-                ToggleButton::new("toggle-button-demo", "Negrita", checked).on_change(
-                    move |next, _, cx| {
+                ToggleButton::new("toggle-button-demo", "Negrita")
+                    .checked(checked)
+                    .on_change(move |next, _, cx| {
                         gallery.update(cx, |this, cx| {
                             this.toggle_button = next;
                             cx.notify();
                         });
-                    },
-                ),
+                    }),
             )
-            .child(ToggleButton::new("toggle-button-on", "Activado", true))
+            .child(ToggleButton::new("toggle-button-on", "Activado").checked(true))
             .child(
-                ToggleButton::new("toggle-button-disabled", "Deshabilitado", true).disabled(true),
+                ToggleButton::new("toggle-button-disabled", "Deshabilitado")
+                    .checked(true)
+                    .disabled(true),
             );
         div()
             .child(example(theme, "Botones alternables", row))
@@ -2290,9 +2290,15 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn combo_box_samples(&mut self, theme: &Theme) -> AnyElement {
+    fn combo_box_samples(&mut self, theme: &Theme, cx: &App) -> AnyElement {
         let labels = ["WinUI 3", "Fluent 2", "GPUI", "Rust"];
-        let selected = labels.get(self.combo_selected).copied().unwrap_or("—");
+        let selected = self
+            .combo
+            .read(cx)
+            .selected()
+            .and_then(|index| labels.get(index))
+            .copied()
+            .unwrap_or("—");
         let content = div()
             .flex()
             .flex_col()
@@ -2578,7 +2584,8 @@ impl Render for Gallery {
         let theme = *Theme::global(cx);
         // The content takes its final width at once; only the pane slides over it like a drawer,
         // so the controls grid lays out once per toggle instead of reflowing every frame.
-        self.advance_nav_fraction(window, cx.reduce_motion());
+        let motion_config = motion::MotionConfig::global(cx);
+        self.advance_nav_fraction(window, !motion_config.active(cx), motion_config.base);
         let nav_target_width = if self.nav_open { 248. } else { 48. };
         let nav_animated_width = 48. + (248. - 48.) * self.nav_fraction.clamp(0., 1.);
         let mut root = div()
@@ -2593,11 +2600,11 @@ impl Render for Gallery {
                 TitleBar::new("app-title-bar", "Vitral Gallery")
                     .subtitle(self.page.title())
                     .leading(
-                        IconButton::new("nav-toggle", "\u{E700}")
-                            .label("Alternar navegación")
-                            .on_click(cx.listener(|this, _, _, cx| {
+                        IconButton::new("nav-toggle", "\u{E700}", "Alternar navegación").on_click(
+                            cx.listener(|this, _, _, cx| {
                                 this.toggle_nav(cx);
-                            })),
+                            }),
+                        ),
                     )
                     .icon(app_mark(&theme))
                     .right_header(self.menu.clone()),

@@ -8,7 +8,7 @@
 //! [`SelectionIndicatorAnimation::Fade`]; both are axis-agnostic, so a tab bar
 //! can use them horizontally and a navigation pane vertically.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::motion;
 
@@ -28,6 +28,7 @@ pub enum SelectionIndicatorAnimation {
 
 /// The accent mark between two positions along one axis at `now`.
 /// `axis_len` clamps the mark inside the track.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn slide_rect(
     from_start: f32,
     from_len: f32,
@@ -36,12 +37,18 @@ pub(crate) fn slide_rect(
     at: Instant,
     now: Instant,
     axis_len: f32,
+    duration: Duration,
 ) -> (f32, f32) {
     if axis_len <= 0. {
         return (0., 0.);
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    let t = if total <= 0. {
+        1.
+    } else {
+        (elapsed / total).clamp(0., 1.)
+    };
     let eased = motion::ease_out_soft(t);
     let from_center = from_start + from_len / 2.;
     let to_center = to_start + to_len / 2.;
@@ -78,11 +85,38 @@ mod tests {
     #[test]
     fn slide_works_horizontally_and_vertically() {
         let at = Instant::now();
-        let horizontal = slide_rect(0., 16., 300., 16., at, at + motion::BASE, 400.);
+        let horizontal = slide_rect(
+            0.,
+            16.,
+            300.,
+            16.,
+            at,
+            at + motion::BASE,
+            400.,
+            motion::BASE,
+        );
         assert!((horizontal.0 - 300.).abs() < 1e-4 && (horizontal.1 - 16.).abs() < 1e-4);
-        let vertical = slide_rect(12., 16., 212., 16., at, at + motion::BASE, 300.);
+        let vertical = slide_rect(
+            12.,
+            16.,
+            212.,
+            16.,
+            at,
+            at + motion::BASE,
+            300.,
+            motion::BASE,
+        );
         assert!((vertical.0 - 212.).abs() < 1e-4 && (vertical.1 - 16.).abs() < 1e-4);
-        let mid = slide_rect(0., 16., 212., 16., at, at + motion::BASE / 2, 300.);
+        let mid = slide_rect(
+            0.,
+            16.,
+            212.,
+            16.,
+            at,
+            at + motion::BASE / 2,
+            300.,
+            motion::BASE,
+        );
         assert!(mid.0 > 0. && mid.0 < 212. && mid.1 > 16.);
     }
 

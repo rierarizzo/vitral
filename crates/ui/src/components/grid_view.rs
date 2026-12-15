@@ -71,6 +71,13 @@ impl GridViewItem {
 }
 
 /// A wrapping grid with selectable tiles.
+///
+/// Selection is controlled by the app through [`selected`](Self::selected) and
+/// uses [`ListViewSelectionMode`] intentionally: in WinUI, `GridView` and
+/// `ListView` share the same `ListViewBase` selection model. Indices are
+/// positions in `items` for the current render, including disabled tiles; map
+/// stable model ids to the current index before rendering when items are
+/// filtered or reordered.
 #[derive(IntoElement)]
 pub struct GridView {
     id: ElementId,
@@ -105,21 +112,27 @@ impl GridView {
         self
     }
 
+    /// Selects the tile at `selected`'s position in [`items`](Self::items), or
+    /// clears the selection with `None`.
     pub fn selected(mut self, selected: Option<usize>) -> Self {
         self.selected = selected;
         self
     }
 
+    /// Sets how many tiles may be selected, using WinUI's shared list selection mode.
     pub fn selection_mode(mut self, mode: ListViewSelectionMode) -> Self {
         self.selection_mode = mode;
         self
     }
 
+    /// Runs when the user selects a different tile, with its current index.
+    /// [`on_item_click`](Self::on_item_click) also runs after this when both are set.
     pub fn on_select(mut self, handler: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_select = Some(Rc::new(handler));
         self
     }
 
+    /// Runs when the user clicks or activates a tile, with its current index.
     pub fn on_item_click(
         mut self,
         handler: impl Fn(usize, &mut Window, &mut App) + 'static,
@@ -170,12 +183,13 @@ impl RenderOnce for GridView {
             .track_scroll(&handle)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
-                state.update(cx, |state, cx| {
+                let moved = state.update(cx, |state, cx| {
                     let GridScroll { handle, smooth } = state;
-                    if smooth.on_wheel(handle, event, window, cx) {
-                        window.on_next_frame(move |_, cx| cx.notify(view_id));
-                    }
+                    smooth.on_wheel(handle, event, window, cx)
                 });
+                if moved {
+                    cx.notify(view_id);
+                }
             });
 
         for (ix, item) in items.into_iter().enumerate() {

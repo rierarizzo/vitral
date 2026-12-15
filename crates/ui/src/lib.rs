@@ -15,6 +15,7 @@ pub mod theme;
 /// Call once, before opening a window.
 pub fn init(cx: &mut gpui::App) {
     theme::init(cx);
+    motion::init(cx);
     scroll::init(cx);
     cx.observe_keystrokes(|event, window, cx| {
         if event.action.is_some() {
@@ -54,6 +55,7 @@ pub mod prelude {
         SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance, SelectorBarItem, Slider,
         SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch, UniformGridLayout,
     };
+    pub use crate::motion::MotionConfig;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::theme::{DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, UiFont};
     pub use gpui::prelude::*;

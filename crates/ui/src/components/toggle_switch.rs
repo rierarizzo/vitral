@@ -26,6 +26,13 @@ struct ToggleState {
 pub type ToggleSwitchHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// A switch with an optional label.
+///
+/// ```ignore
+/// ToggleSwitch::new("animations")
+///     .on(true)
+///     .label("Animations")
+///     .on_change(cx.listener(|this, on, _, cx| { ... }));
+/// ```
 #[derive(IntoElement)]
 pub struct ToggleSwitch {
     id: ElementId,
@@ -37,15 +44,22 @@ pub struct ToggleSwitch {
 }
 
 impl ToggleSwitch {
-    pub fn new(id: impl Into<ElementId>, on: bool) -> Self {
+    /// Creates a switch that starts off. Set its initial state with [`on`](Self::on).
+    pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
-            on,
+            on: false,
             label: None,
             disabled: false,
             on_change: None,
             refine: StyleRefinement::default(),
         }
+    }
+
+    /// Sets the initial on/off state.
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
+        self
     }
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
@@ -87,11 +101,12 @@ impl RenderOnce for ToggleSwitch {
             to: if on { 1. } else { 0. },
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
             if state.on != on {
-                state.from = toggle_progress(state.from, state.to, state.at, now);
+                state.from = toggle_progress(state.from, state.to, state.at, now, config.base);
                 state.on = on;
                 state.to = if on { 1. } else { 0. };
                 state.at = now;
@@ -100,9 +115,9 @@ impl RenderOnce for ToggleSwitch {
                 state.from = state.to;
                 return (state.to, false);
             }
-            let value = toggle_progress(state.from, state.to, state.at, now);
+            let value = toggle_progress(state.from, state.to, state.at, now, config.base);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::BASE;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.base;
             (value, animating)
         });
         if animating {
@@ -177,12 +192,22 @@ impl RenderOnce for ToggleSwitch {
 }
 
 /// The switch progress between `from` and `to` at `now`, eased out.
-fn toggle_progress(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn toggle_progress(
+    from: f32,
+    to: f32,
+    at: Instant,
+    now: Instant,
+    duration: std::time::Duration,
+) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::BASE.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * motion::ease_out_soft(t)
 }
 
@@ -219,11 +244,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn new_switch_is_off_and_on_sets_the_state() {
+        assert!(!ToggleSwitch::new("switch").on);
+        assert!(ToggleSwitch::new("switch").on(true).on);
+    }
+
+    #[test]
     fn the_switch_eases_between_states() {
         let at = Instant::now();
-        assert_eq!(toggle_progress(0., 1., at, at), 0.);
-        let half = toggle_progress(0., 1., at, at + motion::BASE / 2);
+        assert_eq!(toggle_progress(0., 1., at, at, motion::BASE), 0.);
+        let half = toggle_progress(0., 1., at, at + motion::BASE / 2, motion::BASE);
         assert!(half > 0.5 && half < 1.);
-        assert!((toggle_progress(0., 1., at, at + motion::BASE) - 1.).abs() < 1e-6);
+        assert!((toggle_progress(0., 1., at, at + motion::BASE, motion::BASE) - 1.).abs() < 1e-6);
     }
 }

@@ -8,7 +8,7 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
-use crate::motion::PressState;
+use crate::motion::{MotionConfig, PressState};
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
@@ -66,11 +66,13 @@ impl RenderOnce for HyperlinkButton {
             on_click,
             refine,
         } = self;
+        let config = MotionConfig::global(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "link-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (press, animating) = press_state.update(cx, |state, _| {
+            state.set_durations(config.fast, config.base);
             if reduce_motion {
                 state.rest(now);
                 return (0., false);

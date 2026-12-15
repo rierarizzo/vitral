@@ -23,6 +23,12 @@ struct ToggleState {
 }
 
 /// A toggle button: a regular button whose checked state stays on.
+///
+/// ```ignore
+/// ToggleButton::new("bold", "Bold")
+///     .checked(self.bold)
+///     .on_change(cx.listener(|this, checked, _, cx| { ... }));
+/// ```
 #[derive(IntoElement)]
 pub struct ToggleButton {
     id: ElementId,
@@ -34,17 +40,20 @@ pub struct ToggleButton {
 }
 
 impl ToggleButton {
-    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, checked: bool) -> Self {
+    /// Creates an unchecked toggle button. Set its initial state with
+    /// [`checked`](Self::checked).
+    pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
             label: label.into(),
-            checked,
+            checked: false,
             disabled: false,
             on_change: None,
             refine: StyleRefinement::default(),
         }
     }
 
+    /// Sets the initial checked state.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
         self
@@ -85,11 +94,13 @@ impl RenderOnce for ToggleButton {
                 to: if checked { 1. } else { 0. },
                 at: Instant::now(),
             });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
             if state.checked != checked {
-                state.from = toggle_button_progress(state.from, state.to, state.at, now);
+                state.from =
+                    toggle_button_progress(state.from, state.to, state.at, now, config.fast);
                 state.checked = checked;
                 state.to = if checked { 1. } else { 0. };
                 state.at = now;
@@ -98,9 +109,9 @@ impl RenderOnce for ToggleButton {
                 state.from = state.to;
                 return (state.to, false);
             }
-            let value = toggle_button_progress(state.from, state.to, state.at, now);
+            let value = toggle_button_progress(state.from, state.to, state.at, now, config.fast);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
             (value, animating)
         });
         if animating {
@@ -156,12 +167,22 @@ impl RenderOnce for ToggleButton {
     }
 }
 
-fn toggle_button_progress(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn toggle_button_progress(
+    from: f32,
+    to: f32,
+    at: Instant,
+    now: Instant,
+    duration: std::time::Duration,
+) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * motion::ease_out_soft(t)
 }
 
@@ -170,11 +191,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn new_toggle_button_is_unchecked_and_checked_sets_the_state() {
+        assert!(!ToggleButton::new("toggle", "Bold").checked);
+        assert!(ToggleButton::new("toggle", "Bold").checked(true).checked);
+    }
+
+    #[test]
     fn the_toggle_button_eases_between_states() {
         let at = Instant::now();
-        assert_eq!(toggle_button_progress(0., 1., at, at), 0.);
-        let halfway = toggle_button_progress(0., 1., at, at + motion::FAST / 2);
+        assert_eq!(toggle_button_progress(0., 1., at, at, motion::FAST), 0.);
+        let halfway = toggle_button_progress(0., 1., at, at + motion::FAST / 2, motion::FAST);
         assert!(halfway > 0.5 && halfway < 1.);
-        assert!((toggle_button_progress(0., 1., at, at + motion::FAST) - 1.).abs() < 1e-6);
+        assert!(
+            (toggle_button_progress(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6
+        );
     }
 }

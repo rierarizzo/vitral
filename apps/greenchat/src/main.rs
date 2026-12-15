@@ -134,6 +134,7 @@ struct GreenChat {
 
 impl GreenChat {
     fn new(cx: &mut Context<Self>) -> Self {
+        let model = AppModel::new(local_time::now_minutes());
         let greenchat = cx.entity().downgrade();
         let search_entity = greenchat.clone();
         let search = cx.new(|cx| {
@@ -172,7 +173,7 @@ impl GreenChat {
             ComboBox::new(cx)
                 .label("Tema de la aplicación")
                 .items(["Usar el tema del sistema", "Claro", "Oscuro"])
-                .selected(0)
+                .initial_selected(Some(model.settings.selected_theme_index))
                 .width(px(236.))
                 .on_select(move |index, _, cx| {
                     let _ = greenchat.update(cx, |this, cx| {
@@ -184,7 +185,7 @@ impl GreenChat {
 
         let mode = Theme::global(cx).mode;
         Self {
-            model: AppModel::new(local_time::now_minutes()),
+            model,
             page: Page::Chats,
             nav_open: false,
             mode,
@@ -459,7 +460,7 @@ impl Render for GreenChat {
             .child(main_content)
             .with_animation(
                 ("greenchat-page-enter", self.page as usize),
-                motion::enter(),
+                motion::MotionConfig::global(cx).enter_animation(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
             );
 
@@ -1097,8 +1098,7 @@ impl GreenChat {
                     ),
             )
             .child(
-                IconButton::new("open-settings", "\u{E713}")
-                    .label("Abrir ajustes")
+                IconButton::new("open-settings", "\u{E713}", "Abrir ajustes")
                     .on_click(cx.listener(|this, _, _, cx| this.go_page(Page::Settings, cx))),
             );
 
@@ -1247,8 +1247,7 @@ impl GreenChat {
                     .items_center()
                     .gap(px(2.))
                     .child(
-                        IconButton::new("chat-voice-call", "\u{E717}")
-                            .label("Llamada de voz")
+                        IconButton::new("chat-voice-call", "\u{E717}", "Llamada de voz")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let name = this
                                     .model
@@ -1263,8 +1262,7 @@ impl GreenChat {
                             })),
                     )
                     .child(
-                        IconButton::new("chat-video-call", "\u{E714}")
-                            .label("Videollamada")
+                        IconButton::new("chat-video-call", "\u{E714}", "Videollamada")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let name = this
                                     .model
@@ -1279,8 +1277,7 @@ impl GreenChat {
                             })),
                     )
                     .child(
-                        IconButton::new("chat-info", "\u{E946}")
-                            .label("Información del chat")
+                        IconButton::new("chat-info", "\u{E946}", "Información del chat")
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 let at = click_point(event);
                                 this.overlay = Some(Overlay::Info(at));
@@ -1288,8 +1285,7 @@ impl GreenChat {
                             })),
                     )
                     .child(
-                        IconButton::new("chat-more", "\u{E712}")
-                            .label("Más opciones")
+                        IconButton::new("chat-more", "\u{E712}", "Más opciones")
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 let at = click_point(event);
                                 this.overlay = Some(Overlay::Menu(MenuKind::Conversation, at));
@@ -1380,15 +1376,13 @@ impl GreenChat {
             .border_color(colors.composer_border)
             .bg(colors.composer_bg)
             .child(
-                IconButton::new("composer-attach", "\u{E723}")
-                    .label("Adjuntar")
+                IconButton::new("composer-attach", "\u{E723}", "Adjuntar")
                     .rounded(px(16.))
                     .on_click(attach_at_handler),
             )
             .child(div().flex_1().min_w_0().child(self.composer.clone()))
             .child(
-                IconButton::new("composer-emoji", "\u{E76E}")
-                    .label("Insertar emoji")
+                IconButton::new("composer-emoji", "\u{E76E}", "Insertar emoji")
                     .rounded(px(16.))
                     .on_click(emoji_handler),
             );
@@ -1811,8 +1805,7 @@ impl GreenChat {
                         .items_center()
                         .gap(px(2.))
                         .child(
-                            IconButton::new(ElementId::Name(format!("{row_id}-voice").into()), "\u{E717}")
-                                .label(format!("Llamar a {}", call.name))
+                            IconButton::new(ElementId::Name(format!("{row_id}-voice").into()), "\u{E717}", format!("Llamar a {}", call.name))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.show_notice(
                                         "Modo demo",
@@ -1822,8 +1815,7 @@ impl GreenChat {
                                 })),
                         )
                         .child(
-                            IconButton::new(ElementId::Name(format!("{row_id}-video").into()), "\u{E714}")
-                                .label(format!("Videollamar a {}", call.name))
+                            IconButton::new(ElementId::Name(format!("{row_id}-video").into()), "\u{E714}", format!("Videollamar a {}", call.name))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.show_notice(
                                         "Modo demo",
@@ -2530,12 +2522,14 @@ impl GreenChat {
                 )
                 .child({
                     let settings_entity = settings_entity.clone();
-                    ToggleSwitch::new(id, checked).on_change(move |on, _, cx| {
-                        let _ = settings_entity.update(cx, |this, cx| {
-                            handler(&mut this.model.settings, on);
-                            cx.notify();
-                        });
-                    })
+                    ToggleSwitch::new(id)
+                        .on(checked)
+                        .on_change(move |on, _, cx| {
+                            let _ = settings_entity.update(cx, |this, cx| {
+                                handler(&mut this.model.settings, on);
+                                cx.notify();
+                            });
+                        })
                 });
             if !first {
                 row = row

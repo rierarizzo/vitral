@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::PressState;
+use crate::motion::{MotionConfig, PressState};
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
 use crate::theme::{self, Theme};
@@ -39,6 +39,7 @@ pub struct ComboBox {
 
 impl ComboBox {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let config = MotionConfig::global(cx);
         Self {
             focus: cx.focus_handle(),
             button_focus: cx.focus_handle().tab_stop(true),
@@ -53,7 +54,7 @@ impl ComboBox {
             width: px(220.),
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
-            press: PressState::new(),
+            press: PressState::from_config(config),
             on_select: None,
         }
     }
@@ -73,9 +74,17 @@ impl ComboBox {
         self
     }
 
-    pub fn selected(mut self, selected: usize) -> Self {
-        self.selected = Some(selected);
+    /// Sets the initial selected item. Builder order relative to
+    /// [`items`](Self::items) does not matter, and this does not run
+    /// [`on_select`](Self::on_select).
+    pub fn initial_selected(mut self, selected: Option<usize>) -> Self {
+        self.selected = selected;
         self
+    }
+
+    /// Returns the selected item, or `None` when nothing valid is selected.
+    pub fn selected(&self) -> Option<usize> {
+        normalize_selection(self.selected, self.items.len())
     }
 
     pub fn width(mut self, width: Pixels) -> Self {
@@ -93,9 +102,10 @@ impl ComboBox {
         self
     }
 
-    /// Replaces the selected item from app state.
+    /// Replaces the selected item from app state without running
+    /// [`on_select`](Self::on_select). An out-of-range index clears the selection.
     pub fn set_selected(&mut self, selected: Option<usize>, cx: &mut Context<Self>) {
-        self.selected = selected.filter(|ix| *ix < self.items.len());
+        self.selected = normalize_selection(selected, self.items.len());
         cx.notify();
     }
 
@@ -120,9 +130,7 @@ impl ComboBox {
     fn open_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.open = true;
         self.at = at;
-        self.highlighted = self
-            .selected
-            .filter(|ix| *ix < self.items.len())
+        self.highlighted = normalize_selection(self.selected, self.items.len())
             .or_else(|| (!self.items.is_empty()).then_some(0));
         if let Some(ix) = self.highlighted {
             self.scroll.scroll_to_item(ix);
@@ -134,8 +142,10 @@ impl ComboBox {
 
 impl Render for ComboBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let config = MotionConfig::global(cx);
+        self.press.set_durations(config.fast, config.base);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (press, press_animating) = if reduce_motion {
             self.press.rest(now);
             (0., false)
@@ -158,7 +168,8 @@ impl Render for ComboBox {
         let entity_id = cx.entity_id();
         let open = self.open;
         let width = self.width;
-        let selected_label = self.selected.and_then(|ix| self.items.get(ix)).cloned();
+        let selected = normalize_selection(self.selected, self.items.len());
+        let selected_label = selected.and_then(|ix| self.items.get(ix)).cloned();
         let display = selected_label
             .clone()
             .unwrap_or_else(|| self.placeholder.clone());
@@ -345,7 +356,7 @@ impl ComboBox {
             });
 
         let highlighted = self.highlighted;
-        let selected = self.selected;
+        let selected = normalize_selection(self.selected, self.items.len());
         for (ix, item) in self.items.iter().enumerate() {
             let is_selected = selected == Some(ix);
             let handler = cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -392,6 +403,10 @@ impl ComboBox {
     }
 }
 
+fn normalize_selection(selected: Option<usize>, item_count: usize) -> Option<usize> {
+    selected.filter(|index| *index < item_count)
+}
+
 fn next_highlight(current: Option<usize>, count: usize, forward: bool) -> Option<usize> {
     if count == 0 {
         return None;
@@ -412,6 +427,14 @@ fn next_highlight(current: Option<usize>, count: usize, forward: bool) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selection_is_none_a_valid_index_or_cleared() {
+        assert_eq!(normalize_selection(None, 3), None);
+        assert_eq!(normalize_selection(Some(2), 3), Some(2));
+        assert_eq!(normalize_selection(Some(3), 3), None);
+        assert_eq!(normalize_selection(Some(0), 0), None);
+    }
 
     #[test]
     fn arrows_move_and_wrap_the_combo_highlight() {

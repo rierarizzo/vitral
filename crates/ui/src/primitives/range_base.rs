@@ -135,8 +135,9 @@ impl RenderOnce for RangeBase {
             to: value,
             at: Instant::now(),
         });
+        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = cx.reduce_motion();
+        let reduce_motion = !config.active(cx);
         let (shown_value, animating) = state.update(cx, |state, _| {
             if reduce_motion || dragging_now {
                 state.from = value;
@@ -145,13 +146,13 @@ impl RenderOnce for RangeBase {
                 return (value, false);
             }
             if state.to != value {
-                state.from = range_value(state.from, state.to, state.at, now);
+                state.from = range_value(state.from, state.to, state.at, now, config.fast);
                 state.to = value;
                 state.at = now;
             }
-            let shown = range_value(state.from, state.to, state.at, now);
+            let shown = range_value(state.from, state.to, state.at, now, config.fast);
             let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < motion::FAST;
+                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
             (shown, animating)
         });
         if animating {
@@ -312,12 +313,22 @@ impl RenderOnce for RangeBase {
 }
 
 /// The eased range value between `from` and `to` at `now`.
-fn range_value(from: f32, to: f32, at: Instant, now: Instant) -> f32 {
+fn range_value(
+    from: f32,
+    to: f32,
+    at: Instant,
+    now: Instant,
+    duration: std::time::Duration,
+) -> f32 {
     if from == to {
         return to;
     }
     let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let t = (elapsed / motion::FAST.as_secs_f32()).clamp(0., 1.);
+    let total = duration.as_secs_f32();
+    if total <= 0. {
+        return to;
+    }
+    let t = (elapsed / total).clamp(0., 1.);
     from + (to - from) * motion::ease_out(t)
 }
 
@@ -349,9 +360,9 @@ mod tests {
     #[test]
     fn keyboard_steps_ease_between_values() {
         let at = Instant::now();
-        assert_eq!(range_value(0.5, 0.51, at, at), 0.5);
-        let half = range_value(0.5, 0.51, at, at + motion::FAST / 2);
+        assert_eq!(range_value(0.5, 0.51, at, at, motion::FAST), 0.5);
+        let half = range_value(0.5, 0.51, at, at + motion::FAST / 2, motion::FAST);
         assert!(half > 0.5 && half < 0.51);
-        assert!((range_value(0.5, 0.51, at, at + motion::FAST) - 0.51).abs() < 1e-6);
+        assert!((range_value(0.5, 0.51, at, at + motion::FAST, motion::FAST) - 0.51).abs() < 1e-6);
     }
 }

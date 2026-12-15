@@ -82,12 +82,13 @@ impl RenderOnce for ScrollViewer {
             .track_scroll(&handle)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = scroll_state.clone();
-                state.update(cx, |state, cx| {
+                let moved = state.update(cx, |state, cx| {
                     let ViewportState { handle, smooth } = state;
-                    if smooth.on_wheel(handle, event, window, cx) {
-                        window.on_next_frame(move |_, cx| cx.notify(view_id));
-                    }
+                    smooth.on_wheel(handle, event, window, cx)
                 });
+                if moved {
+                    cx.notify(view_id);
+                }
             })
             .children(children);
         let mut root = div()
