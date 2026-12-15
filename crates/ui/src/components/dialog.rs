@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui::{
     AnimationExt as _, AnyElement, App, ElementId, FontWeight, IntoElement, MouseButton,
     ParentElement, Pixels, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window,
-    deferred, div, prelude::*, px, rgba,
+    deferred, div, prelude::*, px,
 };
 
 use crate::components::Button;
@@ -155,7 +155,7 @@ impl RenderOnce for Dialog {
             .flex()
             .items_center()
             .justify_center()
-            .bg(rgba(0x00000066))
+            .bg(theme.scrim)
             .occlude()
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 if let Some(handler) = &dismiss_scrim {

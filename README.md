@@ -78,8 +78,23 @@ and `ComboBox` are views (`cx.new(|cx| TextBox::new(cx, "Search"))`).
 
 Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
 `ToggleButton`, `RangeBase`, `Popup`) and back the controls in
-`vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`;
-`theme::set_mode` switches light and dark palettes. `motion` defines `FAST` (120 ms), `MENU` (80 ms) and `BASE`
+`vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`.
+
+Customize light and dark together from Vitral's defaults; any token you leave
+untouched keeps its built-in color:
+
+```rust
+use vitral_ui::gpui::rgb;
+use vitral_ui::theme::ThemeBuilder;
+
+ThemeBuilder::new()
+    .light(|theme| theme.accent = rgb(0x0c7a63))
+    .dark(|theme| theme.accent = rgb(0x6ad9bf))
+    .apply(cx);
+```
+
+`ThemeBuilder` installs both palettes, and `theme::set_mode` switches between
+them without discarding them. `motion` defines `FAST` (120 ms), `MENU` (80 ms) and `BASE`
 (180 ms), and `cx.set_reduce_motion(true)` disables animations. Use `.ui_font()`
 on the app root and `.display_font()` for headings; `FontIcon` uses Segoe
 Fluent Icons.
@@ -96,7 +111,7 @@ Fluent Icons.
 | `HyperlinkButton` | Inline text link with focus and press feedback. |
 | `Slider` | Horizontal slider. |
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
-| `TextBox` | Single-line input with IME, selection and clipboard support. |
+| `TextBox` | Single-line input with IME, selection and clipboard support; `frameless()` and `height()` for embedded fields. |
 | `ComboBox` | Drop-down single-choice list with keyboard navigation. |
 | `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; selection uses `indicator_animation(SelectionIndicatorAnimation::Slide | Fade)`. |
 | `PipsPager` | Compact page dots with an animated active pip. |

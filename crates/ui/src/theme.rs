@@ -36,6 +36,8 @@ pub struct Theme {
     pub layer: Rgba,
     /// The fill of a card on the page layer.
     pub card: Rgba,
+    /// The dimming layer behind a modal dialog.
+    pub scrim: Rgba,
     /// Menus, dialogs and tooltips that float above the window.
     pub overlay: Rgba,
     pub text: Rgba,
@@ -102,6 +104,7 @@ impl Theme {
             surface: rgba(0x00000000),
             layer: rgba(0xffffff70),
             card: rgba(0xffffffd9),
+            scrim: rgba(0x00000066),
             overlay: rgb(0xfffcfa),
             text: rgb(0x1c2026),
             text_muted: rgba(0x1c2026c2),
@@ -136,6 +139,7 @@ impl Theme {
             surface: rgba(0x00000000),
             layer: rgba(0xffffff0a),
             card: rgba(0xffffff12),
+            scrim: rgba(0x00000066),
             overlay: rgb(0x2a2a2a),
             text: rgb(0xf2f2f2),
             text_muted: rgba(0xf2f2f2c7),
@@ -161,6 +165,116 @@ impl Theme {
             segment_track: rgba(0x00000040),
             segment_thumb: rgb(0x3a3a3a),
         }
+    }
+}
+
+/// Both palettes installed together so custom themes survive light/dark switches.
+#[derive(Clone, Copy, Debug)]
+pub struct ThemeSet {
+    light: Theme,
+    dark: Theme,
+}
+
+impl Default for ThemeSet {
+    fn default() -> Self {
+        Self {
+            light: Theme::light(),
+            dark: Theme::dark(),
+        }
+    }
+}
+
+impl Global for ThemeSet {}
+
+impl ThemeSet {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn light(&self) -> Theme {
+        self.light
+    }
+
+    pub fn dark(&self) -> Theme {
+        self.dark
+    }
+
+    pub fn for_mode(&self, mode: ThemeMode) -> Theme {
+        match mode {
+            ThemeMode::Light => self.light,
+            ThemeMode::Dark => self.dark,
+        }
+    }
+
+    /// Installs both palettes and activates the one matching Windows.
+    pub fn apply(self, cx: &mut App) -> ThemeMode {
+        let mode = Theme::for_appearance(cx.window_appearance()).mode;
+        cx.set_global(self);
+        cx.set_global(self.for_mode(mode));
+        mode
+    }
+
+    /// Installs both palettes and activates `mode`.
+    pub fn apply_mode(self, cx: &mut App, mode: ThemeMode) {
+        cx.set_global(self);
+        cx.set_global(self.for_mode(mode));
+    }
+}
+
+/// Builds a light/dark pair on top of Vitral's default colors.
+///
+/// ```ignore
+/// use vitral_ui::gpui::rgb;
+/// use vitral_ui::theme::ThemeBuilder;
+///
+/// ThemeBuilder::new()
+///     .light(|theme| theme.accent = rgb(0x0c7a63))
+///     .dark(|theme| theme.accent = rgb(0x6ad9bf))
+///     .apply(cx);
+/// ```
+#[derive(Clone, Copy, Debug)]
+pub struct ThemeBuilder {
+    light: Theme,
+    dark: Theme,
+}
+
+impl Default for ThemeBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ThemeBuilder {
+    /// Starts from Vitral's default light and dark palettes.
+    pub fn new() -> Self {
+        Self {
+            light: Theme::light(),
+            dark: Theme::dark(),
+        }
+    }
+
+    /// Customizes tokens used in light mode; everything else keeps Vitral's defaults.
+    pub fn light(mut self, customize: impl FnOnce(&mut Theme)) -> Self {
+        customize(&mut self.light);
+        self
+    }
+
+    /// Customizes tokens used in dark mode; everything else keeps Vitral's defaults.
+    pub fn dark(mut self, customize: impl FnOnce(&mut Theme)) -> Self {
+        customize(&mut self.dark);
+        self
+    }
+
+    pub fn build(self) -> ThemeSet {
+        ThemeSet {
+            light: self.light,
+            dark: self.dark,
+        }
+    }
+
+    /// Installs the pair and activates the mode matching Windows.
+    pub fn apply(self, cx: &mut App) -> ThemeMode {
+        self.build().apply(cx)
     }
 }
 
@@ -252,12 +366,18 @@ impl<T: Styled> DisplayFont for T {}
 /// Installs the palette that matches the current Windows appearance.
 pub fn init(cx: &mut App) {
     let appearance = cx.window_appearance();
-    cx.set_global(Theme::for_appearance(appearance));
+    let mode = Theme::for_appearance(appearance).mode;
+    cx.set_global(ThemeSet::default());
+    cx.set_global(Theme::for_mode(mode));
 }
 
-/// Replaces the global theme.
+/// Replaces the active palette, preserving a custom [`ThemeSet`] when installed.
 pub fn set_mode(cx: &mut App, mode: ThemeMode) {
-    cx.set_global(Theme::for_mode(mode));
+    let theme = cx
+        .try_global::<ThemeSet>()
+        .map(|set| set.for_mode(mode))
+        .unwrap_or_else(|| Theme::for_mode(mode));
+    cx.set_global(theme);
 }
 
 /// Mixes two colors: `t` 0 gives `a`, 1 gives `b`. Values outside 0..1 are clamped.
@@ -337,6 +457,22 @@ mod tests {
             assert_eq!(color.r, color.g);
             assert_eq!(color.g, color.b);
         }
+    }
+
+    #[test]
+    fn builder_keeps_defaults_and_customizes_both_modes() {
+        let set = ThemeBuilder::new()
+            .light(|theme| theme.accent = rgb(0x112233))
+            .dark(|theme| theme.accent = rgb(0x445566))
+            .build();
+        assert_eq!(set.light().accent, rgb(0x112233));
+        assert_eq!(set.dark().accent, rgb(0x445566));
+        assert_eq!(set.light().background, Theme::light().background);
+
+        let untouched = ThemeBuilder::new().build();
+        assert_eq!(untouched.light().accent, Theme::light().accent);
+        assert_eq!(untouched.dark().accent, Theme::dark().accent);
+        assert_eq!(untouched.light().scrim, Theme::light().scrim);
     }
 
     #[test]

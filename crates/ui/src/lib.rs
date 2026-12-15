@@ -52,7 +52,7 @@ pub mod prelude {
         Slider, SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch,
     };
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
-    pub use crate::theme::{DisplayFont, Theme, ThemeMode, UiFont};
+    pub use crate::theme::{DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, UiFont};
     pub use gpui::prelude::*;
 }
 
