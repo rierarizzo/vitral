@@ -455,8 +455,19 @@ fn nav_item(page: Page, selected: bool, gallery: &WeakEntity<Gallery>) -> Naviga
         })
 }
 
+// 220 keeps three columns at the expanded pane width and lets the fourth
+// column join early during collapse, matching WinUI Gallery's card ratio.
+const TILE_WIDTH: f32 = 220.;
+const TILE_HEIGHT: f32 = 142.;
+
 struct ControlGrid {
     gallery: WeakEntity<Gallery>,
+}
+
+impl ControlGrid {
+    fn new(gallery: WeakEntity<Gallery>) -> Self {
+        Self { gallery }
+    }
 }
 
 impl Render for ControlGrid {
@@ -561,9 +572,7 @@ impl Gallery {
             gallery: gallery.clone(),
         });
         let window_width = window.bounds().size.width;
-        let controls_grid = cx.new(|_| ControlGrid {
-            gallery: gallery.clone(),
-        });
+        let controls_grid = cx.new(|_| ControlGrid::new(gallery.clone()));
         let menu = cx.new(|cx| {
             let toggle_nav = gallery.clone();
             let settings = gallery.clone();
@@ -3080,7 +3089,11 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
         )
 }
 
-fn control_tile(theme: &Theme, page: Page, gallery: &WeakEntity<Gallery>) -> impl IntoElement {
+fn control_tile(
+    theme: &Theme,
+    page: Page,
+    gallery: &WeakEntity<Gallery>,
+) -> gpui::Stateful<gpui::Div> {
     let gallery = gallery.clone();
     div()
         .id(("tile", page.index()))
@@ -3093,8 +3106,8 @@ fn control_tile(theme: &Theme, page: Page, gallery: &WeakEntity<Gallery>) -> imp
         .flex_col()
         .justify_between()
         .gap(spacing::M)
-        .w(px(232.))
-        .h(px(142.))
+        .w(px(TILE_WIDTH))
+        .h(px(TILE_HEIGHT))
         .p(spacing::L)
         .rounded(px(8.))
         .border_1()
