@@ -93,10 +93,18 @@ impl From<MenuFlyoutSeparator> for MenuFlyoutItem {
 
 struct MenuState {
     focus: FocusHandle,
+    previous_focus: Option<FocusHandle>,
     highlighted: Option<usize>,
     scroll: ScrollHandle,
     smooth: SmoothScroll,
     was_open: bool,
+}
+
+fn restore_menu_focus(state: &gpui::Entity<MenuState>, window: &mut Window, cx: &mut App) {
+    let previous = state.update(cx, |state, _| state.previous_focus.take());
+    if let Some(previous) = previous {
+        window.focus(&previous, cx);
+    }
 }
 
 /// A controlled menu painted above the window at a point.
@@ -187,6 +195,7 @@ impl RenderOnce for MenuFlyout {
         let theme = *Theme::global(cx);
         let state = window.use_keyed_state((id.clone(), "menu-state"), cx, |_, cx| MenuState {
             focus: cx.focus_handle(),
+            previous_focus: None,
             highlighted: None,
             scroll: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
@@ -198,23 +207,30 @@ impl RenderOnce for MenuFlyout {
         });
         let enabled: Vec<bool> = items.iter().map(MenuFlyoutItem::is_enabled).collect();
         let first = step_highlight(&enabled, None, true);
-        let opened = state.update(cx, |state, _| {
-            let opening = open && !state.was_open;
-            if opening {
+        let was_open = state.read(cx).was_open;
+        let opening = open && !was_open;
+        let closing = !open && was_open;
+        let focus = state.read(cx).focus.clone();
+        if opening {
+            let previous_focus = window.focused(cx);
+            state.update(cx, |state, _| {
+                state.was_open = true;
+                state.previous_focus = previous_focus;
                 state.highlighted = first;
                 state.scroll.scroll_to_item(0);
-            } else if !open {
+            });
+            window.focus(&focus, cx);
+        } else if closing {
+            state.update(cx, |state, _| {
+                state.was_open = false;
                 state.highlighted = None;
-            }
-            state.was_open = open;
-            opening
-        });
-        let focus = state.read(cx).focus.clone();
+            });
+            restore_menu_focus(&state, window, cx);
+        } else if !open {
+            state.update(cx, |state, _| state.highlighted = None);
+        }
         let scroll = state.read(cx).scroll.clone();
         let highlighted = state.read(cx).highlighted;
-        if opened {
-            window.focus(&focus, cx);
-        }
 
         let max_height = window.bounds().size.height - px(16.);
         let line = theme.line;
@@ -263,6 +279,7 @@ impl RenderOnce for MenuFlyout {
                     "escape" => {
                         cx.stop_propagation();
                         if let Some(handler) = &dismiss_for_keys {
+                            restore_menu_focus(&state_for_keys, window, cx);
                             handler(window, cx);
                         }
                     }
@@ -285,6 +302,9 @@ impl RenderOnce for MenuFlyout {
                             .filter(|item| item.is_enabled())
                             .and_then(|item| item.on_click.clone());
                         cx.stop_propagation();
+                        if dismiss_for_keys.is_some() || handler.is_some() {
+                            restore_menu_focus(&state_for_keys, window, cx);
+                        }
                         if let Some(dismiss) = &dismiss_for_keys {
                             dismiss(window, cx);
                         }
@@ -295,6 +315,7 @@ impl RenderOnce for MenuFlyout {
                     "tab" => {
                         cx.stop_propagation();
                         if let Some(dismiss) = &dismiss_for_keys {
+                            restore_menu_focus(&state_for_keys, window, cx);
                             dismiss(window, cx);
                         }
                     }
@@ -315,6 +336,7 @@ impl RenderOnce for MenuFlyout {
             let icon = item.icon;
             let handler = item.on_click.clone();
             let dismiss = on_dismiss.clone();
+            let row_state = state.clone();
             let mut row = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
                 .role(Role::MenuItem)
                 .accessibility_label(label.clone())
@@ -339,6 +361,9 @@ impl RenderOnce for MenuFlyout {
                     row.cursor_pointer()
                         .hover(move |row| row.bg(hover))
                         .on_click(move |event, window, cx| {
+                            if dismiss.is_some() || handler.is_some() {
+                                restore_menu_focus(&row_state, window, cx);
+                            }
                             if let Some(dismiss) = &dismiss {
                                 dismiss(window, cx);
                             }
@@ -361,7 +386,11 @@ impl RenderOnce for MenuFlyout {
             .offset(offset)
             .content(menu);
         if let Some(handler) = on_dismiss {
-            popup = popup.on_dismiss(move |window, cx| handler(window, cx));
+            let dismiss_state = state.clone();
+            popup = popup.on_dismiss(move |window, cx| {
+                restore_menu_focus(&dismiss_state, window, cx);
+                handler(window, cx);
+            });
         }
         popup.into_any_element()
     }

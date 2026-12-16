@@ -4,8 +4,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, Pixels,
-    RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, deferred, div, prelude::*, px,
+    AnyElement, App, ElementId, Entity, FocusHandle, FontWeight, IntoElement, MouseButton,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window,
+    deferred, div, prelude::*, px,
 };
 
 use crate::components::Button;
@@ -30,6 +31,34 @@ pub type DialogActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 struct DialogState {
     transition: motion::Transition,
+    focus: FocusHandle,
+    previous_focus: Option<FocusHandle>,
+    was_open: bool,
+}
+
+fn default_action_available(
+    button: ContentDialogButton,
+    has_primary: bool,
+    has_secondary: bool,
+    has_close: bool,
+    has_standard_buttons: bool,
+) -> Option<ContentDialogButton> {
+    if !has_standard_buttons {
+        return None;
+    }
+    match button {
+        ContentDialogButton::Primary if has_primary => Some(button),
+        ContentDialogButton::Secondary if has_secondary => Some(button),
+        ContentDialogButton::Close if has_close => Some(button),
+        _ => None,
+    }
+}
+
+fn restore_focus(state: &Entity<DialogState>, window: &mut Window, cx: &mut App) {
+    let previous = state.update(cx, |state, _| state.previous_focus.take());
+    if let Some(previous) = previous {
+        window.focus(&previous, cx);
+    }
 }
 
 /// A controlled modal dialog painted above the window.
@@ -160,9 +189,25 @@ impl RenderOnce for ContentDialog {
         } = self;
         let m = motion::Motion::from_app(cx);
         let state =
-            window.use_keyed_state((id.clone(), "dialog-presence"), cx, |_, _| DialogState {
+            window.use_keyed_state((id.clone(), "dialog-presence"), cx, |_, cx| DialogState {
                 transition: motion::Transition::new(if open { 1. } else { 0. }),
+                focus: cx.focus_handle(),
+                previous_focus: None,
+                was_open: false,
             });
+        let was_open = state.read(cx).was_open;
+        let dialog_focus = state.read(cx).focus.clone();
+        if open && !was_open {
+            let previous_focus = window.focused(cx);
+            state.update(cx, |state, _| {
+                state.was_open = true;
+                state.previous_focus = previous_focus;
+            });
+            window.focus(&dialog_focus, cx);
+        } else if !open && was_open {
+            state.update(cx, |state, _| state.was_open = false);
+            restore_focus(&state, window, cx);
+        }
         let now = Instant::now();
         let easing: fn(f32) -> f32 = if open {
             motion::ease_out
@@ -181,6 +226,10 @@ impl RenderOnce for ContentDialog {
             return div().into_any_element();
         }
 
+        let standard_buttons = footer.is_none();
+        let has_primary = primary_label.is_some();
+        let has_secondary = secondary_label.is_some();
+        let has_close = close_label.is_some();
         let dismiss_scrim = on_dismiss.clone();
         let mut footer_row = footer.or_else(|| {
             let has_buttons =
@@ -208,6 +257,7 @@ impl RenderOnce for ContentDialog {
             }
             if let Some(label) = close_label {
                 let dismiss = on_dismiss.clone();
+                let close_state = state.clone();
                 let accent = default_button == ContentDialogButton::Close;
                 row = row.child(
                     Button::new((id.clone(), "close"), label)
@@ -218,6 +268,7 @@ impl RenderOnce for ContentDialog {
                         })
                         .on_click(move |_, window, cx| {
                             if let Some(handler) = &dismiss {
+                                restore_focus(&close_state, window, cx);
                                 handler(window, cx);
                             }
                         }),
@@ -244,6 +295,12 @@ impl RenderOnce for ContentDialog {
             Some(row.into_any_element())
         });
 
+        let card_focus = dialog_focus.clone();
+        let key_focus = dialog_focus;
+        let key_state = state.clone();
+        let key_primary = on_primary.clone();
+        let key_secondary = on_secondary.clone();
+        let key_dismiss = on_dismiss.clone();
         let mut card = div()
             .id((id.clone(), "surface"))
             .role(Role::Dialog)
@@ -262,8 +319,68 @@ impl RenderOnce for ContentDialog {
             .opacity(presence)
             .relative()
             .top(px((1. - presence) * 8.))
-            .when(open, |card| {
-                card.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .when(open, move |card| {
+                card.track_focus(&card_focus)
+                    .focusable()
+                    .tab_stop(false)
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_key_down(move |event, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        match key {
+                            "escape" => {
+                                cx.stop_propagation();
+                                if let Some(handler) = &key_dismiss {
+                                    restore_focus(&key_state, window, cx);
+                                    handler(window, cx);
+                                }
+                            }
+                            "enter" if key_focus.is_focused(window) => {
+                                cx.stop_propagation();
+                                let action = default_action_available(
+                                    default_button,
+                                    has_primary,
+                                    has_secondary,
+                                    has_close,
+                                    standard_buttons,
+                                );
+                                match action {
+                                    Some(ContentDialogButton::Primary) => {
+                                        if let Some(handler) = &key_primary {
+                                            handler(window, cx);
+                                        }
+                                    }
+                                    Some(ContentDialogButton::Secondary) => {
+                                        if let Some(handler) = &key_secondary {
+                                            handler(window, cx);
+                                        }
+                                    }
+                                    Some(ContentDialogButton::Close) => {
+                                        if let Some(handler) = &key_dismiss {
+                                            restore_focus(&key_state, window, cx);
+                                            handler(window, cx);
+                                        }
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            "tab" => {
+                                cx.stop_propagation();
+                                if event.keystroke.modifiers.shift {
+                                    window.focus_prev(cx);
+                                } else {
+                                    window.focus_next(cx);
+                                }
+                                let inside = window
+                                    .focused(cx)
+                                    .is_some_and(|focused| key_focus.contains(&focused, window));
+                                if !inside {
+                                    window.focus(&key_focus, cx);
+                                    window.focus_next(cx);
+                                }
+                            }
+                            _ => {}
+                        }
+                    })
             })
             .child(
                 div()
@@ -289,10 +406,12 @@ impl RenderOnce for ContentDialog {
             .bg(theme.scrim)
             .opacity(presence);
         if open {
+            let dismiss_state = state.clone();
             scrim = scrim
                 .occlude()
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     if let Some(handler) = &dismiss_scrim {
+                        restore_focus(&dismiss_state, window, cx);
                         handler(window, cx);
                     }
                 });
@@ -300,5 +419,30 @@ impl RenderOnce for ContentDialog {
         let scrim = scrim.child(card).into_any_element();
 
         deferred(scrim).with_priority(200).into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_action_requires_its_button() {
+        assert_eq!(
+            default_action_available(ContentDialogButton::Primary, true, true, true, true),
+            Some(ContentDialogButton::Primary)
+        );
+        assert_eq!(
+            default_action_available(ContentDialogButton::Primary, false, true, true, true),
+            None
+        );
+        assert_eq!(
+            default_action_available(ContentDialogButton::Primary, true, true, true, false),
+            None
+        );
+        assert_eq!(
+            default_action_available(ContentDialogButton::None, true, true, true, true),
+            None
+        );
     }
 }

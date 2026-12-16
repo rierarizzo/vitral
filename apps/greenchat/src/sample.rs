@@ -73,8 +73,8 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: Some("Lanzamiento: jueves 18 a las 10:00 h · revisad el checklist antes del miércoles.".to_string()),
             messages: vec![
-                incoming_at("Equipo, ya subí la última ronda de pantallas a Figma. ¿Le damos una vuelta juntos?", yesterday(17, 42), "Mateo"),
-                outgoing_at("Justo iba a escribirte. Voy a mirar el flujo de conversación ahora mismo.", yesterday(17, 45), MessageStatus::Read),
+                incoming("Equipo, ya subí la última ronda de pantallas a Figma. ¿Le damos una vuelta juntos?", yesterday(17, 42), "Mateo"),
+                outgoing("Justo iba a escribirte. Voy a mirar el flujo de conversación ahora mismo.", yesterday(17, 45), MessageStatus::Read),
                 incoming("Yo reviso la parte de accesibilidad y os dejo notas antes de comer.", yesterday(17, 47), "Lucía")
                     .with_reply("Valeria", "Justo iba a escribirte…"),
                 image(true, "Samples/moodboard.png", "Moodboard final · jade, arena y coral", ago(31), MessageStatus::Read),
@@ -83,7 +83,7 @@ pub fn chats(now: i64) -> Vec<Chat> {
                 incoming("Te dejé los últimos ajustes en Figma, sobre todo el espaciado de las burbujas.", ago(10), "Mateo")
                     .with_reply("Valeria", "Moodboard final · jade, arena y coral"),
                 voice(true, "0:14", ago(6), MessageStatus::Read),
-                incoming_at("¿Lo vemos en una llamada rápida a las 12?", ago(2), "Mateo"),
+                incoming("¿Lo vemos en una llamada rápida a las 12?", ago(2), "Mateo"),
             ],
             is_typing: false,
         },
@@ -131,11 +131,11 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 3,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("¿Alguien sabe a qué hora llega el domingo?", yesterday(20, 15), "Mamá"),
+                incoming("¿Alguien sabe a qué hora llega el domingo?", yesterday(20, 15), "Mamá"),
                 outgoing("Yo llego sobre las 13:00, llevo el postre.", yesterday(20, 22), MessageStatus::Read),
-                incoming_at("Perfecto, yo me encargo de la comida.", ago(48), "Papá"),
-                incoming_at("No olvides llamar a la abuela, que la semana pasada no pudo venir.", ago(46), "Mamá"),
-                incoming_at("Y decidme si lleváis a alguien más para poner la mesa 🍽️", ago(44), "Mamá"),
+                incoming("Perfecto, yo me encargo de la comida.", ago(48), "Papá"),
+                incoming("No olvides llamar a la abuela, que la semana pasada no pudo venir.", ago(46), "Mamá"),
+                incoming("Y decidme si lleváis a alguien más para poner la mesa 🍽️", ago(44), "Mamá"),
             ],
             is_typing: false,
         },
@@ -155,10 +155,10 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("¿Viste el último ajuste del onboarding?", yesterday(21, 2), ""),
+                incoming("¿Viste el último ajuste del onboarding?", yesterday(21, 2), ""),
                 outgoing("Sí, queda mucho más limpio. Solo cambiaría el texto del botón.", yesterday(21, 8), MessageStatus::Read),
                 voice(false, "0:22", yesterday(21, 10), MessageStatus::Read),
-                incoming_at("Jajaja, totalmente. Lo cambio ahora.", yesterday(21, 14), ""),
+                incoming("Jajaja, totalmente. Lo cambio ahora.", yesterday(21, 14), ""),
             ],
             is_typing: false,
         },
@@ -180,7 +180,7 @@ pub fn chats(now: i64) -> Vec<Chat> {
             messages: vec![
                 image(false, "Samples/mural.png", "Mural · versión final", yesterday(18, 20), MessageStatus::Read),
                 outgoing("¡Mil gracias! Me encanta cómo quedó 🙌", yesterday(18, 32), MessageStatus::Read),
-                incoming_at("¿Le damos el visto bueno?", yesterday(18, 40), ""),
+                incoming("¿Le damos el visto bueno?", yesterday(18, 40), ""),
             ],
             is_typing: false,
         },
@@ -200,9 +200,9 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("El deploy sale a las 17:00, avisad si veis algo raro.", days_ago(3, 16, 5), "Andrés"),
+                incoming("El deploy sale a las 17:00, avisad si veis algo raro.", days_ago(3, 16, 5), "Andrés"),
                 outgoing("Revisado el checklist, todo en orden por mi parte.", days_ago(3, 16, 12), MessageStatus::Read),
-                incoming_at("Genial, os aviso en cuanto termine.", days_ago(3, 16, 20), "Andrés"),
+                incoming("Genial, os aviso en cuanto termine.", days_ago(3, 16, 20), "Andrés"),
             ],
             is_typing: false,
         },
@@ -223,8 +223,8 @@ pub fn chats(now: i64) -> Vec<Chat> {
             pinned_message_preview: None,
             messages: vec![
                 outgoing("¿Me pasas el enlace del repositorio cuando puedas?", days_ago(3, 11, 50), MessageStatus::Read),
-                incoming_at("Te mando el enlace en un momento.", days_ago(3, 12, 5), ""),
-                incoming_at("Ya lo tienes en el correo 👌", days_ago(3, 12, 10), ""),
+                incoming("Te mando el enlace en un momento.", days_ago(3, 12, 5), ""),
+                incoming("Ya lo tienes en el correo 👌", days_ago(3, 12, 10), ""),
             ],
             is_typing: false,
         },
@@ -244,9 +244,9 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("¿Viste el mural que pintaron en la plaza?", days_ago(4, 17, 20), ""),
+                incoming("¿Viste el mural que pintaron en la plaza?", days_ago(4, 17, 20), ""),
                 outgoing("Todavía no, ¡mándame una foto!", days_ago(4, 17, 30), MessageStatus::Read),
-                incoming_at("En cuanto pase por allí te la mando 📸", days_ago(4, 17, 35), ""),
+                incoming("En cuanto pase por allí te la mando 📸", days_ago(4, 17, 35), ""),
             ],
             is_typing: false,
         },
@@ -266,9 +266,9 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("¿Al final vienes el finde a Valencia?", days_ago(5, 18, 55), ""),
+                incoming("¿Al final vienes el finde a Valencia?", days_ago(5, 18, 55), ""),
                 outgoing("¡Me encantaría! Te confirmo esta noche.", days_ago(5, 19, 5), MessageStatus::Read),
-                incoming_at("Perfecto, hablamos luego.", days_ago(5, 19, 10), ""),
+                incoming("Perfecto, hablamos luego.", days_ago(5, 19, 10), ""),
             ],
             is_typing: false,
         },
@@ -288,9 +288,9 @@ pub fn chats(now: i64) -> Vec<Chat> {
             unread_count: 0,
             pinned_message_preview: None,
             messages: vec![
-                incoming_at("Propongo «La vegetariana» para el próximo mes.", days_ago(7, 20, 10), "Inés"),
+                incoming("Propongo «La vegetariana» para el próximo mes.", days_ago(7, 20, 10), "Inés"),
                 outgoing("Me apunto, hacía tiempo que quería leerlo.", days_ago(7, 20, 18), MessageStatus::Read),
-                incoming_at("¡Genial! Os paso el calendario mañana.", days_ago(7, 20, 25), "Inés"),
+                incoming("¡Genial! Os paso el calendario mañana.", days_ago(7, 20, 25), "Inés"),
             ],
             is_typing: false,
         },
@@ -473,18 +473,10 @@ fn incoming(text: &str, timestamp: i64, sender: &str) -> Message {
     )
 }
 
-fn incoming_at(text: &str, timestamp: i64, sender: &str) -> Message {
-    incoming(text, timestamp, sender)
-}
-
 fn outgoing(text: &str, timestamp: i64, status: MessageStatus) -> Message {
     let mut message = base_message(Direction::Outgoing, MessageKind::Text, text, timestamp, "");
     message.status = status;
     message
-}
-
-fn outgoing_at(text: &str, timestamp: i64, status: MessageStatus) -> Message {
-    outgoing(text, timestamp, status)
 }
 
 fn image(

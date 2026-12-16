@@ -219,7 +219,7 @@ impl GreenChatColors {
 pub fn hex(value: &str) -> Rgba {
     let value = value.trim_start_matches('#');
     let parse = |range: std::ops::Range<usize>| u8::from_str_radix(&value[range], 16).unwrap_or(0);
-    if value.len() >= 6 {
+    if value.len() >= 6 && value.as_bytes()[..6].iter().all(u8::is_ascii_hexdigit) {
         rgb(((parse(0..2) as u32) << 16) | ((parse(2..4) as u32) << 8) | parse(4..6) as u32)
     } else {
         rgb(0x0e7a64)
@@ -234,5 +234,7 @@ mod tests {
     fn parses_sample_avatar_colors() {
         assert_eq!(hex("#0E7A64"), rgb(0x0e7a64));
         assert_eq!(hex("B5654A"), rgb(0xb5654a));
+        assert_eq!(hex("#😀abcde"), rgb(0x0e7a64));
+        assert_eq!(hex("#GGGGGG"), rgb(0x0e7a64));
     }
 }

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
     Font, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, Point, Render, Rgba, ShapedLine, SharedString, Task,
+    MouseUpEvent, ParentElement, Pixels, Point, Render, Rgba, Role, ShapedLine, SharedString, Task,
     TextAlign, TextRun, UTF16Selection, Window, WrappedLine, canvas, div, fill, hsla, point,
     prelude::*, px, size,
 };
@@ -546,6 +546,14 @@ impl Render for TextBox {
 
         let mut field = div()
             .id(("text-field", entity_id))
+            .role(if multiline {
+                Role::MultilineTextInput
+            } else {
+                Role::TextInput
+            })
+            .aria_label(self.placeholder.clone())
+            .aria_placeholder(self.placeholder.clone())
+            .aria_value(self.text.clone())
             .relative()
             .w_full()
             .overflow_hidden();
@@ -625,17 +633,30 @@ impl Render for TextBox {
                 let shift = event.keystroke.modifiers.shift;
                 let ctrl = event.keystroke.modifiers.control || event.keystroke.modifiers.platform;
                 if ctrl {
-                    match key {
-                        "a" => this.select_all(window, cx),
-                        "c" => this.copy(cx),
-                        "x" => this.cut(window, cx),
-                        "v" => this.paste(window, cx),
+                    let handled = match key {
+                        "a" => {
+                            this.select_all(window, cx);
+                            true
+                        }
+                        "c" => {
+                            this.copy(cx);
+                            true
+                        }
+                        "x" => {
+                            this.cut(window, cx);
+                            true
+                        }
+                        "v" => {
+                            this.paste(window, cx);
+                            true
+                        }
                         "home" if this.accepts_return => {
                             if shift {
                                 this.extend_to(0, window, cx);
                             } else {
                                 this.set_caret(0, window, cx);
                             }
+                            true
                         }
                         "end" if this.accepts_return => {
                             let end = utf16_len(&this.text);
@@ -644,8 +665,12 @@ impl Render for TextBox {
                             } else {
                                 this.set_caret(end, window, cx);
                             }
+                            true
                         }
-                        _ => {}
+                        _ => false,
+                    };
+                    if handled {
+                        cx.stop_propagation();
                     }
                     return;
                 }

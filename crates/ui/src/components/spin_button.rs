@@ -62,7 +62,7 @@ impl SpinButton {
     }
 
     pub fn step(mut self, step: f64) -> Self {
-        self.step = step.abs();
+        self.step = if step.is_finite() { step.abs() } else { 1. };
         self
     }
 
@@ -321,5 +321,6 @@ mod tests {
         assert_eq!(spin_value("a", 5., 0., 10., 1.), None);
         assert_eq!(format_spin(12.), "12");
         assert_eq!(format_spin(12.5), "12.5");
+        assert_eq!(SpinButton::new("spin", 0.).step(f64::NAN).step, 1.);
     }
 }

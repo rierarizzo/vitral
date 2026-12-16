@@ -1,3 +1,4 @@
+#[cfg(feature = "profiler")]
 use std::time::Instant;
 
 use gpui::{
@@ -487,10 +488,6 @@ struct Gallery {
     controls_grid: Entity<ControlGrid>,
     theme_combo: Entity<ComboBox>,
     nav_open: bool,
-    nav_fraction: f32,
-    nav_from: f32,
-    nav_to: f32,
-    nav_at: Instant,
     window_width: Pixels,
     theme_choice: usize,
     _window_bounds: Subscription,
@@ -679,10 +676,6 @@ impl Gallery {
             controls_grid,
             theme_combo,
             nav_open: true,
-            nav_fraction: 1.,
-            nav_from: 1.,
-            nav_to: 1.,
-            nav_at: Instant::now(),
             window_width,
             theme_choice: 0,
             _window_bounds: window_bounds,
@@ -852,17 +845,6 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn nav_fraction_at(&self, now: Instant, duration: std::time::Duration) -> f32 {
-        let elapsed = now.saturating_duration_since(self.nav_at).as_secs_f32();
-        let total = duration.as_secs_f32();
-        let t = if total <= 0. {
-            1.
-        } else {
-            (elapsed / total).clamp(0., 1.)
-        };
-        self.nav_from + (self.nav_to - self.nav_from) * motion::ease_pane(t)
-    }
-
     fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.menu_flyout_open = false;
@@ -875,13 +857,7 @@ impl Gallery {
     }
 
     fn toggle_nav(&mut self, cx: &mut Context<Self>) {
-        let now = Instant::now();
-        let duration = motion::MotionConfig::global(cx).base;
-        let current = self.nav_fraction_at(now, duration);
         self.nav_open = !self.nav_open;
-        self.nav_from = current;
-        self.nav_to = if self.nav_open { 1. } else { 0. };
-        self.nav_at = now;
         let open = self.nav_open;
         self.nav.update(cx, |nav, cx| {
             nav.open = open;
@@ -2830,13 +2806,6 @@ impl Render for Gallery {
         #[cfg(feature = "profiler")]
         self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
-        let now = Instant::now();
-        let duration = motion::MotionConfig::global(cx).base;
-        self.nav_fraction = if cx.reduce_motion() {
-            self.nav_to
-        } else {
-            self.nav_fraction_at(now, duration)
-        };
         let mut root = div()
             .relative()
             .flex()

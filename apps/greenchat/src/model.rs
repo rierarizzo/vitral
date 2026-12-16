@@ -265,8 +265,6 @@ pub struct StatusUpdate {
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub selected_theme_index: usize,
-    pub notifications_enabled: bool,
-    pub message_sounds_enabled: bool,
     pub read_receipts_enabled: bool,
 }
 
@@ -274,8 +272,6 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             selected_theme_index: 0,
-            notifications_enabled: true,
-            message_sounds_enabled: true,
             read_receipts_enabled: true,
         }
     }
@@ -461,7 +457,12 @@ impl AppModel {
         }
         chat.is_archived = true;
         if self.selected_chat.as_deref() == Some(id) {
-            self.selected_chat = self.visible_chat_ids().into_iter().next();
+            match self.visible_chat_ids().into_iter().next() {
+                Some(next) => {
+                    self.select_chat(&next);
+                }
+                None => self.selected_chat = None,
+            }
         }
     }
 
@@ -591,11 +592,13 @@ impl AppModel {
         Some((id, message_id, true))
     }
 
-    pub fn set_message_status(&mut self, chat_id: &str, message_id: u64, status: MessageStatus) {
-        if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id)
-            && let Some(message) = chat.messages.iter_mut().find(|m| m.id == message_id)
-        {
-            message.status = status;
+    pub fn set_outgoing_status(&mut self, chat_id: &str, status: MessageStatus) {
+        if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) {
+            for message in &mut chat.messages {
+                if message.is_outgoing() {
+                    message.status = status;
+                }
+            }
         }
     }
 
@@ -605,13 +608,21 @@ impl AppModel {
         }
     }
 
-    pub fn complete_follow_up(&mut self, chat_id: &str, message_id: u64, is_photo: bool, now: i64) {
+    pub fn complete_follow_up(
+        &mut self,
+        chat_id: &str,
+        _message_id: u64,
+        is_photo: bool,
+        now: i64,
+    ) {
         let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) else {
             return;
         };
         chat.is_typing = false;
-        if let Some(message) = chat.messages.iter_mut().find(|m| m.id == message_id) {
-            message.status = MessageStatus::Read;
+        for message in &mut chat.messages {
+            if message.is_outgoing() {
+                message.status = MessageStatus::Read;
+            }
         }
         if chat.is_archived {
             return;
@@ -826,7 +837,7 @@ mod tests {
             .find(|id| !model.chat(id).unwrap().is_pinned)
             .unwrap();
         assert_eq!(first_unpinned, &target);
-        model.set_message_status(&target, message_id, MessageStatus::Delivered);
+        model.set_outgoing_status(&target, MessageStatus::Delivered);
         assert_eq!(
             model.chat(&target).unwrap().last_message().unwrap().status,
             MessageStatus::Delivered
@@ -881,6 +892,34 @@ mod tests {
         model.unarchive_chat(&sofia);
         assert!(!model.chat(&sofia).unwrap().is_archived);
         assert_eq!(model.unread_total(), before);
+        model.archive_chat("diseno-lanzamiento");
+        assert_eq!(model.selected_chat.as_deref(), Some(sofia.as_str()));
+        assert_eq!(model.chat(&sofia).unwrap().unread_count, 0);
+    }
+
+    #[test]
+    fn completing_a_reply_marks_earlier_messages_read() {
+        let mut model = AppModel::new(now());
+        let target = chat_id(&model, "Elena Torres").to_string();
+        model.select_chat(&target);
+        let (_, first) = model.send_message("uno", now()).unwrap();
+        let (_, second) = model.send_message("dos", now()).unwrap();
+        model.set_outgoing_status(&target, MessageStatus::Delivered);
+        for message in model.chat(&target).unwrap().messages.iter().rev().take(2) {
+            assert_eq!(message.status, MessageStatus::Delivered);
+        }
+        model.complete_follow_up(&target, second, false, now());
+        for message in model.chat(&target).unwrap().messages.iter().rev().take(2) {
+            assert_eq!(message.status, MessageStatus::Read);
+        }
+        assert!(
+            model
+                .chat(&target)
+                .unwrap()
+                .messages
+                .iter()
+                .any(|m| m.id == first)
+        );
     }
 
     #[test]

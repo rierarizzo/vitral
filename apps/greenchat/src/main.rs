@@ -111,7 +111,6 @@ struct GreenChat {
     model: AppModel,
     page: Page,
     nav_open: bool,
-    mode: ThemeMode,
     search: Entity<AutoSuggestBox>,
     composer: Entity<TextBox>,
     theme_combo: Entity<ComboBox>,
@@ -189,12 +188,10 @@ impl GreenChat {
                     this.apply_theme(cx);
                 }
             });
-        let mode = Theme::global(cx).mode;
         Self {
             model,
             page: Page::Chats,
             nav_open: false,
-            mode,
             search,
             composer,
             theme_combo,
@@ -223,7 +220,6 @@ impl GreenChat {
             2 => ThemeMode::Dark,
             _ => Theme::for_appearance(cx.window_appearance()).mode,
         };
-        self.mode = mode;
         vitral_theme::set_mode(cx, mode);
         cx.notify();
     }
@@ -351,25 +347,18 @@ impl GreenChat {
         self.next_reply_token += 1;
         self.reply_tokens.insert(chat_id.clone(), token);
         cx.spawn(async move |this, cx| {
-            let alive = |this: &mut Self| {
-                if this.reply_tokens.get(&chat_id).copied() == Some(token) {
-                    true
-                } else {
-                    this.model.set_typing(&chat_id, false);
-                    false
-                }
-            };
+            let active = |this: &Self| this.reply_tokens.get(&chat_id).copied() == Some(token);
 
             cx.background_executor()
                 .timer(Duration::from_millis(450))
                 .await;
             if !this
                 .update(cx, |this, cx| {
-                    if !alive(this) {
+                    if !active(this) {
                         return false;
                     }
                     this.model
-                        .set_message_status(&chat_id, message_id, MessageStatus::Delivered);
+                        .set_outgoing_status(&chat_id, MessageStatus::Delivered);
                     cx.notify();
                     true
                 })
@@ -383,7 +372,7 @@ impl GreenChat {
                 .await;
             if !this
                 .update(cx, |this, cx| {
-                    if !alive(this) {
+                    if !active(this) {
                         return false;
                     }
                     this.model.set_typing(&chat_id, true);
@@ -407,10 +396,9 @@ impl GreenChat {
                         is_photo,
                         local_time::now_minutes(),
                     );
-                    this.messages_scroll.scroll_to_bottom();
-                    cx.notify();
-                } else {
-                    this.model.set_typing(&chat_id, false);
+                    if this.model.selected_chat.as_deref() == Some(&chat_id) {
+                        this.messages_scroll.scroll_to_bottom();
+                    }
                     cx.notify();
                 }
             });
@@ -1323,6 +1311,7 @@ impl GreenChat {
         });
 
         let now = local_time::now_minutes();
+        let show_read_receipts = self.model.settings.read_receipts_enabled;
         let mut messages = ScrollViewer::new("messages-scroll")
             .handle(self.messages_scroll.clone())
             .flex_1()
@@ -1356,7 +1345,14 @@ impl GreenChat {
                         ),
                 );
             }
-            messages = messages.child(render_message(message, &chat, &theme, &colors, now));
+            messages = messages.child(render_message(
+                message,
+                &chat,
+                &theme,
+                &colors,
+                now,
+                show_read_receipts,
+            ));
         }
 
         let send_enabled = !self.composer_text.trim().is_empty();
@@ -1437,12 +1433,21 @@ fn click_point(event: &ClickEvent) -> Point<Pixels> {
     }
 }
 
+fn shown_status(status: MessageStatus, read_receipts: bool) -> MessageStatus {
+    if read_receipts || status != MessageStatus::Read {
+        status
+    } else {
+        MessageStatus::Delivered
+    }
+}
+
 fn render_message(
     message: &Message,
     chat: &Chat,
     _theme: &Theme,
     colors: &GreenChatColors,
     _now: i64,
+    read_receipts: bool,
 ) -> AnyElement {
     let outgoing = message.is_outgoing();
     let text_color = if outgoing {
@@ -1616,11 +1621,12 @@ fn render_message(
                 .child(local_time::clock(message.timestamp)),
         );
     if outgoing {
-        let status_color = match message.status {
+        let status = shown_status(message.status, read_receipts);
+        let status_color = match status {
             MessageStatus::Read => colors.reaction_accent,
             _ => meta_color,
         };
-        match message.status {
+        match status {
             MessageStatus::Sent => {
                 meta = meta.child(
                     div()
@@ -2500,10 +2506,9 @@ impl GreenChat {
         let toggle_row = |label: &'static str,
                           description: &'static str,
                           checked: bool,
-                          first: bool,
                           id: &'static str,
                           handler: fn(&mut Settings, bool)| {
-            let mut row = div()
+            div()
                 .flex()
                 .items_center()
                 .justify_between()
@@ -2531,6 +2536,7 @@ impl GreenChat {
                 .child({
                     let settings_entity = settings_entity.clone();
                     ToggleSwitch::new(id)
+                        .label(label)
                         .on(checked)
                         .on_change(move |on, _, cx| {
                             let _ = settings_entity.update(cx, |this, cx| {
@@ -2538,40 +2544,15 @@ impl GreenChat {
                                 cx.notify();
                             });
                         })
-                });
-            if !first {
-                row = row
-                    .mt(spacing::L)
-                    .pt(spacing::L)
-                    .border_t_1()
-                    .border_color(theme.line);
-            }
-            row
+                })
         };
 
-        let notifications = card(&theme)
+        let privacy = card(&theme)
             .p(spacing::XL)
-            .child(toggle_row(
-                "Notificaciones de mensajes",
-                "Muestra avisos cuando llega un mensaje nuevo.",
-                settings.notifications_enabled,
-                true,
-                "toggle-notifications",
-                |s, on| s.notifications_enabled = on,
-            ))
-            .child(toggle_row(
-                "Sonidos de mensajes",
-                "Reproduce un tono suave al enviar y recibir mensajes.",
-                settings.message_sounds_enabled,
-                false,
-                "toggle-sounds",
-                |s, on| s.message_sounds_enabled = on,
-            ))
             .child(toggle_row(
                 "Confirmaciones de lectura",
                 "Muestra el doble check en tus mensajes cuando se han leído.",
                 settings.read_receipts_enabled,
-                false,
                 "toggle-receipts",
                 |s, on| s.read_receipts_enabled = on,
             ))
@@ -2715,9 +2696,9 @@ impl GreenChat {
                         div()
                             .mt(spacing::S_NUDGE)
                             .ml(spacing::XXS)
-                            .child(section_title(&theme, "Notificaciones y privacidad")),
+                            .child(section_title(&theme, "Privacidad")),
                     )
-                    .child(notifications),
+                    .child(privacy),
             )
             .child(
                 div()
@@ -3437,4 +3418,22 @@ fn main() {
 
             cx.activate(true);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hiding_read_receipts_hides_the_read_state() {
+        assert_eq!(shown_status(MessageStatus::Read, true), MessageStatus::Read);
+        assert_eq!(
+            shown_status(MessageStatus::Read, false),
+            MessageStatus::Delivered
+        );
+        assert_eq!(
+            shown_status(MessageStatus::Sent, false),
+            MessageStatus::Sent
+        );
+    }
 }

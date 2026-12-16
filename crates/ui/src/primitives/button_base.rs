@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, IntoElement, MouseButton, ParentElement,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, IntoElement, MouseButton, ParentElement,
     Refineable as _, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div,
     prelude::*,
 };
@@ -22,6 +22,7 @@ pub struct ButtonBase {
     toggled: Option<bool>,
     expanded: Option<bool>,
     focusable: bool,
+    focus_handle: Option<FocusHandle>,
     tab_stop: bool,
     on_click: Option<ClickHandler>,
     on_press_change: Option<PressHandler>,
@@ -43,6 +44,7 @@ impl ButtonBase {
             toggled: None,
             expanded: None,
             focusable: true,
+            focus_handle: None,
             tab_stop: true,
             on_click: None,
             on_press_change: None,
@@ -91,6 +93,11 @@ impl ButtonBase {
 
     pub fn tab_stop(mut self, tab_stop: bool) -> Self {
         self.tab_stop = tab_stop;
+        self
+    }
+
+    pub(crate) fn focus_handle(mut self, handle: FocusHandle) -> Self {
+        self.focus_handle = Some(handle);
         self
     }
 
@@ -158,7 +165,11 @@ impl RenderOnce for ButtonBase {
             el = el.aria_expanded(expanded);
         }
         if self.focusable && !disabled {
-            el = el.focusable().tab_stop(self.tab_stop);
+            el = match &self.focus_handle {
+                Some(handle) => el.track_focus(handle),
+                None => el.focusable(),
+            };
+            el = el.tab_stop(self.tab_stop);
         }
         if !disabled {
             if let Some(style) = self.hover_style {

@@ -161,7 +161,8 @@ impl RenderOnce for Expander {
             .flex_col()
             .w_full()
             .child(toggle);
-        if let Some(body) = content {
+        // Unmount once fully closed so hidden controls leave the Tab order.
+        if let Some(body) = content.filter(|_| open || at > 0.001) {
             // Keep the content mounted at height 0 so its natural height is
             // measured before the opening frame needs it.
             let height = state.read(cx).content_height * at;

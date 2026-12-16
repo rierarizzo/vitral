@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, Pixels, Point, RenderOnce, StyleRefinement,
-    Styled, Window, div, point, prelude::*, px,
+    Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
+    StyleRefinement, Styled, Window, div, point, prelude::*, px,
 };
 
 use crate::primitives::Popup;
@@ -141,7 +141,8 @@ impl RenderOnce for Flyout {
             .bg(theme.overlay)
             .shadow(vec![theme::overlay_shadow(&theme)])
             .text_color(theme.text)
-            .text_size(px(13.));
+            .text_size(px(13.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         if let Some(width) = width {
             surface = surface.w(width);
         }

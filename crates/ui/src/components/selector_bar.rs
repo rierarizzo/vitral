@@ -185,6 +185,7 @@ impl RenderOnce for SelectorBar {
             )
         };
         let count = items.len();
+        let selected = selected.min(count.saturating_sub(1));
         let on_key_select = on_select.clone();
 
         let mut rects = Vec::with_capacity(items.len());
@@ -388,10 +389,10 @@ impl RenderOnce for SelectorBar {
                         .cursor_pointer()
                         .hover(|style| style.bg(theme.wash).text_color(theme.text))
                         .active(|style| style.bg(theme.wash_strong))
-                })
-                .when_some(on_select, |segment, handler| {
-                    segment.on_click(move |_, window, cx| handler(ix, window, cx))
                 });
+            if !is_selected && let Some(handler) = on_select {
+                segment = segment.on_click(move |_, window, cx| handler(ix, window, cx));
+            }
             if !slide && amount > 0.001 {
                 segment = segment.child(if tabs {
                     div()
@@ -458,6 +459,7 @@ pub(crate) fn measured_width(window: &Window, text: &str, weight: FontWeight, si
 /// The segment a key selects, or None for other keys.
 fn segment_for_key(key: &str, selected: usize, count: usize) -> Option<usize> {
     let last = count.checked_sub(1)?;
+    let selected = selected.min(last);
     Some(match key {
         "left" | "up" => selected.saturating_sub(1),
         "right" | "down" => (selected + 1).min(last),
@@ -480,6 +482,8 @@ mod tests {
         assert_eq!(segment_for_key("home", 2, 3), Some(0));
         assert_eq!(segment_for_key("a", 0, 3), None);
         assert_eq!(segment_for_key("right", 0, 0), None);
+        assert_eq!(segment_for_key("left", 5, 3), Some(1));
+        assert_eq!(segment_for_key("right", 5, 3), Some(2));
     }
 
     #[test]
