@@ -6,7 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
-## [Unreleased]
+## [0.1.0-alpha.4] - 2026-12-16
+
+### Added
+
+- `NavigationView` display modes (`PaneDisplayMode::Left`, `LeftCompact`,
+  `LeftMinimal`, `Top`), pane header and custom content slots, repeatable footer
+  items, back button support and disabled items/separators.
 
 ### Changed
 
@@ -14,6 +20,8 @@ Pre-release versions may still change public APIs.
   controlled solely by GPUI's `cx.set_reduce_motion` / `cx.reduce_motion()`, and
   Vitral's manual transitions share an internal transition helper that respects
   reduced motion, zero durations, retargeting and frame scheduling.
+- Motion defaults and easing curves follow Fluent 2 tokens (`FAST` 150 ms,
+  `MENU` 150 ms, `BASE` 200 ms), and Gallery animations use the same timing.
 - `ProgressRing` and the indeterminate `ProgressBar` use GPUI animations directly;
   `NavigationView` keeps its pane animation in window keyed state.
 - `theme::set_mode`, `ThemeSet::apply_mode`, `motion::set_config` and
@@ -21,6 +29,11 @@ Pre-release versions may still change public APIs.
   appearance changes while their theme choice is System.
 - Direct `Window::request_animation_frame` calls are rejected by Clippy outside
   the motion and scroll modules.
+- `PipsPager` uses a single Tab stop with arrow/Home/End navigation, and
+  `SelectorBar` clamps out-of-range selections and ignores clicks on the current
+  item.
+- `TextBox` exposes its text-input role, label/placeholder and value to
+  accessibility clients, and consumes handled clipboard and select-all keys.
 
 ### Removed
 
@@ -31,6 +44,20 @@ Pre-release versions may still change public APIs.
 - The `Dialog` alias (`ContentDialog` is the name), `MenuFlyoutItem::separator`
   (use `MenuFlyoutSeparator` or `MenuFlyout::separator`) and
   `NavigationView::pane_toggle` (use `toggle_placement`).
+- Inert notification and message-sound switches from GreenChat's demo settings.
+
+### Fixed
+
+- `Flyout` content keeps pointer input instead of dismissing on mouse-down.
+- `ContentDialog` traps focus, handles Escape and its default button with Enter,
+  and restores focus when dismissed.
+- Collapsed `Expander` content leaves the Tab order and cannot be activated.
+- `MenuFlyout` and `ContextFlyout` restore focus to their opener on close.
+- GreenChat marks a newly selected chat read after archiving, updates all pending
+  outgoing messages on fast consecutive sends, avoids stale timer mutations and
+  honours the read-receipts setting. Settings switches now have accessible names.
+- `SpinButton` ignores non-finite steps, `hex` rejects non-ASCII input without
+  panicking, and Gallery no longer keeps a duplicate navigation animation state.
 
 ## [0.1.0-alpha.3] - 2026-12-15
 
