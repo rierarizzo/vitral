@@ -431,7 +431,7 @@ fn tab_indicator_rect(left: f32, width: f32) -> (f32, f32) {
 }
 
 /// The width of `text` at the selector's type scale and `weight`.
-fn measured_width(window: &Window, text: &str, weight: FontWeight, size: f32) -> f32 {
+pub(crate) fn measured_width(window: &Window, text: &str, weight: FontWeight, size: f32) -> f32 {
     if text.is_empty() {
         return 0.;
     }

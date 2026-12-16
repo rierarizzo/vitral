@@ -2,7 +2,9 @@
 //!
 //! Expanded, it shows a pane title, scrolling labeled items, optional section headers and
 //! a footer. Collapsed, it becomes a 48 px rail of icons with a built-in hamburger to open
-//! it again (WinUI's compact display mode).
+//! it again (WinUI's compact display mode). [`PaneDisplayMode`] picks the layout: always
+//! expanded (`Left`), the compact rail (`LeftCompact`), a pane that only exists while open
+//! (`LeftMinimal`) or a horizontal bar above the content (`Top`).
 
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -14,6 +16,7 @@ use gpui::{
 
 use crate::components::IconButton;
 use crate::components::selection_indicator::{SelectionIndicatorAnimation, slide_rect};
+use crate::components::selector_bar::measured_width;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
@@ -46,6 +49,53 @@ pub enum PaneTogglePlacement {
     TitleBar,
 }
 
+/// How the pane lays out its navigation, matching WinUI's `PaneDisplayMode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaneDisplayMode {
+    /// Always expanded; the pane toggle is hidden (WinUI `Left`).
+    Left,
+    /// Opens to the full pane and collapses to an icon rail (WinUI `LeftCompact`).
+    #[default]
+    LeftCompact,
+    /// Hidden while closed; the menu button lives in the app's header (WinUI `LeftMinimal`).
+    LeftMinimal,
+    /// Horizontal bar of items above the content (WinUI `Top`).
+    Top,
+}
+
+/// Whether the pane toggle is drawn for a display mode and placement.
+fn toggle_visible(mode: PaneDisplayMode, placement: PaneTogglePlacement) -> bool {
+    mode == PaneDisplayMode::LeftCompact && placement == PaneTogglePlacement::Pane
+}
+
+/// The width the pane rests at while closed; minimal takes no space at all.
+fn closed_pane_width(mode: PaneDisplayMode, compact_width: Pixels) -> Pixels {
+    if mode == PaneDisplayMode::LeftMinimal {
+        px(0.)
+    } else {
+        compact_width
+    }
+}
+
+/// Whether the item list is drawn at `fraction`; minimal hides it until the pane opens.
+fn items_visible(mode: PaneDisplayMode, fraction: f32) -> bool {
+    mode != PaneDisplayMode::LeftMinimal || fraction > 0.001
+}
+
+/// Lays out `widths` left to right: each `(left, width)` and the total axis length.
+fn top_item_positions(widths: &[f32]) -> (Vec<(f32, f32)>, f32) {
+    let mut x = 0.;
+    let mut rects = Vec::with_capacity(widths.len());
+    for &width in widths {
+        rects.push((x, width));
+        x += width;
+    }
+    (rects, x.max(1.))
+}
+
+/// What a pane back button runs when pressed.
+pub type NavigationBackHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
 fn navigation_badge(label: SharedString, theme: &Theme) -> gpui::Div {
     div()
         .flex_none()
@@ -76,14 +126,19 @@ pub struct NavigationView {
     pane_title: Option<SharedString>,
     open: bool,
     toggle_placement: PaneTogglePlacement,
+    display_mode: PaneDisplayMode,
+    pane_header: Option<AnyElement>,
+    pane_custom_content: Option<AnyElement>,
     items: Vec<NavigationViewItem>,
     footer: Option<AnyElement>,
-    footer_item: Option<NavigationViewItem>,
+    footer_items: Vec<NavigationViewItem>,
     footer_when_collapsed: bool,
     width: Pixels,
     compact_width: Pixels,
     indicator_animation: SelectionIndicatorAnimation,
     on_toggle: Option<NavigationToggleHandler>,
+    back_enabled: Option<bool>,
+    on_back: Option<NavigationBackHandler>,
 }
 
 impl NavigationView {
@@ -93,20 +148,57 @@ impl NavigationView {
             pane_title: None,
             open: true,
             toggle_placement: PaneTogglePlacement::Pane,
+            display_mode: PaneDisplayMode::default(),
+            pane_header: None,
+            pane_custom_content: None,
             items: Vec::new(),
             footer: None,
-            footer_item: None,
+            footer_items: Vec::new(),
             footer_when_collapsed: false,
             width: px(248.),
             compact_width: px(48.),
             indicator_animation: SelectionIndicatorAnimation::default(),
             on_toggle: None,
+            back_enabled: None,
+            on_back: None,
         }
     }
 
+    /// Selects the pane layout, like WinUI's `PaneDisplayMode`.
+    pub fn display_mode(mut self, mode: PaneDisplayMode) -> Self {
+        self.display_mode = mode;
+        self
+    }
+
     /// Whether the pane is expanded. The app owns this and updates it from `on_toggle`.
+    /// Ignored by [`PaneDisplayMode::Left`], which is always expanded.
     pub fn open(mut self, open: bool) -> Self {
         self.open = open;
+        self
+    }
+
+    /// Free-form element beside the pane title, like WinUI's `PaneHeader`.
+    pub fn pane_header(mut self, header: impl IntoElement) -> Self {
+        self.pane_header = Some(header.into_any_element());
+        self
+    }
+
+    /// Free-form content under the pane header and above the items, like WinUI's
+    /// `PaneCustomContent` (a search box or a filter). Left display modes only.
+    pub fn pane_custom_content(mut self, content: impl IntoElement) -> Self {
+        self.pane_custom_content = Some(content.into_any_element());
+        self
+    }
+
+    /// Shows the back button enabled or disabled; hidden until called.
+    pub fn back_enabled(mut self, enabled: bool) -> Self {
+        self.back_enabled = Some(enabled);
+        self
+    }
+
+    /// Runs when the back button is pressed while enabled.
+    pub fn on_back(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.on_back = Some(Rc::new(handler));
         self
     }
 
@@ -134,9 +226,10 @@ impl NavigationView {
         self
     }
 
-    /// A footer `NavigationViewItem` that follows the pane's collapsed/expanded layout.
+    /// A footer `NavigationViewItem`, like WinUI's `FooterMenuItems`. Can be called
+    /// more than once; the items follow the pane's collapsed/expanded layout.
     pub fn footer_item(mut self, item: NavigationViewItem) -> Self {
-        self.footer_item = Some(item);
+        self.footer_items.push(item);
         self
     }
 
@@ -176,16 +269,177 @@ impl RenderOnce for NavigationView {
             pane_title,
             open,
             toggle_placement,
+            display_mode,
+            pane_header,
+            pane_custom_content,
             items,
             footer,
-            footer_item,
+            footer_items,
             footer_when_collapsed,
             width,
             compact_width,
             indicator_animation,
             on_toggle,
+            back_enabled,
+            on_back,
         } = self;
-        let show_toggle = toggle_placement == PaneTogglePlacement::Pane;
+        let m = motion::Motion::from_app(cx);
+        let now = Instant::now();
+        let selected_main = items
+            .iter()
+            .position(|item| item.is_selected() && item.is_selectable());
+        let selected_footer = footer_items
+            .iter()
+            .position(|item| item.is_selected() && item.is_selectable());
+        // Keep selection transitions in one state: large panes animate many rows per frame.
+        let selection_state = window.use_keyed_state((id.clone(), "nav-selection"), cx, |_, _| {
+            NavigationSelectionState {
+                items: Vec::new(),
+                footers: Vec::new(),
+            }
+        });
+        let (selection_values, footer_selection_values, selection_animating) = selection_state
+            .update(cx, |state, _| {
+                let (values, items_animating) =
+                    selection_values(&items, &mut state.items, selected_main, now, &m);
+                let (footer_values, footers_animating) =
+                    selection_values(&footer_items, &mut state.footers, selected_footer, now, &m);
+                (values, footer_values, items_animating || footers_animating)
+            });
+        motion::request_frame(window, selection_animating);
+
+        let back = back_enabled.map(|enabled| {
+            let mut button = IconButton::new(
+                ElementId::Name(format!("{id}-back").into()),
+                "\u{E72B}",
+                "Back",
+            )
+            .disabled(!enabled);
+            if enabled && let Some(handler) = on_back.clone() {
+                button = button.on_click(move |_, window, cx| handler(window, cx));
+            }
+            button
+        });
+
+        if display_mode == PaneDisplayMode::Top {
+            let slide = indicator_animation == SelectionIndicatorAnimation::Slide;
+            // Slots in drawing order: main items (headers hidden) then footer items.
+            let mut entries: Vec<(NavigationViewItem, f32)> = items
+                .into_iter()
+                .zip(selection_values)
+                .filter(|(item, _)| !item.is_header())
+                .collect();
+            entries.extend(
+                footer_items
+                    .into_iter()
+                    .zip(footer_selection_values)
+                    .filter(|(item, _)| !item.is_header()),
+            );
+            let widths: Vec<f32> = entries
+                .iter()
+                .map(|(item, _)| {
+                    if item.is_separator() {
+                        9.
+                    } else {
+                        top_item_width(window, item)
+                    }
+                })
+                .collect();
+            let (rects, axis_len) = top_item_positions(&widths);
+            let selected_slot = entries
+                .iter()
+                .position(|(item, _)| item.is_selected() && item.is_selectable());
+            let target = if slide {
+                selected_slot.and_then(|ix| rects.get(ix).map(|&(left, width)| (ix, left, width)))
+            } else {
+                None
+            };
+            let indicator_state =
+                window.use_keyed_state((id.clone(), "nav-top-indicator"), cx, |_, _| {
+                    NavIndicatorState::new(target)
+                });
+            let (indicator_rect, indicator_animating) = indicator_state.update(cx, |state, _| {
+                state.advance(target, axis_len, now, m.reduced, m.base)
+            });
+            motion::request_frame(window, indicator_animating);
+
+            let mut row = div()
+                .id(ElementId::Name(format!("{id}-top-items").into()))
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .relative()
+                .flex()
+                .items_center()
+                .overflow_x_scroll();
+            for ((item, selection), width) in entries.into_iter().zip(widths) {
+                row = row.child(item.into_top(cx, selection, width, !slide));
+            }
+            if let Some((left, width)) = indicator_rect {
+                row = row.child(
+                    div()
+                        .absolute()
+                        .left(px(left))
+                        .bottom(px(0.))
+                        .w(px(width))
+                        .h(px(3.))
+                        .rounded(px(999.))
+                        .bg(theme.accent),
+                );
+            }
+            return div()
+                .id(id)
+                .w_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(spacing::XS)
+                .h(px(48.))
+                .px(spacing::S)
+                .bg(theme.surface)
+                .border_b_1()
+                .border_color(theme.line)
+                .children(back)
+                .children(pane_header)
+                .child(row)
+                .children(pane_custom_content)
+                .children(footer)
+                .into_any_element();
+        }
+
+        let show_toggle = toggle_visible(display_mode, toggle_placement);
+        let target = match display_mode {
+            PaneDisplayMode::Left => 1.,
+            _ => {
+                if open {
+                    1.
+                } else {
+                    0.
+                }
+            }
+        };
+        let pane_state = window.use_keyed_state((id.clone(), "nav-pane"), cx, |_, _| PaneState {
+            transition: motion::Transition::new(target),
+        });
+        let (fraction, animating) = pane_state.update(cx, |state, _| {
+            state
+                .transition
+                .update(target, m.base, motion::ease_pane, now, m.reduced)
+        });
+        motion::request_frame(window, animating);
+
+        let f = fraction.clamp(0., 1.);
+        let pane_w = pane_width(
+            width,
+            closed_pane_width(display_mode, compact_width),
+            fraction,
+        );
+        let show_back = back.is_some() && f > 0.001;
+        let has_header_content = pane_title.is_some() || pane_header.is_some();
+        let show_header = show_toggle || show_back || (has_header_content && f > 0.001);
+        let toggle_pl = ((compact_width.as_f32() - 32.) / 2.).max(0.);
+        let slide_indicator = indicator_animation == SelectionIndicatorAnimation::Slide;
+        let list_padding = 4. + 4. * f;
 
         let items_id = ElementId::Name(format!("{id}-items").into());
         let view_id = window.current_view();
@@ -198,38 +452,21 @@ impl RenderOnce for NavigationView {
         });
         let scroll_handle = scroll_state.read(cx).handle.clone();
         let scroll_wheel_state = scroll_state.clone();
-        let m = motion::Motion::from_app(cx);
-        let now = Instant::now();
-        let target = if open { 1. } else { 0. };
-        let pane_state = window.use_keyed_state((id.clone(), "nav-pane"), cx, |_, _| PaneState {
-            transition: motion::Transition::new(target),
-        });
-        let (fraction, animating) = pane_state.update(cx, |state, _| {
-            state
-                .transition
-                .update(target, m.base, motion::ease_pane, now, m.reduced)
-        });
-        motion::request_frame(window, animating);
 
-        let f = fraction.clamp(0., 1.);
-        let pane_w = pane_width(width, compact_width, fraction);
-        let show_header = show_toggle || (pane_title.is_some() && f > 0.001);
-        let toggle_pl = ((compact_width.as_f32() - 32.) / 2.).max(0.);
-        let slide_indicator = indicator_animation == SelectionIndicatorAnimation::Slide;
-        let list_padding = 4. + 4. * f;
         let mut cursor = 8.;
         let mut item_tops: Vec<Option<(f32, f32)>> = Vec::with_capacity(items.len());
         for item in &items {
-            let height = if item.is_header() { 9. + 25. * f } else { 40. };
-            item_tops.push((!item.is_header()).then_some((cursor, height)));
+            let height = if item.is_header() {
+                9. + 25. * f
+            } else if item.is_separator() {
+                9.
+            } else {
+                40.
+            };
+            item_tops.push(item.is_selectable().then_some((cursor, height)));
             cursor += height + 2.;
         }
         let indicator_axis_len = (cursor + 8.).max(1.);
-        let selected_main = items
-            .iter()
-            .enumerate()
-            .find(|(_, item)| item.is_selected() && !item.is_header())
-            .map(|(ix, _)| ix);
         let indicator_target = if slide_indicator {
             selected_main.and_then(|ix| {
                 item_tops
@@ -265,71 +502,25 @@ impl RenderOnce for NavigationView {
                 }
             })
             .collect();
-        // Keep selection transitions in one state: large panes animate many rows per frame.
-        let footer_target = footer_item.as_ref().is_some_and(|item| item.is_selected());
-        let selection_state = window.use_keyed_state((id.clone(), "nav-selection"), cx, |_, _| {
-            NavigationSelectionState {
-                items: Vec::new(),
-                footer: motion::Transition::new(0.),
-                footer_initialized: false,
-            }
-        });
-        let (selection_values, footer_selection, selection_animating) =
-            selection_state.update(cx, |state, _| {
-                if state.items.len() < items.len() {
-                    for ix in state.items.len()..items.len() {
-                        let initial = if Some(ix) == selected_main { 1. } else { 0. };
-                        state.items.push(motion::Transition::new(initial));
-                    }
-                }
-                state.items.truncate(items.len());
-                if !state.footer_initialized {
-                    state.footer = motion::Transition::new(if footer_target { 1. } else { 0. });
-                    state.footer_initialized = true;
-                }
-                let mut any_animating = false;
-                let values = items
-                    .iter()
-                    .enumerate()
-                    .map(|(ix, item)| {
-                        if item.is_header() {
-                            return 0.;
-                        }
-                        let target = if Some(ix) == selected_main { 1. } else { 0. };
-                        let (value, animating) = state.items[ix].update(
-                            target,
-                            m.fast,
-                            motion::ease_in_out,
-                            now,
-                            m.reduced,
-                        );
-                        any_animating |= animating;
-                        value.clamp(0., 1.)
-                    })
-                    .collect::<Vec<_>>();
-                let (footer_value, footer_animating) = state.footer.update(
-                    if footer_target { 1. } else { 0. },
-                    m.fast,
-                    motion::ease_in_out,
-                    now,
-                    m.reduced,
-                );
-                any_animating |= footer_animating;
-                (values, footer_value.clamp(0., 1.), any_animating)
-            });
-        motion::request_frame(window, selection_animating);
 
         let header = show_header.then(|| {
             let mut header = div()
-                .h(px(if show_toggle { 48. } else { 48. * f }))
+                .h(px(if show_toggle || show_back {
+                    48.
+                } else {
+                    48. * f
+                }))
                 .flex_none()
                 .flex()
                 .items_center()
                 .pl(px(toggle_pl))
                 .pr(spacing::S)
                 .gap(spacing::S);
+            if show_back && let Some(back) = back {
+                header = header.child(back);
+            }
             if show_toggle {
-                header = header.child(toggle_button(open, on_toggle.clone()));
+                header = header.child(toggle_button(&id, open, on_toggle.clone()));
             }
             header = header.children(pane_title.map(|title| {
                 div()
@@ -339,10 +530,57 @@ impl RenderOnce for NavigationView {
                     .opacity(f)
                     .child(title)
             }));
+            header = header.children(
+                pane_header.map(|pane_header| div().flex_none().opacity(f).child(pane_header)),
+            );
             header
         });
 
-        div()
+        let show_items = items_visible(display_mode, f);
+        let body: AnyElement = if show_items {
+            div()
+                .id(items_id)
+                .track_scroll(&scroll_handle)
+                .on_scroll(move |event: &ScrollEvent, window, cx| {
+                    let state = scroll_wheel_state.clone();
+                    let moved = state.update(cx, |state, cx| {
+                        let NavigationScroll { handle, smooth } = state;
+                        smooth.on_wheel(handle, event, window, cx)
+                    });
+                    if moved {
+                        cx.notify(view_id);
+                    }
+                })
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .gap(spacing::XXS)
+                .px(px(list_padding))
+                .py(spacing::S)
+                .children(
+                    items
+                        .into_iter()
+                        .zip(selection_values)
+                        .zip(slide_indicators)
+                        .map(move |((item, selection), slide_indicator)| {
+                            item.progress(
+                                f,
+                                compact_width,
+                                item_animation,
+                                slide_indicator,
+                                selection,
+                            )
+                        }),
+                )
+                .into_any_element()
+        } else {
+            div().flex_1().min_h_0().into_any_element()
+        };
+
+        let show_border = display_mode != PaneDisplayMode::LeftMinimal || f > 0.001;
+        let mut pane = div()
             .id(id)
             .w(pane_w)
             .h_full()
@@ -350,80 +588,76 @@ impl RenderOnce for NavigationView {
             .flex()
             .flex_col()
             .bg(theme.surface)
-            .border_r_1()
-            .border_color(theme.line)
+            .when(show_border, |pane| {
+                pane.border_r_1().border_color(theme.line)
+            })
             .overflow_hidden()
             .children(header)
-            .child(
+            .child(body);
+
+        if let Some(content) = pane_custom_content.filter(|_| show_items && f > 0.001) {
+            pane = pane.child(
                 div()
-                    .id(items_id)
-                    .track_scroll(&scroll_handle)
-                    .on_scroll(move |event: &ScrollEvent, window, cx| {
-                        let state = scroll_wheel_state.clone();
-                        let moved = state.update(cx, |state, cx| {
-                            let NavigationScroll { handle, smooth } = state;
-                            smooth.on_wheel(handle, event, window, cx)
-                        });
-                        if moved {
-                            cx.notify(view_id);
-                        }
-                    })
+                    .px(px(4. + 8. * f))
+                    .pb(spacing::S)
+                    .opacity(f)
+                    .child(content),
+            );
+        }
+
+        let mut footer_rows: Vec<AnyElement> = Vec::new();
+        if show_items && (footer_when_collapsed || f > 0.001) {
+            for (item, selection) in footer_items.into_iter().zip(footer_selection_values) {
+                footer_rows.push(
+                    div()
+                        .px(px(list_padding))
+                        .child(item.progress(
+                            f,
+                            compact_width,
+                            SelectionIndicatorAnimation::Fade,
+                            None,
+                            selection,
+                        ))
+                        .into_any_element(),
+                );
+            }
+        }
+        if !footer_rows.is_empty() {
+            pane = pane.child(
+                div()
                     .flex()
                     .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
                     .gap(spacing::XXS)
-                    .px(px(list_padding))
-                    .py(spacing::S)
-                    .children(
-                        items
-                            .into_iter()
-                            .zip(selection_values)
-                            .zip(slide_indicators)
-                            .map(move |((item, selection), slide_indicator)| {
-                                item.progress(
-                                    f,
-                                    compact_width,
-                                    item_animation,
-                                    slide_indicator,
-                                    selection,
-                                )
-                            }),
-                    ),
-            )
-            .children(
-                footer_item
-                    .filter(|_| footer_when_collapsed || f > 0.001)
-                    .map(|item| {
-                        div()
-                            .px(px(list_padding))
-                            .pb(spacing::S)
-                            .child(item.progress(
-                                f,
-                                compact_width,
-                                SelectionIndicatorAnimation::Fade,
-                                None,
-                                footer_selection,
-                            ))
-                    }),
-            )
-            .children(
-                footer
-                    .filter(|_| footer_when_collapsed || f > 0.001)
-                    .map(|footer| {
-                        div()
-                            .px(px(4. + 8. * f))
-                            .pb(spacing::S)
-                            .opacity(if footer_when_collapsed { 1. } else { f })
-                            .child(footer)
-                    }),
-            )
+                    .pb(spacing::S)
+                    .children(footer_rows),
+            );
+        }
+
+        if let Some(footer) = footer.filter(|_| show_items && (footer_when_collapsed || f > 0.001))
+        {
+            pane = pane.child(
+                div()
+                    .px(px(4. + 8. * f))
+                    .pb(spacing::S)
+                    .opacity(if footer_when_collapsed { 1. } else { f })
+                    .child(footer),
+            );
+        }
+
+        pane.into_any_element()
     }
 }
 
-fn toggle_button(open: bool, handler: Option<NavigationToggleHandler>) -> IconButton {
-    let mut button = IconButton::new("navigation-toggle", "\u{E700}", "Toggle navigation");
+fn toggle_button(
+    id: &ElementId,
+    open: bool,
+    handler: Option<NavigationToggleHandler>,
+) -> IconButton {
+    let mut button = IconButton::new(
+        ElementId::Name(format!("{id}-toggle").into()),
+        "\u{E700}",
+        "Toggle navigation",
+    );
     if let Some(handler) = handler {
         button = button.on_click(move |_, window, cx| handler(!open, window, cx));
     }
@@ -496,12 +730,116 @@ mod tests {
         );
         assert_eq!(done, (1., false));
     }
+
+    #[test]
+    fn the_pane_toggle_follows_the_display_mode() {
+        assert!(toggle_visible(
+            PaneDisplayMode::LeftCompact,
+            PaneTogglePlacement::Pane
+        ));
+        assert!(!toggle_visible(
+            PaneDisplayMode::LeftMinimal,
+            PaneTogglePlacement::Pane
+        ));
+        assert!(!toggle_visible(
+            PaneDisplayMode::Left,
+            PaneTogglePlacement::Pane
+        ));
+        assert!(!toggle_visible(
+            PaneDisplayMode::Top,
+            PaneTogglePlacement::Pane
+        ));
+        assert!(!toggle_visible(
+            PaneDisplayMode::LeftCompact,
+            PaneTogglePlacement::TitleBar
+        ));
+    }
+
+    #[test]
+    fn minimal_hides_the_rail_until_the_pane_opens() {
+        assert!(items_visible(PaneDisplayMode::LeftCompact, 0.));
+        assert!(!items_visible(PaneDisplayMode::LeftMinimal, 0.));
+        assert!(items_visible(PaneDisplayMode::LeftMinimal, 0.5));
+        assert!(items_visible(PaneDisplayMode::Left, 1.));
+        assert_eq!(
+            closed_pane_width(PaneDisplayMode::LeftMinimal, px(48.)),
+            px(0.)
+        );
+        assert_eq!(
+            closed_pane_width(PaneDisplayMode::LeftCompact, px(48.)),
+            px(48.)
+        );
+    }
+
+    #[test]
+    fn top_items_line_up_left_to_right() {
+        let (rects, axis) = top_item_positions(&[40., 60., 9.]);
+        assert_eq!(rects, vec![(0., 40.), (40., 60.), (100., 9.)]);
+        assert_eq!(axis, 109.);
+        assert_eq!(top_item_positions(&[]), (vec![], 1.));
+    }
+
+    #[test]
+    fn selection_values_follow_the_selected_row() {
+        let at = Instant::now();
+        let m = motion::Motion {
+            fast: motion::FAST,
+            menu: motion::MENU,
+            base: motion::BASE,
+            reduced: true,
+        };
+        let mut state = Vec::new();
+        let items = [
+            NavigationViewItem::new("a", "A"),
+            NavigationViewItem::header("h", "H"),
+            NavigationViewItem::new("b", "B").selected(true),
+        ];
+        let (values, animating) = selection_values(&items, &mut state, Some(2), at, &m);
+        assert_eq!(values, vec![0., 0., 1.]);
+        assert!(!animating);
+        let (values, _) = selection_values(&items, &mut state, Some(0), at, &m);
+        assert_eq!(values, vec![1., 0., 0.]);
+    }
 }
 
 struct NavigationSelectionState {
     items: Vec<motion::Transition>,
-    footer: motion::Transition,
-    footer_initialized: bool,
+    footers: Vec<motion::Transition>,
+}
+
+/// Presence of each row at the current frame, eases in place as selection moves.
+fn selection_values(
+    source: &[NavigationViewItem],
+    state: &mut Vec<motion::Transition>,
+    selected: Option<usize>,
+    now: Instant,
+    m: &motion::Motion,
+) -> (Vec<f32>, bool) {
+    for (ix, item) in source.iter().enumerate().skip(state.len()) {
+        let initial = if Some(ix) == selected && item.is_selectable() {
+            1.
+        } else {
+            0.
+        };
+        state.push(motion::Transition::new(initial));
+    }
+    state.truncate(source.len());
+    let mut animating = false;
+    let values = source
+        .iter()
+        .enumerate()
+        .map(|(ix, item)| {
+            if !item.is_selectable() {
+                return 0.;
+            }
+            let target = if Some(ix) == selected { 1. } else { 0. };
+            let (value, row_animating) =
+                state[ix].update(target, m.fast, motion::ease_in_out, now, m.reduced);
+            animating |= row_animating;
+            value.clamp(0., 1.)
+        })
+        .collect();
+    (values, animating)
 }
 
 /// The single accent bar that slides between main navigation items.
@@ -610,6 +948,13 @@ impl NavIndicatorState {
 }
 
 /// One row in a [`NavigationView`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ItemKind {
+    Item,
+    Header,
+    Separator,
+}
+
 #[derive(IntoElement)]
 pub struct NavigationViewItem {
     id: ElementId,
@@ -617,13 +962,14 @@ pub struct NavigationViewItem {
     icon: Option<AnyElement>,
     badge: Option<SharedString>,
     selected: bool,
+    disabled: bool,
+    kind: ItemKind,
     on_click: Option<NavigationClickHandler>,
     progress: f32,
     compact_width: Pixels,
     indicator_animation: SelectionIndicatorAnimation,
     slide_indicator: Option<(f32, f32)>,
     selection: f32,
-    header: bool,
 }
 
 impl NavigationViewItem {
@@ -634,21 +980,30 @@ impl NavigationViewItem {
             icon: None,
             badge: None,
             selected: false,
+            disabled: false,
+            kind: ItemKind::Item,
             on_click: None,
             progress: 1.,
             compact_width: px(48.),
             indicator_animation: SelectionIndicatorAnimation::Fade,
             slide_indicator: None,
             selection: 0.,
-            header: false,
         }
     }
 
     /// A caption that groups the items below it. Compact panes draw a hairline instead.
     pub fn header(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Self {
         Self {
-            header: true,
+            kind: ItemKind::Header,
             ..Self::new(id, label)
+        }
+    }
+
+    /// A hairline that groups navigation items, like WinUI's `NavigationViewItemSeparator`.
+    pub fn separator(id: impl Into<ElementId>) -> Self {
+        Self {
+            kind: ItemKind::Separator,
+            ..Self::new(id, "")
         }
     }
 
@@ -667,6 +1022,12 @@ impl NavigationViewItem {
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
         self.selection = if selected { 1. } else { 0. };
+        self
+    }
+
+    /// Disables the row: muted text, no hover, no focus and no click.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -695,11 +1056,110 @@ impl NavigationViewItem {
     }
 
     fn is_header(&self) -> bool {
-        self.header
+        self.kind == ItemKind::Header
+    }
+
+    fn is_separator(&self) -> bool {
+        self.kind == ItemKind::Separator
+    }
+
+    fn is_selectable(&self) -> bool {
+        self.kind == ItemKind::Item
     }
 
     fn is_selected(&self) -> bool {
         self.selected
+    }
+
+    /// A top-bar tab: the item drawn horizontally with a bottom selection mark.
+    fn into_top(
+        self,
+        cx: &mut App,
+        selection: f32,
+        width: f32,
+        fade_indicator: bool,
+    ) -> AnyElement {
+        let theme = *Theme::global(cx);
+        let selection = selection.clamp(0., 1.);
+        if self.is_separator() {
+            return div()
+                .flex_none()
+                .w(px(width))
+                .h(px(16.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().w(px(1.)).h_full().bg(theme.line))
+                .into_any_element();
+        }
+        let label = self.label.clone();
+        let hover = theme.wash;
+        let on_click = self.on_click;
+        let clickable = on_click.is_some() && !self.disabled;
+        let text = if self.disabled {
+            theme.text_disabled
+        } else {
+            theme::blend(theme.text_muted, theme.text, selection)
+        };
+        let mut item = ButtonBase::new(self.id)
+            .accessibility_label(label.clone())
+            .aria_selected(self.selected)
+            .disabled(self.disabled)
+            .focusable(clickable)
+            .tab_stop(clickable)
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(spacing::S)
+            .h_full()
+            .w(px(width))
+            .px(spacing::M)
+            .text_size(px(14.))
+            .text_color(text)
+            .font_weight(if selection >= 0.5 {
+                FontWeight::MEDIUM
+            } else {
+                FontWeight::NORMAL
+            })
+            .when(fade_indicator && selection > 0.001, |item| {
+                item.child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .right(px(0.))
+                        .bottom(px(0.))
+                        .h(px(3.))
+                        .rounded(px(999.))
+                        .bg(theme.accent)
+                        .opacity(selection),
+                )
+            })
+            .when(clickable, |item| {
+                item.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
+                    .cursor_pointer()
+                    .hover(move |item| item.bg(hover).text_color(theme.text))
+            });
+        if let Some(icon) = self.icon {
+            item = item.child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(text)
+                    .child(icon),
+            );
+        }
+        item = item.child(div().min_w_0().truncate().child(label));
+        if let Some(badge) = self.badge {
+            item = item.child(navigation_badge(badge, &theme));
+        }
+        if let Some(handler) = on_click {
+            item = item.on_click(move |event, window, cx| handler(event, window, cx));
+        }
+        item.into_any_element()
     }
 }
 
@@ -707,7 +1167,17 @@ impl RenderOnce for NavigationViewItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let f = self.progress.clamp(0., 1.);
-        if self.header {
+        if self.kind == ItemKind::Separator {
+            return div()
+                .id(self.id)
+                .flex_none()
+                .h(px(9.))
+                .flex()
+                .items_center()
+                .child(div().w_full().h(px(1.)).bg(theme.line))
+                .into_any_element();
+        }
+        if self.kind == ItemKind::Header {
             let height = 9. + 25. * f;
             return div()
                 .id(self.id)
@@ -742,8 +1212,12 @@ impl RenderOnce for NavigationViewItem {
         let label = self.label.clone();
         let hover = theme.wash;
         let on_click = self.on_click;
-        let clickable = on_click.is_some();
-        let text = theme::blend(theme.text_muted, theme.text, selection);
+        let clickable = on_click.is_some() && !self.disabled;
+        let text = if self.disabled {
+            theme.text_disabled
+        } else {
+            theme::blend(theme.text_muted, theme.text, selection)
+        };
         let icon = div()
             .flex_none()
             .size(px(16.))
@@ -769,6 +1243,8 @@ impl RenderOnce for NavigationViewItem {
         let selected_bg = theme::blend(rgba(0x00000000), theme.wash_strong, selection);
         let mut item = ButtonBase::new(self.id)
             .accessibility_label(label.clone())
+            .aria_selected(self.selected)
+            .disabled(self.disabled)
             .focusable(clickable)
             .tab_stop(clickable)
             .relative()
@@ -851,4 +1327,24 @@ impl RenderOnce for NavigationViewItem {
 
         item.into_any_element()
     }
+}
+
+/// Width of a top-bar item: padding, icon, label and badge.
+fn top_item_width(window: &Window, item: &NavigationViewItem) -> f32 {
+    const PADDING: f32 = 12.;
+    const ICON: f32 = 16. + 8.;
+    const BADGE: f32 = 18. + 8.;
+    if item.is_separator() {
+        return 9.;
+    }
+    let label = item.label.as_ref();
+    let text = measured_width(window, label, FontWeight::MEDIUM, 14.).max(measured_width(
+        window,
+        label,
+        FontWeight::NORMAL,
+        14.,
+    ));
+    let icon = if item.icon.is_some() { ICON } else { 0. };
+    let badge = if item.badge.is_some() { BADGE } else { 0. };
+    (PADDING * 2. + icon + text + badge).ceil()
 }

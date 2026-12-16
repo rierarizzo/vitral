@@ -54,7 +54,9 @@ pub use info_bar::{InfoBar, InfoBarSeverity};
 pub use items_repeater::{ItemsRepeater, ItemsStretch, UniformGridLayout};
 pub use list_view::{ListView, ListViewItem, ListViewSelectionMode};
 pub use menu_flyout::{ContextFlyout, MenuFlyout, MenuFlyoutItem, MenuFlyoutSeparator};
-pub use navigation_view::{NavigationView, NavigationViewItem, PaneTogglePlacement};
+pub use navigation_view::{
+    NavigationView, NavigationViewItem, PaneDisplayMode, PaneTogglePlacement,
+};
 pub use person_picture::PersonPicture;
 pub use pips_pager::PipsPager;
 pub use progress::ProgressBar;

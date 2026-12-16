@@ -527,6 +527,7 @@ struct Gallery {
     selector_animation: SelectionIndicatorAnimation,
     demo_nav_open: bool,
     demo_nav_selected: usize,
+    demo_nav_mode: PaneDisplayMode,
     demo_nav_placement: PaneTogglePlacement,
     demo_nav_animation: SelectionIndicatorAnimation,
     demo_nav_compact: bool,
@@ -718,6 +719,7 @@ impl Gallery {
             selector_animation: SelectionIndicatorAnimation::Slide,
             demo_nav_open: true,
             demo_nav_selected: 0,
+            demo_nav_mode: PaneDisplayMode::LeftCompact,
             demo_nav_placement: PaneTogglePlacement::Pane,
             demo_nav_animation: SelectionIndicatorAnimation::Slide,
             demo_nav_compact: true,
@@ -1978,12 +1980,14 @@ impl Gallery {
     fn navigation_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let open = self.demo_nav_open;
         let selected = self.demo_nav_selected;
+        let mode = self.demo_nav_mode;
         let placement = self.demo_nav_placement;
         let animation = self.demo_nav_animation;
         let compact = self.demo_nav_compact;
 
         let toggle_gallery = cx.entity();
         let mut nav = NavigationView::new("nav-demo")
+            .display_mode(mode)
             .open(open)
             .toggle_placement(placement)
             .pane_title("Navegación")
@@ -2015,6 +2019,11 @@ impl Gallery {
             }
             nav = nav.item(item);
         }
+        nav = nav.item(NavigationViewItem::separator("demo-sep")).item(
+            NavigationViewItem::new("demo-archive", "Archivados")
+                .icon(FontIcon::new("\u{E81C}"))
+                .disabled(true),
+        );
         let settings = NavigationViewItem::new("demo-settings", "Ajustes")
             .icon(FontIcon::new("\u{E713}"))
             .selected(selected == 3)
@@ -2022,14 +2031,40 @@ impl Gallery {
                 this.demo_nav_selected = 3;
                 cx.notify();
             }));
-        nav = nav.footer_item(settings);
+        let help = NavigationViewItem::new("demo-help", "Ayuda")
+            .icon(FontIcon::new("\u{E897}"))
+            .selected(selected == 4)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.demo_nav_selected = 4;
+                cx.notify();
+            }));
+        nav = nav.footer_item(settings).footer_item(help);
 
         let page_title = match selected {
             0 => "Inicio",
             1 => "Documentos",
             2 => "Novedades",
-            _ => "Ajustes",
+            3 => "Ajustes",
+            _ => "Ayuda",
         };
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap(spacing::S)
+            .p(spacing::XXL)
+            .child(
+                div()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(page_title),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(theme.text_muted)
+                    .child("El contenido de la sección elegida aparece aquí."),
+            );
         let mut preview = div()
             .flex()
             .flex_col()
@@ -2039,7 +2074,10 @@ impl Gallery {
             .border_color(theme.line)
             .overflow_hidden()
             .bg(theme.card);
-        if placement == PaneTogglePlacement::TitleBar {
+        let show_strip = mode == PaneDisplayMode::LeftMinimal
+            || (placement == PaneTogglePlacement::TitleBar
+                && !matches!(mode, PaneDisplayMode::Top | PaneDisplayMode::Left));
+        if show_strip {
             preview = preview.child(
                 div()
                     .flex()
@@ -2064,28 +2102,36 @@ impl Gallery {
                     ),
             );
         }
-        preview = preview.child(
-            div().flex().flex_1().min_h_0().child(nav).child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .gap(spacing::S)
-                    .p(spacing::XXL)
-                    .child(
-                        div()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(page_title),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(13.))
-                            .text_color(theme.text_muted)
-                            .child("El contenido de la sección elegida aparece aquí."),
-                    ),
-            ),
-        );
+        if mode == PaneDisplayMode::Top {
+            preview = preview
+                .child(nav)
+                .child(div().flex_1().min_h_0().child(content));
+        } else {
+            preview = preview.child(div().flex().flex_1().min_h_0().child(nav).child(content));
+        }
+
+        let mode_picker =
+            SelectorBar::new("nav-mode", ["Left", "LeftCompact", "LeftMinimal", "Top"])
+                .selected(match mode {
+                    PaneDisplayMode::Left => 0,
+                    PaneDisplayMode::LeftCompact => 1,
+                    PaneDisplayMode::LeftMinimal => 2,
+                    PaneDisplayMode::Top => 3,
+                })
+                .on_select({
+                    let gallery = cx.entity();
+                    move |ix, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.demo_nav_mode = match ix {
+                                0 => PaneDisplayMode::Left,
+                                1 => PaneDisplayMode::LeftCompact,
+                                2 => PaneDisplayMode::LeftMinimal,
+                                _ => PaneDisplayMode::Top,
+                            };
+                            cx.notify();
+                        });
+                    }
+                });
 
         let placement_picker = SelectorBar::new("nav-placement", ["Pane", "TitleBar"])
             .selected(if placement == PaneTogglePlacement::Pane {
@@ -2142,6 +2188,19 @@ impl Gallery {
             .flex_wrap()
             .items_center()
             .gap(spacing::L)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(spacing::S)
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child("Modo"),
+                    )
+                    .child(mode_picker),
+            )
             .child(
                 div()
                     .flex()

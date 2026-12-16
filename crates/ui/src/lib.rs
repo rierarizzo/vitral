@@ -51,10 +51,11 @@ pub mod prelude {
         FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton, IconButton,
         InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater, ItemsStretch,
         ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
-        MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneTogglePlacement,
-        PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton, ScrollViewer,
-        SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance, SelectorBarItem, Slider,
-        SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch, UniformGridLayout,
+        MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneDisplayMode,
+        PaneTogglePlacement, PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton,
+        ScrollViewer, SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance,
+        SelectorBarItem, Slider, SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch,
+        UniformGridLayout,
     };
     pub use crate::motion::MotionConfig;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};

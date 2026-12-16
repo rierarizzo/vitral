@@ -191,9 +191,21 @@ SelectorBar::new("tabs", ["All", "Unread"])
     .indicator_animation(SelectionIndicatorAnimation::Slide);
 
 NavigationView::new("nav")
+    .display_mode(PaneDisplayMode::LeftCompact)
     .toggle_placement(PaneTogglePlacement::Pane)
     .indicator_animation(SelectionIndicatorAnimation::Fade);
 ```
+
+`PaneDisplayMode::Left` keeps the pane expanded and hides its toggle;
+`LeftMinimal` takes no space while closed (the app draws the menu button in its
+header or title bar and toggles `open`); `LeftCompact` collapses to the icon
+rail (the pane width animates with `open`). `Top` renders a horizontal bar, so
+the app stacks it above the content instead of beside it.
+The pane header, custom content and footer take free-form elements
+(`pane_header()`, `pane_custom_content()`, `footer()`), and `footer_item()` can
+be called more than once.
+In `Top` mode pane titles and section headers are omitted; footer items join the
+bar and overflow scrolls horizontally.
 
 Wheel scrolling is smoothed with a critically damped spring in scrollable
 components. Configure it globally after `vitral_ui::init(cx)`; changing the
