@@ -41,7 +41,7 @@ pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;
 pub use check_box::CheckBox;
 pub use combo_box::ComboBox;
-pub use dialog::{ContentDialog, ContentDialogButton, Dialog};
+pub use dialog::{ContentDialog, ContentDialogButton};
 pub use drop_down_button::DropDownButton;
 pub use expander::Expander;
 pub use flyout::{Flyout, FlyoutPlacementMode};

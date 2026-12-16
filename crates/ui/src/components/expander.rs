@@ -11,13 +11,11 @@ use gpui::{
 use crate::components::FontIcon;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 struct ExpanderState {
-    open: bool,
-    from: f32,
-    to: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 /// What an [`Expander`] runs when its header is toggled.
@@ -79,34 +77,21 @@ impl RenderOnce for Expander {
             on_toggle,
             refine,
         } = self;
+        let m = motion::Motion::from_app(cx);
         let state = window.use_keyed_state((id.clone(), "expander"), cx, |_, _| ExpanderState {
-            open,
-            from: if open { 1. } else { 0. },
-            to: if open { 1. } else { 0. },
-            at: Instant::now(),
+            transition: motion::Transition::new(if open { 1. } else { 0. }),
         });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
-            if state.open != open {
-                state.from = expander_progress(state.from, state.to, state.at, now, config.fast);
-                state.open = open;
-                state.to = if open { 1. } else { 0. };
-                state.at = now;
-            }
-            if reduce_motion {
-                state.from = state.to;
-                return (state.to, false);
-            }
-            let value = expander_progress(state.from, state.to, state.at, now, config.fast);
-            let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
-            (value, animating)
+            state.transition.update(
+                if open { 1. } else { 0. },
+                m.fast,
+                motion::ease_out_soft,
+                now,
+                m.reduced,
+            )
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let at = progress.clamp(0., 1.);
         let chevron = div()
             .relative()
@@ -146,9 +131,9 @@ impl RenderOnce for Expander {
             .w_full()
             .items_center()
             .justify_between()
-            .gap(px(8.))
+            .gap(spacing::S)
             .h(px(44.))
-            .px(px(12.))
+            .px(spacing::M)
             .rounded(px(8.))
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
@@ -175,36 +160,19 @@ impl RenderOnce for Expander {
             .child(toggle);
         if open {
             let body = content.unwrap_or_else(|| div().into_any_element());
-            section = section.child(div().px(px(12.)).pb(px(12.)).child(
-                div().child(body).with_animation(
+            let body = div()
+                .child(body)
+                .with_animation(
                     (id, "expander-content"),
-                    config.enter_animation(),
+                    motion::MotionConfig::global(cx).enter_animation(),
                     |el, t| el.opacity(t).relative().top(px((1. - t) * 4.)),
-                ),
-            ));
+                )
+                .into_any_element();
+            section = section.child(div().px(spacing::M).pb(spacing::M).child(body));
         }
         section.style().refine(&refine);
         section
     }
-}
-
-fn expander_progress(
-    from: f32,
-    to: f32,
-    at: Instant,
-    now: Instant,
-    duration: std::time::Duration,
-) -> f32 {
-    if from == to {
-        return to;
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    if total <= 0. {
-        return to;
-    }
-    let t = (elapsed / total).clamp(0., 1.);
-    from + (to - from) * motion::ease_out_soft(t)
 }
 
 #[cfg(test)]
@@ -214,9 +182,21 @@ mod tests {
     #[test]
     fn the_expander_chevron_rotates_between_states() {
         let at = Instant::now();
-        assert_eq!(expander_progress(0., 1., at, at, motion::FAST), 0.);
-        let halfway = expander_progress(0., 1., at, at + motion::FAST / 2, motion::FAST);
+        let mut transition = motion::Transition::new(0.);
+        assert_eq!(
+            transition.update(1., motion::FAST, motion::ease_out_soft, at, false),
+            (0., true)
+        );
+        let halfway =
+            transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out_soft);
         assert!(halfway > 0.5 && halfway < 1.);
-        assert!((expander_progress(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6);
+        let done = transition.update(
+            1.,
+            motion::FAST,
+            motion::ease_out_soft,
+            at + motion::FAST,
+            false,
+        );
+        assert_eq!(done, (1., false));
     }
 }

@@ -12,6 +12,7 @@ use crate::components::list_view::{
 };
 use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 struct GridScroll {
@@ -176,7 +177,7 @@ impl RenderOnce for GridView {
             .id((id.clone(), "tiles"))
             .flex()
             .flex_wrap()
-            .gap(px(2.))
+            .gap(spacing::XXS)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()

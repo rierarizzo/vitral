@@ -11,6 +11,7 @@ use gpui::{
 use crate::components::FontIcon;
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a menu item runs when chosen.
@@ -32,18 +33,6 @@ impl MenuFlyoutItem {
     pub fn new(label: impl Into<SharedString>) -> Self {
         Self {
             label: Some(label.into()),
-            icon: None,
-            danger: false,
-            disabled: false,
-            on_click: None,
-        }
-    }
-
-    /// A hairline between groups. Kept for compatibility; prefer
-    /// [`MenuFlyoutSeparator`] or [`MenuFlyout::separator`].
-    pub fn separator() -> Self {
-        Self {
-            label: None,
             icon: None,
             danger: false,
             disabled: false,
@@ -92,7 +81,13 @@ impl MenuFlyoutSeparator {
 
 impl From<MenuFlyoutSeparator> for MenuFlyoutItem {
     fn from(_: MenuFlyoutSeparator) -> Self {
-        Self::separator()
+        Self {
+            label: None,
+            icon: None,
+            danger: false,
+            disabled: false,
+            on_click: None,
+        }
     }
 }
 
@@ -237,7 +232,7 @@ impl RenderOnce for MenuFlyout {
             .max_h(max_height)
             .flex()
             .flex_col()
-            .p(px(4.))
+            .p(spacing::XS)
             .overflow_y_scroll()
             .track_scroll(&scroll)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
@@ -312,7 +307,7 @@ impl RenderOnce for MenuFlyout {
 
         for (ix, item) in items.into_iter().enumerate() {
             let Some(label) = item.label else {
-                menu = menu.child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(line));
+                menu = menu.child(div().h(px(1.)).mx(spacing::S).my(spacing::XS).bg(line));
                 continue;
             };
             let danger = item.danger;
@@ -328,10 +323,10 @@ impl RenderOnce for MenuFlyout {
                 .tab_stop(false)
                 .when(highlighted == Some(ix), |row| row.bg(hover))
                 .h(px(32.))
-                .px(px(8.))
+                .px(spacing::S)
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(spacing::S)
                 .rounded(px(6.))
                 .text_color(if disabled {
                     theme.text_disabled

@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::components::Button;
 use crate::motion;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// Which button a dialog treats as its default action.
@@ -164,7 +165,7 @@ impl RenderOnce for ContentDialog {
             if !has_buttons {
                 return None;
             }
-            let mut row = div().flex().items_center().justify_end().gap(px(8.));
+            let mut row = div().flex().items_center().justify_end().gap(spacing::S);
             if let Some(label) = secondary_label {
                 let handler = on_secondary.clone();
                 let accent = default_button == ContentDialogButton::Secondary;
@@ -220,7 +221,7 @@ impl RenderOnce for ContentDialog {
             Some(row.into_any_element())
         });
 
-        let config = motion::MotionConfig::global(cx);
+        let enter = motion::MotionConfig::global(cx).enter_animation();
         let mut card = div()
             .id((id.clone(), "surface"))
             .role(Role::Dialog)
@@ -229,8 +230,8 @@ impl RenderOnce for ContentDialog {
             .max_w_full()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .p(px(24.))
+            .gap(spacing::L)
+            .p(spacing::XXL)
             .rounded(px(12.))
             .bg(theme.overlay)
             .border_1()
@@ -249,11 +250,11 @@ impl RenderOnce for ContentDialog {
             card = card.child(div().flex().justify_end().child(footer));
         }
         card.style().refine(&refine);
-        let card = card.with_animation(
-            (id.clone(), "card-enter"),
-            config.enter_animation(),
-            |el, t| el.opacity(t).relative().top(px((1. - t) * 8.)),
-        );
+        let card = card
+            .with_animation((id.clone(), "card-enter"), enter.clone(), |el, t| {
+                el.opacity(t).relative().top(px((1. - t) * 8.))
+            })
+            .into_any_element();
 
         let scrim = div()
             .id((id.clone(), "scrim"))
@@ -269,14 +270,11 @@ impl RenderOnce for ContentDialog {
                     handler(window, cx);
                 }
             })
-            .child(card)
-            .with_animation((id, "scrim-enter"), config.enter_animation(), |el, t| {
-                el.opacity(t)
-            });
+            .child(card);
+        let scrim = scrim
+            .with_animation((id, "scrim-enter"), enter, |el, t| el.opacity(t))
+            .into_any_element();
 
         deferred(scrim).with_priority(200).into_any_element()
     }
 }
-
-/// Backwards-compatible name for [`ContentDialog`].
-pub type Dialog = ContentDialog;

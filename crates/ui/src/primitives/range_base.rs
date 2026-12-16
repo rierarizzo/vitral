@@ -21,9 +21,7 @@ const TRACK: f32 = 4.;
 const DOT: f32 = 10.;
 
 struct RangeState {
-    from: f32,
-    to: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 /// What a range control runs with the new position, 0 (left) to 1 (right).
@@ -130,34 +128,21 @@ impl RenderOnce for RangeBase {
                 .as_ref()
                 .is_some_and(|(last_window, last_id)| *last_window == window_id && last_id == &id)
         });
+        let m = motion::Motion::from_app(cx);
         let state = window.use_keyed_state((id.clone(), "range-value"), cx, |_, _| RangeState {
-            from: value,
-            to: value,
-            at: Instant::now(),
+            transition: motion::Transition::new(value),
         });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (shown_value, animating) = state.update(cx, |state, _| {
-            if reduce_motion || dragging_now {
-                state.from = value;
-                state.to = value;
-                state.at = now;
+            if dragging_now {
+                state.transition.snap(value, now);
                 return (value, false);
             }
-            if state.to != value {
-                state.from = range_value(state.from, state.to, state.at, now, config.fast);
-                state.to = value;
-                state.at = now;
-            }
-            let shown = range_value(state.from, state.to, state.at, now, config.fast);
-            let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
-            (shown, animating)
+            state
+                .transition
+                .update(value, m.fast, motion::ease_out, now, m.reduced)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let disabled = self.disabled;
         let on_change = self.on_change;
         let key_handler = on_change.clone();
@@ -312,26 +297,6 @@ impl RenderOnce for RangeBase {
     }
 }
 
-/// The eased range value between `from` and `to` at `now`.
-fn range_value(
-    from: f32,
-    to: f32,
-    at: Instant,
-    now: Instant,
-    duration: std::time::Duration,
-) -> f32 {
-    if from == to {
-        return to;
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    if total <= 0. {
-        return to;
-    }
-    let t = (elapsed / total).clamp(0., 1.);
-    from + (to - from) * motion::ease_out(t)
-}
-
 /// The value a range key moves to, or None for other keys.
 fn slide_value(key: &str, value: f32) -> Option<f32> {
     Some(match key {
@@ -360,9 +325,20 @@ mod tests {
     #[test]
     fn keyboard_steps_ease_between_values() {
         let at = Instant::now();
-        assert_eq!(range_value(0.5, 0.51, at, at, motion::FAST), 0.5);
-        let half = range_value(0.5, 0.51, at, at + motion::FAST / 2, motion::FAST);
+        let mut transition = motion::Transition::new(0.5);
+        assert_eq!(
+            transition.update(0.51, motion::FAST, motion::ease_out, at, false),
+            (0.5, true)
+        );
+        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out);
         assert!(half > 0.5 && half < 0.51);
-        assert!((range_value(0.5, 0.51, at, at + motion::FAST, motion::FAST) - 0.51).abs() < 1e-6);
+        let done = transition.update(
+            0.51,
+            motion::FAST,
+            motion::ease_out,
+            at + motion::FAST,
+            false,
+        );
+        assert_eq!(done, (0.51, false));
     }
 }

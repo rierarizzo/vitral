@@ -54,9 +54,10 @@ pub fn init(cx: &mut App) {
     cx.set_global(ScrollConfig::default());
 }
 
-/// Replaces the global smooth-scrolling configuration.
+/// Replaces the global smooth-scrolling configuration and refreshes open windows.
 pub fn set_config(cx: &mut App, config: ScrollConfig) {
     cx.set_global(config);
+    cx.refresh_windows();
 }
 
 /// Enables or disables smooth wheel scrolling without changing its duration.
@@ -64,6 +65,7 @@ pub fn set_enabled(cx: &mut App, enabled: bool) {
     let mut config = ScrollConfig::global(cx);
     config.enabled = enabled;
     cx.set_global(config);
+    cx.refresh_windows();
 }
 
 /// Per-viewport spring state. Keep one alongside the viewport's
@@ -134,6 +136,7 @@ impl SmoothScroll {
 
     /// Advances an active spring and writes the offset to the scroll handle.
     /// Call during render; it requests the next animation frame while running.
+    #[allow(clippy::disallowed_methods)]
     pub fn advance(&mut self, handle: &ScrollHandle, window: &mut Window, cx: &mut App) {
         let config = ScrollConfig::global(cx);
         let max = handle.max_offset().y.max(px(0.));

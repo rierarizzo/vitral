@@ -5,6 +5,7 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// How an [`InfoBadge`] reads.
@@ -63,7 +64,7 @@ impl RenderOnce for InfoBadge {
         let mut badge = div()
             .flex_none()
             .h(px(22.))
-            .px(px(9.))
+            .px(spacing::S)
             .flex()
             .items_center()
             .rounded(px(999.))

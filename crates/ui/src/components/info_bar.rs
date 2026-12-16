@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::components::{FontIcon, IconButton};
 use crate::motion;
+use crate::spacing;
 use crate::theme::Theme;
 
 /// How an [`InfoBar`] reads.
@@ -111,8 +112,8 @@ impl RenderOnce for InfoBar {
             .w_full()
             .flex()
             .items_start()
-            .gap(px(10.))
-            .p(px(12.))
+            .gap(spacing::M_NUDGE)
+            .p(spacing::M)
             .rounded(px(8.))
             .border_1()
             .border_color(Rgba { a: 0.28, ..color })
@@ -131,7 +132,7 @@ impl RenderOnce for InfoBar {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(2.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(13.))

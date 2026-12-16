@@ -20,7 +20,7 @@ pub type PipsPagerHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
 struct PagerState {
     selected: usize,
     previous: Option<usize>,
-    at: Instant,
+    progress: motion::Transition,
 }
 
 /// A row of dots showing the current page of a small set.
@@ -76,43 +76,30 @@ impl RenderOnce for PipsPager {
             on_select,
             refine,
         } = self;
+        let m = motion::Motion::from_app(cx);
         let state = window.use_keyed_state((id.clone(), "pips-pager"), cx, |_, _| PagerState {
             selected,
             previous: None,
-            at: Instant::now(),
+            progress: motion::Transition::new(1.),
         });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (previous, progress, animating) = state.update(cx, |state, _| {
             if state.selected != selected {
                 state.previous = Some(state.selected);
                 state.selected = selected;
-                state.at = now;
-            }
-            if reduce_motion {
-                state.previous = None;
-                return (None, 1., false);
+                state.progress.restart(0., 1., now);
             }
             let Some(previous) = state.previous else {
                 return (None, 1., false);
             };
-            let total = config.base.as_secs_f32();
-            if total <= 0. {
+            let (t, animating) = state.progress.progress(now, m.base, m.reduced);
+            if !animating {
                 state.previous = None;
                 return (None, 1., false);
             }
-            let t = now.saturating_duration_since(state.at).as_secs_f32() / total;
-            if t >= 1. {
-                state.previous = None;
-                (None, 1., false)
-            } else {
-                (Some(previous), motion::ease_out_soft(t.clamp(0., 1.)), true)
-            }
+            (Some(previous), motion::ease_out_soft(t.clamp(0., 1.)), true)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
 
         let mut pager = div()
             .id(id.clone())

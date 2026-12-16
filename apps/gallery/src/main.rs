@@ -1,5 +1,3 @@
-use std::time::Instant;
-
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FontWeight,
     IntoElement, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
@@ -398,12 +396,10 @@ struct Gallery {
     page: Page,
     theme_combo: Entity<ComboBox>,
     nav_open: bool,
-    nav_fraction: f32,
-    nav_from: f32,
-    nav_to: f32,
-    nav_at: Instant,
     window_width: Pixels,
+    theme_choice: usize,
     _window_bounds: Subscription,
+    _window_appearance: Subscription,
     menu: Entity<DropDownButton>,
     demo_menu: Entity<DropDownButton>,
     combo: Entity<ComboBox>,
@@ -412,7 +408,6 @@ struct Gallery {
     thumbnails: bool,
     radio: usize,
     toggle_button: bool,
-    animations: bool,
     auto_save: bool,
     info_bar_open: bool,
     pips_page: usize,
@@ -492,7 +487,7 @@ impl Gallery {
                         cx.notify();
                     });
                 }))
-                .item(MenuFlyoutItem::separator())
+                .item(MenuFlyoutSeparator)
                 .item(
                     MenuFlyoutItem::new("Acerca de Vitral").on_click(move |_, _, cx| {
                         let _ = about.update(cx, |this, cx| {
@@ -501,7 +496,7 @@ impl Gallery {
                         });
                     }),
                 )
-                .item(MenuFlyoutItem::separator())
+                .item(MenuFlyoutSeparator)
                 .item(
                     MenuFlyoutItem::new("Salir")
                         .danger(true)
@@ -514,7 +509,7 @@ impl Gallery {
                 .label("Abrir menú")
                 .item(MenuFlyoutItem::new("Nueva ventana"))
                 .item(MenuFlyoutItem::new("Abrir carpeta"))
-                .item(MenuFlyoutItem::separator())
+                .item(MenuFlyoutSeparator)
                 .item(MenuFlyoutItem::new("Propiedades"))
         });
 
@@ -552,17 +547,21 @@ impl Gallery {
                 cx.notify();
             }
         });
+        let window_appearance =
+            cx.observe_window_appearance(window, |this: &mut Self, _window, cx| {
+                if this.theme_choice == 0 {
+                    this.apply_theme_choice(0, cx);
+                }
+            });
 
         Self {
             page: Page::Home,
             theme_combo,
             nav_open: true,
-            nav_fraction: 1.,
-            nav_from: 1.,
-            nav_to: 1.,
-            nav_at: Instant::now(),
             window_width,
+            theme_choice: 0,
             _window_bounds: window_bounds,
+            _window_appearance: window_appearance,
             menu,
             demo_menu,
             combo,
@@ -571,7 +570,6 @@ impl Gallery {
             thumbnails: true,
             radio: 0,
             toggle_button: false,
-            animations: true,
             auto_save: false,
             info_bar_open: true,
             pips_page: 1,
@@ -606,6 +604,7 @@ impl Gallery {
     }
 
     fn apply_theme_choice(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.theme_choice = index;
         let mode = match index {
             1 => ThemeMode::Light,
             2 => ThemeMode::Dark,
@@ -623,13 +622,13 @@ impl Gallery {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(16.))
+                .gap(spacing::L)
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .flex_1()
-                        .gap(px(3.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -653,13 +652,13 @@ impl Gallery {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(16.))
+                .gap(spacing::L)
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .flex_1()
-                        .gap(px(3.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -675,23 +674,18 @@ impl Gallery {
                         ),
                 )
                 .child(
-                    ToggleSwitch::new("settings-animations").on(self.animations).on_change({
-                        let gallery = cx.entity();
-                        move |on, _, cx| {
-                            motion::set_enabled(cx, on);
-                            gallery.update(cx, |this, cx| {
-                                this.animations = on;
-                                cx.notify();
-                            });
-                        }
-                    }),
+                    ToggleSwitch::new("settings-animations")
+                        .on(!cx.reduce_motion())
+                        .on_change(move |on, _, cx| {
+                            cx.set_reduce_motion(!on);
+                        }),
                 ),
         );
 
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(page_header(
                 theme,
@@ -709,52 +703,13 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn nav_fraction_at(&self, now: Instant, duration: std::time::Duration) -> f32 {
-        let elapsed = now.saturating_duration_since(self.nav_at).as_secs_f32();
-        let total = duration.as_secs_f32();
-        let t = if total <= 0. {
-            1.
-        } else {
-            (elapsed / total).clamp(0., 1.)
-        };
-        self.nav_from + (self.nav_to - self.nav_from) * motion::ease_out_soft(t)
-    }
-
-    fn set_nav_open(&mut self, open: bool, cx: &mut Context<Self>) {
-        let now = Instant::now();
-        let duration = motion::MotionConfig::global(cx).base;
-        let current = self.nav_fraction_at(now, duration);
-        self.nav_open = open;
-        self.nav_from = current;
-        self.nav_to = if open { 1. } else { 0. };
-        self.nav_at = now;
+    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        self.nav_open = !self.nav_open;
         cx.notify();
     }
 
-    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
-        self.set_nav_open(!self.nav_open, cx);
-    }
-
-    fn advance_nav_fraction(
-        &mut self,
-        window: &mut Window,
-        reduce_motion: bool,
-        duration: std::time::Duration,
-    ) {
-        let now = Instant::now();
-        if reduce_motion {
-            self.nav_fraction = self.nav_to;
-            return;
-        }
-        self.nav_fraction = self.nav_fraction_at(now, duration);
-        if now.saturating_duration_since(self.nav_at) < duration {
-            window.request_animation_frame();
-        }
-    }
-
     fn nav_item(page: Page, selected: bool, cx: &mut Context<Self>) -> NavigationViewItem {
-        let id = ElementId::Name(format!("nav-{}", page.title()).into());
-        NavigationViewItem::new(id, page.title())
+        NavigationViewItem::new(("gallery-nav", page.index()), page.title())
             .icon(FontIcon::new(page.icon()))
             .selected(selected)
             .on_click(cx.listener(move |this, _, _, cx| {
@@ -792,9 +747,9 @@ impl Gallery {
             ("Flyouts", &Page::FLYOUTS),
             ("Ventana y diseño", &Page::WINDOW_LAYOUT),
         ];
-        for (title, pages) in groups {
+        for (group_ix, (title, pages)) in groups.into_iter().enumerate() {
             nav = nav.item(NavigationViewItem::header(
-                format!("nav-group-{title}"),
+                ("gallery-nav-group", group_ix),
                 title,
             ));
             for &page in pages {
@@ -820,7 +775,8 @@ impl Gallery {
             self.scroll.set_offset(point(px(0.), px(0.)));
         }
         let nav_width = if self.nav_open { 248. } else { 48. };
-        let available = (window.bounds().size.width.as_f32() - nav_width - 72.).max(0.);
+        let available =
+            (window.bounds().size.width.as_f32() - nav_width - spacing::XXL.as_f32() * 2.).max(0.);
         let columns = grid_columns(available);
         let content = match self.page {
             Page::Home => self.home_page(theme, columns, cx),
@@ -831,28 +787,42 @@ impl Gallery {
             page => self.control_page(page, theme, cx),
         };
 
+        let config = motion::MotionConfig::global(cx);
+        let page = div()
+            .id("page")
+            .w_full()
+            .child(content)
+            .with_animation(
+                ("page-enter", self.page.index()),
+                config.enter_animation(),
+                |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
+            )
+            .into_any_element();
+
         ScrollViewer::new("content")
             .handle(self.scroll.clone())
             .flex_1()
             .h_full()
             .bg(theme.layer)
-            .p(px(36.))
-            .child(div().id("page").w_full().child(content).with_animation(
-                ("page-enter", self.page.index()),
-                motion::MotionConfig::global(cx).enter_animation(),
-                |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
-            ))
+            .p(spacing::XXL)
+            .child(page)
     }
 
     fn home_page(&mut self, theme: &Theme, columns: u16, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(welcome(theme, cx))
-            .child(section_title("Controles"))
-            .child(controls_grid(theme, columns, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M)
+                    .child(section_title("Controles"))
+                    .child(controls_grid(theme, columns, cx)),
+            )
             .into_any_element()
     }
 
@@ -865,7 +835,7 @@ impl Gallery {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(page_header(
                 theme,
@@ -880,7 +850,7 @@ impl Gallery {
         let palette = div()
             .flex()
             .flex_wrap()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(swatch(theme, "Fondo", theme.background))
             .child(swatch(theme, "Capa", theme.layer))
             .child(swatch(theme, "Tarjeta", theme.card))
@@ -892,7 +862,7 @@ impl Gallery {
         let light = div()
             .flex()
             .flex_wrap()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(light_sample(theme, "Cobre · acción", theme.accent))
             .child(light_sample(
                 theme,
@@ -908,7 +878,7 @@ impl Gallery {
         let radii = div()
             .flex()
             .items_end()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(radius_sample(theme, "4", px(4.)))
             .child(radius_sample(theme, "8", px(8.)))
             .child(radius_sample(theme, "12", px(12.)))
@@ -917,7 +887,7 @@ impl Gallery {
         let type_scale = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .child(type_row(
                 theme,
                 "Display · 32 semibold",
@@ -957,7 +927,7 @@ impl Gallery {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(page_header(
                 theme,
@@ -970,7 +940,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(
                         div()
                             .text_size(px(13.))
@@ -985,7 +955,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(div().text_size(px(13.)).text_color(theme.text_muted).child(
                         "El cobre conduce la acción; el turquesa solo aparece como reflejo.",
                     ))
@@ -997,7 +967,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(div().text_size(px(13.)).text_color(theme.text_muted).child(
                         "De los controles a las superficies: una jerarquía corta y consistente.",
                     ))
@@ -1009,7 +979,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(
                         div().text_size(px(13.)).text_color(theme.text_muted).child(
                             "Segoe UI Variable Display para titulares y Text para la interfaz.",
@@ -1024,7 +994,7 @@ impl Gallery {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(page_header(
                 theme,
@@ -1037,7 +1007,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_wrap()
-                    .gap(px(16.))
+                    .gap(spacing::L)
                     .child(principle(
                         theme,
                         "01",
@@ -1063,7 +1033,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .max_w(px(680.))
                     .text_size(px(14.))
                     .line_height(px(22.))
@@ -1078,7 +1048,7 @@ impl Gallery {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .w_full()
             .child(page_header(theme, page.title(), page.description()))
             .child(self.samples(page, theme, cx))
@@ -1130,7 +1100,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(
                 Button::new("save", "Guardar")
                     .variant(ButtonVariant::Accent)
@@ -1166,7 +1136,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(Button::new("small-standard", "Pequeño").size(ButtonSize::Small))
             .child(
                 Button::new("small-accent", "Pequeño acento")
@@ -1183,11 +1153,11 @@ impl Gallery {
         div()
             .flex()
             .flex_col()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .child(example(
                 theme,
                 "Estilos",
-                div().flex().flex_col().gap(px(12.)).child(styles).child(
+                div().flex().flex_col().gap(spacing::M).child(styles).child(
                     div()
                         .text_size(px(12.))
                         .text_color(theme.text_subtle)
@@ -1202,7 +1172,7 @@ impl Gallery {
         let checks = div()
             .flex()
             .flex_col()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(
                 CheckBox::new("thumbnails", "Mostrar miniaturas")
                     .checked(self.thumbnails)
@@ -1227,20 +1197,13 @@ impl Gallery {
         let switches = div()
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(
                 ToggleSwitch::new("animations")
-                    .on(self.animations)
+                    .on(!cx.reduce_motion())
                     .label("Animaciones")
-                    .on_change({
-                        let gallery = cx.entity();
-                        move |on, _, cx| {
-                            motion::set_enabled(cx, on);
-                            gallery.update(cx, |this, cx| {
-                                this.animations = on;
-                                cx.notify();
-                            });
-                        }
+                    .on_change(move |on, _, cx| {
+                        cx.set_reduce_motion(!on);
                     }),
             )
             .child(
@@ -1268,7 +1231,7 @@ impl Gallery {
         let slider = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(spacing::S_NUDGE)
             .w_full()
             .max_w(px(420.))
             .child(
@@ -1299,17 +1262,17 @@ impl Gallery {
         let fields = div()
             .flex()
             .flex_wrap()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(div().w(px(260.)).child(self.name.clone()))
             .child(div().w(px(260.)).child(self.search.clone()));
 
         let composer = div()
             .flex()
             .items_center()
-            .gap(px(2.))
+            .gap(spacing::XXS)
             .w(px(360.))
             .h(px(44.))
-            .px(px(6.))
+            .px(spacing::S_NUDGE)
             .rounded(px(22.))
             .border_1()
             .border_color(theme.line_strong)
@@ -1327,13 +1290,17 @@ impl Gallery {
             );
 
         div()
+            .flex()
+            .flex_col()
+            .gap(spacing::XXL)
+            .w_full()
             .child(example(
                 theme,
                 "Campos de una línea",
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(fields)
                     .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
                     "Tab mueve el foco, las flechas el cursor y Ctrl+V pega desde el portapapeles.",
@@ -1342,11 +1309,14 @@ impl Gallery {
             .child(example(
                 theme,
                 "Campo sin marco dentro de una píldora",
-                div().flex().flex_col().gap(px(10.)).child(composer).child(
-                    div().text_size(px(12.)).text_color(theme.text_muted).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M_NUDGE)
+                    .child(composer)
+                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
                         "TextBox::frameless().height(…) con IconButton de radio concéntrico.",
-                    ),
-                ),
+                    )),
             ))
             .child(example(
                 theme,
@@ -1354,7 +1324,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(div().w(px(380.)).child(self.multiline.clone()))
                     .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
                         "accepts_return(true) y max_height(…) permiten crecer hasta 120 px.",
@@ -1376,7 +1346,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(div().w(px(360.)).child(self.auto_suggest.clone()))
                     .child(
                         div()
@@ -1427,12 +1397,17 @@ impl Gallery {
             .child(example(
                 theme,
                 "Lista con selección",
-                div().flex().flex_col().gap(px(10.)).child(list).child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.text_muted)
-                        .child(status),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M_NUDGE)
+                    .child(list)
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child(status),
+                    ),
             ))
             .into_any_element()
     }
@@ -1465,12 +1440,17 @@ impl Gallery {
             .child(example(
                 theme,
                 "Cuadrícula de mosaicos",
-                div().flex().flex_col().gap(px(10.)).child(grid).child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(theme.text_muted)
-                        .child(status),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M_NUDGE)
+                    .child(grid)
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme.text_muted)
+                            .child(status),
+                    ),
             ))
             .into_any_element()
     }
@@ -1491,8 +1471,8 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .justify_center()
-                    .gap(px(2.))
-                    .px(px(14.))
+                    .gap(spacing::XXS)
+                    .px(spacing::L)
                     .rounded(px(10.))
                     .border_1()
                     .border_color(theme.line)
@@ -1514,11 +1494,14 @@ impl Gallery {
             .child(example(
                 theme,
                 "Repetición uniforme",
-                div().flex().flex_col().gap(px(10.)).child(repeater).child(
-                    div().text_size(px(12.)).text_color(theme.text_muted).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M_NUDGE)
+                    .child(repeater)
+                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
                         "ItemsRepeater coloca los hijos en filas con MinItemWidth y MinItemHeight.",
-                    ),
-                ),
+                    )),
             ))
             .into_any_element()
     }
@@ -1527,12 +1510,12 @@ impl Gallery {
         let rows = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(spacing::S_NUDGE)
             .children((1..=12).map(|n| {
                 div()
                     .flex_none()
                     .h(px(30.))
-                    .px(px(12.))
+                    .px(spacing::M)
                     .rounded(px(6.))
                     .bg(theme.wash)
                     .flex()
@@ -1546,7 +1529,7 @@ impl Gallery {
             .rounded(px(10.))
             .border_1()
             .border_color(theme.line)
-            .p(px(10.))
+            .p(spacing::M_NUDGE)
             .child(rows);
         div()
             .child(example(
@@ -1555,7 +1538,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(viewer)
                     .child(
                         div()
@@ -1575,7 +1558,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(
                         Button::new("open-menu-flyout", "Abrir menú")
                             .variant(ButtonVariant::Accent)
@@ -1642,7 +1625,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(menu)
                     .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
                     "ContextFlyout envuelve cualquier elemento y abre su menú con clic derecho.",
@@ -1659,7 +1642,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(
                         Button::new("open-flyout", "Abrir flyout")
                             .variant(ButtonVariant::Accent)
@@ -1684,7 +1667,7 @@ impl Gallery {
         let view = div()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(
                 div()
                     .text_size(px(12.))
@@ -1716,7 +1699,7 @@ impl Gallery {
         let tabs = div()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(
                 div()
                     .text_size(px(12.))
@@ -1742,7 +1725,7 @@ impl Gallery {
         let animation_picker = div()
             .flex()
             .items_center()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(
                 div()
                     .text_size(px(12.))
@@ -1774,6 +1757,10 @@ impl Gallery {
             );
 
         div()
+            .flex()
+            .flex_col()
+            .gap(spacing::XXL)
+            .w_full()
             .child(example(theme, "Animación del indicador", animation_picker))
             .child(example(theme, "Selector segmentado", view))
             .child(example(theme, "Tabs (WinUI)", tabs))
@@ -1790,7 +1777,7 @@ impl Gallery {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(InfoBadge::new("Activo").variant(InfoBadgeVariant::Success))
                     .child(
                         div()
@@ -1802,7 +1789,7 @@ impl Gallery {
             .child(
                 div()
                     .flex()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         Button::new("card-open", "Abrir")
                             .variant(ButtonVariant::Accent)
@@ -1821,7 +1808,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(InfoBadge::new("Borrador"))
             .child(InfoBadge::new("Actualizado").variant(InfoBadgeVariant::Accent))
             .child(InfoBadge::new("Sincronizado").variant(InfoBadgeVariant::Success))
@@ -1836,7 +1823,7 @@ impl Gallery {
         let progress = div()
             .flex()
             .flex_col()
-            .gap(px(12.))
+            .gap(spacing::M)
             .w_full()
             .child(progress_row(
                 theme,
@@ -1854,7 +1841,7 @@ impl Gallery {
         let indeterminate = div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(spacing::S_NUDGE)
             .w_full()
             .child(
                 div()
@@ -1867,6 +1854,10 @@ impl Gallery {
             .child(ProgressBar::indeterminate("progress-sync"));
 
         div()
+            .flex()
+            .flex_col()
+            .gap(spacing::XXL)
+            .w_full()
             .child(example(theme, "Progreso determinado", progress))
             .child(example(theme, "Progreso indeterminado", indeterminate))
             .into_any_element()
@@ -1941,9 +1932,9 @@ impl Gallery {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .h(px(44.))
-                    .px(px(8.))
+                    .px(spacing::S)
                     .border_b_1()
                     .border_color(theme.line)
                     .child(
@@ -1967,8 +1958,8 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .gap(px(8.))
-                    .p(px(24.))
+                    .gap(spacing::S)
+                    .p(spacing::XXL)
                     .child(
                         div()
                             .text_size(px(16.))
@@ -2038,12 +2029,12 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(14.))
+            .gap(spacing::L)
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
                             .text_size(px(12.))
@@ -2056,7 +2047,7 @@ impl Gallery {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
                             .text_size(px(12.))
@@ -2074,7 +2065,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(14.))
+                    .gap(spacing::L)
                     .child(controls)
                     .child(preview),
             ))
@@ -2085,9 +2076,9 @@ impl Gallery {
         let preview = div()
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .h(px(48.))
-            .px(px(12.))
+            .px(spacing::M)
             .rounded(px(8.))
             .border_1()
             .border_color(theme.line)
@@ -2118,7 +2109,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(IconButton::new("icon-nav", "\u{E700}", "Navegación"))
             .child(IconButton::new("icon-more", "\u{E712}", "Más opciones"))
             .child(IconButton::new("icon-save", "\u{E74E}", "Guardar"))
@@ -2134,7 +2125,7 @@ impl Gallery {
         let menu = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .child(self.demo_menu.clone())
             .child(
                 div()
@@ -2156,7 +2147,7 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(10.))
+                    .gap(spacing::M_NUDGE)
                     .child(
                         div()
                             .max_w(px(560.))
@@ -2182,7 +2173,7 @@ impl Gallery {
         let icons = div()
             .flex()
             .flex_wrap()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .child(icon_tile(theme, "\u{E700}", "GlobalNavButton"))
             .child(icon_tile(theme, "\u{E70F}", "Edit"))
             .child(icon_tile(theme, "\u{E713}", "Settings"))
@@ -2198,7 +2189,7 @@ impl Gallery {
     fn radio_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let selected = self.radio;
         let gallery = cx.entity();
-        let mut options = div().flex().flex_col().gap(px(8.));
+        let mut options = div().flex().flex_col().gap(spacing::S);
         for (ix, label) in ["Compacto", "Cómodo", "Amplio"].into_iter().enumerate() {
             let gallery = gallery.clone();
             options = options.child(
@@ -2224,9 +2215,9 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(options)
-                    .child(div().flex().gap(px(12.)).child(disabled)),
+                    .child(div().flex().gap(spacing::M).child(disabled)),
             ))
             .into_any_element()
     }
@@ -2238,7 +2229,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .child(
                 ToggleButton::new("toggle-button-demo", "Negrita")
                     .checked(checked)
@@ -2267,7 +2258,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(12.))
+            .gap(spacing::M)
             .child(
                 HyperlinkButton::new("link-docs", "Abrir documentación").on_click(
                     move |_, _, cx| {
@@ -2302,7 +2293,7 @@ impl Gallery {
         let content = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .max_w(px(320.))
             .child(self.combo.clone())
             .child(
@@ -2320,7 +2311,7 @@ impl Gallery {
         let open = self.info_bar_open;
         let close_gallery = cx.entity();
         let show_gallery = cx.entity();
-        let mut stack = div().flex().flex_col().gap(px(10.)).w_full();
+        let mut stack = div().flex().flex_col().gap(spacing::M_NUDGE).w_full();
         stack = stack
             .child(
                 InfoBar::new("infobar-info", "Sugerencia")
@@ -2341,7 +2332,12 @@ impl Gallery {
                     .severity(InfoBarSeverity::Error)
                     .message("Revisa la conexión e inténtalo de nuevo."),
             );
-        let mut example_col = div().flex().flex_col().gap(px(12.)).w_full().child(stack);
+        let mut example_col = div()
+            .flex()
+            .flex_col()
+            .gap(spacing::M)
+            .w_full()
+            .child(stack);
         if open {
             example_col = example_col.child(
                 InfoBar::new("infobar-success", "Proyecto guardado")
@@ -2376,7 +2372,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(24.))
+            .gap(spacing::XXL)
             .child(ProgressRing::new("ring-small").size(px(24.)))
             .child(ProgressRing::new("ring-default"))
             .child(ProgressRing::new("ring-large").size(px(48.)))
@@ -2397,7 +2393,7 @@ impl Gallery {
         let content = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .child(
                 PipsPager::new("pips-demo", 6)
                     .selected(page)
@@ -2431,7 +2427,7 @@ impl Gallery {
         let content = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .child(
                 BreadcrumbBar::new("breadcrumb-demo", items).on_click(move |ix, _, cx| {
                     click_gallery.update(cx, |this, cx| {
@@ -2462,7 +2458,7 @@ impl Gallery {
         let content = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .child(
                 SpinButton::new("spin-demo", value)
                     .min(0.)
@@ -2502,14 +2498,14 @@ impl Gallery {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .text_size(px(13.))
                     .text_color(theme.text_muted)
                     .child("Opciones secundarias del panel, ocultas hasta que se necesitan.")
                     .child(
                         div()
                             .flex()
-                            .gap(px(8.))
+                            .gap(spacing::S)
                             .child(
                                 Button::new("expander-action", "Aplicar")
                                     .variant(ButtonVariant::Accent)
@@ -2533,7 +2529,7 @@ impl Gallery {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(6.))
+                .gap(spacing::S_NUDGE)
                 .child(avatar)
                 .child(
                     div()
@@ -2546,7 +2542,7 @@ impl Gallery {
             .flex()
             .flex_wrap()
             .items_end()
-            .gap(px(20.))
+            .gap(spacing::XL)
             .child(person(
                 PersonPicture::new("Ada Lovelace").size(px(56.)),
                 "Ada Lovelace",
@@ -2582,12 +2578,6 @@ impl Gallery {
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        // The content takes its final width at once; only the pane slides over it like a drawer,
-        // so the controls grid lays out once per toggle instead of reflowing every frame.
-        let motion_config = motion::MotionConfig::global(cx);
-        self.advance_nav_fraction(window, !motion_config.active(cx), motion_config.base);
-        let nav_target_width = if self.nav_open { 248. } else { 48. };
-        let nav_animated_width = 48. + (248. - 48.) * self.nav_fraction.clamp(0., 1.);
         let mut root = div()
             .relative()
             .flex()
@@ -2611,31 +2601,26 @@ impl Render for Gallery {
             )
             .child(
                 div()
-                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
                     .child(
                         div()
-                            .absolute()
-                            .left(px(nav_target_width))
-                            .right_0()
-                            .top_0()
-                            .bottom_0()
                             .flex()
-                            .flex_col()
-                            .child(self.page_view(&theme, window, cx)),
+                            .flex_none()
+                            .h_full()
+                            .bg(theme.background)
+                            .child(self.navigation(&theme, cx)),
                     )
                     .child(
                         div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(px(nav_animated_width))
-                            .bg(theme.background)
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
                             .overflow_hidden()
-                            .child(self.navigation(&theme, cx)),
+                            .child(self.page_view(&theme, window, cx)),
                     ),
             );
         if self.dialog_open {
@@ -2680,7 +2665,7 @@ impl Render for Gallery {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(8.))
+                            .gap(spacing::S)
                             .child(InfoBadge::new("Modal").variant(InfoBadgeVariant::Accent))
                             .child(InfoBadge::new("Animado").variant(InfoBadgeVariant::Success)),
                     ),
@@ -2739,10 +2724,10 @@ impl Render for Gallery {
                 })
                 .content(
                     div()
-                        .p(px(16.))
+                        .p(spacing::L)
                         .flex()
                         .flex_col()
-                        .gap(px(6.))
+                        .gap(spacing::S_NUDGE)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -2774,7 +2759,7 @@ fn app_mark(theme: &Theme) -> impl IntoElement {
         .flex_none()
         .flex()
         .flex_wrap()
-        .gap(px(2.))
+        .gap(spacing::XXS)
         .children([
             pane(theme.accent),
             pane(gpui::Rgba {
@@ -2793,8 +2778,8 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(18.))
-        .p(px(32.))
+        .gap(spacing::L)
+        .p(spacing::XXL)
         .rounded(px(12.))
         .border_1()
         .border_color(theme.line_strong)
@@ -2824,7 +2809,7 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(px(8.))
+                .gap(spacing::S)
                 .child(
                     Button::new("welcome-controls", "Explorar controles")
                         .variant(ButtonVariant::Accent)
@@ -2847,7 +2832,7 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
             div()
                 .flex()
                 .flex_wrap()
-                .gap(px(8.))
+                .gap(spacing::S)
                 .child(InfoBadge::new("Fluent 2"))
                 .child(InfoBadge::new("Windows 11"))
                 .child(InfoBadge::new("GPUI 0.3")),
@@ -2858,7 +2843,7 @@ fn page_header(theme: &Theme, title: &'static str, description: &'static str) ->
     div()
         .flex()
         .flex_col()
-        .gap(px(8.))
+        .gap(spacing::S)
         .max_w(px(820.))
         .child(
             div()
@@ -2888,7 +2873,7 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
     div()
         .flex()
         .flex_col()
-        .gap(px(8.))
+        .gap(spacing::S)
         .w_full()
         .child(
             div()
@@ -2899,7 +2884,7 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
         .child(
             div()
                 .w_full()
-                .p(px(24.))
+                .p(spacing::L)
                 .rounded(px(8.))
                 .border_1()
                 .border_color(theme.line_strong)
@@ -2909,7 +2894,7 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
 }
 
 fn controls_grid(theme: &Theme, columns: u16, cx: &mut Context<Gallery>) -> impl IntoElement {
-    let mut grid = div().grid().grid_cols(columns).gap(px(12.));
+    let mut grid = div().grid().grid_cols(columns).gap(spacing::M);
     for page in Page::CONTROLS {
         grid = grid.child(control_tile(theme, page, cx));
     }
@@ -2927,10 +2912,10 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
         .flex()
         .flex_col()
         .justify_between()
-        .gap(px(12.))
+        .gap(spacing::M)
         .w_full()
         .h(px(142.))
-        .p(px(16.))
+        .p(spacing::L)
         .rounded(px(8.))
         .border_1()
         .border_color(theme.line)
@@ -2950,7 +2935,7 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
+                .gap(spacing::XS)
                 .child(
                     div()
                         .text_size(px(14.))
@@ -2972,7 +2957,7 @@ fn icon_tile(theme: &Theme, glyph: &'static str, name: &'static str) -> impl Int
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .w(px(96.))
         .child(
             div()
@@ -3001,7 +2986,7 @@ fn principle(
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .flex_1()
         .min_w(px(220.))
         .child(
@@ -3035,7 +3020,7 @@ fn progress_row(
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .child(
             div()
                 .flex()
@@ -3052,7 +3037,7 @@ fn swatch(theme: &Theme, name: &'static str, color: gpui::Rgba) -> impl IntoElem
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .w(px(120.))
         .child(
             div()
@@ -3070,7 +3055,7 @@ fn radius_sample(theme: &Theme, label: &'static str, radius: gpui::Pixels) -> im
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .child(
             div()
                 .size(px(56.))
@@ -3101,7 +3086,7 @@ fn type_row(
     div()
         .flex()
         .items_baseline()
-        .gap(px(12.))
+        .gap(spacing::M)
         .child(if display {
             sample.display_font().into_any_element()
         } else {
@@ -3119,7 +3104,7 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
+        .gap(spacing::S_NUDGE)
         .w(px(150.))
         .child(
             div()
@@ -3175,9 +3160,10 @@ mod tests {
 
     #[test]
     fn the_control_grid_adds_columns_with_the_window() {
-        assert_eq!(grid_columns(700. - 248. - 72.), 1);
-        assert_eq!(grid_columns(1408. - 248. - 72.), 4);
-        assert_eq!(grid_columns(1568. - 248. - 72.), 5);
-        assert_eq!(grid_columns(700. - 48. - 72.), 2);
+        let page_padding = spacing::XXL.as_f32() * 2.;
+        assert_eq!(grid_columns(700. - 248. - page_padding), 1);
+        assert_eq!(grid_columns(1408. - 248. - page_padding), 4);
+        assert_eq!(grid_columns(1568. - 248. - page_padding), 5);
+        assert_eq!(grid_columns(700. - 48. - page_padding), 2);
     }
 }

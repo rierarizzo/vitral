@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// How many rows a list may select. WinUI's `ListViewSelectionMode`.
@@ -196,7 +197,7 @@ impl RenderOnce for ListView {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .gap(px(2.))
+            .gap(spacing::XXS)
             .overflow_y_scroll()
             .track_scroll(&handle)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
@@ -234,13 +235,13 @@ impl RenderOnce for ListView {
                 .aria_selected(is_selected)
                 .w_full()
                 .flex_none()
-                .px(px(12.))
-                .py(px(8.))
+                .px(spacing::M)
+                .py(spacing::S)
                 .min_h(px(40.))
                 .rounded(px(8.))
                 .flex()
                 .items_center()
-                .gap(px(12.))
+                .gap(spacing::M)
                 .text_color(if disabled {
                     theme.text_disabled
                 } else {
@@ -276,7 +277,7 @@ impl RenderOnce for ListView {
                 if let Some(leading) = leading {
                     row = row.child(div().flex_none().child(leading));
                 }
-                let mut text_col = div().flex().flex_col().flex_1().min_w_0().gap(px(2.));
+                let mut text_col = div().flex().flex_col().flex_1().min_w_0().gap(spacing::XXS);
                 if let Some(title) = title {
                     text_col = text_col.child(
                         div()

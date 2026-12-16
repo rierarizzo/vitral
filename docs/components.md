@@ -1,0 +1,49 @@
+# Components
+
+Primitives live in `vitral_ui::primitives`; public controls live in
+`vitral_ui::components` and are re-exported by `vitral_ui::prelude`.
+
+| | |
+| --- | --- |
+| `Button` | Accent, standard, subtle, danger, danger outline; small or regular. |
+| `CheckBox` | Labeled check box with disabled state. |
+| `RadioButton` | Labeled radio option with animated selection dot. |
+| `ToggleSwitch` | Labeled toggle with disabled state. |
+| `ToggleButton` | Button that keeps a checked state. |
+| `HyperlinkButton` | Inline text link with focus and press feedback. |
+| `Slider` | Horizontal slider. |
+| `SpinButton` | Numeric input with up/down buttons and arrow keys. |
+| `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
+| `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
+| `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation; `initial_selected()`, `selected()` and `set_selected()`. |
+| `ListView` | Vertical list with item rows, selection modes and item click handling; selection is positional. |
+| `GridView` | Wrapping grid of selectable tiles; selection is positional and shares `ListViewSelectionMode` with `ListView`. |
+| `ItemsRepeater` | Repeated children with a `UniformGridLayout`. |
+| `ScrollViewer` | Smooth scrolling viewport, optionally wrapping an app `ScrollHandle`. |
+| `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; items can be strings or `SelectorBarItem`s; selection uses `Slide` or `Fade` via `indicator_animation`. |
+| `PipsPager` | Compact page dots with an animated active pip. |
+| `BreadcrumbBar` | Trail of links to the current location. |
+| `Expander` | Collapsible section with an animated chevron. |
+| `Card` | Raised surface with title, description and content. |
+| `InfoBadge` | Neutral, accent, success and danger labels. |
+| `InfoBar` | Informational, success, warning and error banners. |
+| `ProgressBar` | Determinate or indeterminate accent progress bar. |
+| `ProgressRing` | Indeterminate circular loading spinner. |
+| `PersonPicture` | Circular avatar with initials and optional `badge_glyph()` / `badge_number()`. |
+| `TitleBar` | Custom title bar with native caption buttons. |
+| `NavigationView` | Collapsible pane with items, badges, headers and footer; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar, and selection uses `Slide` or `Fade` via `indicator_animation`. |
+| `NavigationViewItem` | Navigation row with icon, label, badge, and selection. |
+| `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
+| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation. |
+| `ContextFlyout` | Right-click context menu wrapper around any element. |
+| `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`. |
+| `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
+| `FontIcon` | Segoe Fluent Icons symbol. |
+| `IconButton` | 32 px icon-only button; requires an accessible label in `new`. |
+
+`TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
+opaque window background (`WindowBackgroundAppearance::Opaque`) for ClearType.
+
+Component names follow WinUI 3. Keyboard focus and activation follow Windows
+conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
+menus, and Escape closes overlays.

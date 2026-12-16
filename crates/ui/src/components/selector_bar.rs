@@ -39,7 +39,7 @@ struct SelectionState {
     from_width: f32,
     to_left: f32,
     to_width: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 /// One item of a [`SelectorBar`], equivalent to WinUI's `SelectorBarItem`.
@@ -218,6 +218,7 @@ impl RenderOnce for SelectorBar {
                 .map_or((0., 0.), |&(left, width)| (left, width))
         };
 
+        let m = motion::Motion::from_app(cx);
         let state =
             window.use_keyed_state((id.clone(), "selector-thumb"), cx, |_, _| SelectionState {
                 selected,
@@ -226,26 +227,27 @@ impl RenderOnce for SelectorBar {
                 from_width: target_width,
                 to_left: target_left,
                 to_width: target_width,
-                at: Instant::now(),
+                transition: motion::Transition::new(1.),
             });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (left, width, previous, progress, animating) = state.update(cx, |state, _| {
             let selection_changed = state.selected != selected;
             let geometry_changed = (state.to_left - target_left).abs() > 0.01
                 || (state.to_width - target_width).abs() > 0.01;
             if selection_changed || geometry_changed {
-                let (current_left, current_width) = slide_rect(
-                    state.from_left,
-                    state.from_width,
-                    state.to_left,
-                    state.to_width,
-                    state.at,
-                    now,
-                    inner_width,
-                    config.base,
-                );
+                let (current_left, current_width) = if state.transition.animating(now, m.base) {
+                    let t = state.transition.value_at(now, m.base, motion::linear);
+                    slide_rect(
+                        state.from_left,
+                        state.from_width,
+                        state.to_left,
+                        state.to_width,
+                        inner_width,
+                        t,
+                    )
+                } else {
+                    (state.to_left, state.to_width)
+                };
                 state.from_left = current_left;
                 state.from_width = current_width;
                 if selection_changed {
@@ -254,13 +256,7 @@ impl RenderOnce for SelectorBar {
                 state.selected = selected;
                 state.to_left = target_left;
                 state.to_width = target_width;
-                state.at = now;
-            }
-            if reduce_motion {
-                state.from_left = state.to_left;
-                state.from_width = state.to_width;
-                state.previous = None;
-                return (state.to_left, state.to_width, None, 1., false);
+                state.transition.restart(0., 1., now);
             }
             let moving = state.from_left != state.to_left
                 || state.from_width != state.to_width
@@ -268,39 +264,29 @@ impl RenderOnce for SelectorBar {
             if !moving {
                 return (state.to_left, state.to_width, None, 1., false);
             }
-            let total = config.base.as_secs_f32();
-            let t = if total <= 0. {
-                1.
-            } else {
-                now.saturating_duration_since(state.at).as_secs_f32() / total
-            };
-            if t >= 1. {
+            let (t, animating) = state.transition.progress(now, m.base, m.reduced);
+            if !animating {
                 state.from_left = state.to_left;
                 state.from_width = state.to_width;
                 state.previous = None;
-                (state.to_left, state.to_width, None, 1., false)
-            } else {
-                let (left, width) = slide_rect(
-                    state.from_left,
-                    state.from_width,
-                    state.to_left,
-                    state.to_width,
-                    state.at,
-                    now,
-                    inner_width,
-                    config.base,
-                );
-                let progress = if state.previous.is_some() {
-                    motion::ease_out_soft(t.clamp(0., 1.))
-                } else {
-                    1.
-                };
-                (left, width, state.previous, progress, true)
+                return (state.to_left, state.to_width, None, 1., false);
             }
+            let (left, width) = slide_rect(
+                state.from_left,
+                state.from_width,
+                state.to_left,
+                state.to_width,
+                inner_width,
+                t,
+            );
+            let progress = if state.previous.is_some() {
+                motion::ease_out_soft(t.clamp(0., 1.))
+            } else {
+                1.
+            };
+            (left, width, state.previous, progress, true)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
 
         let mut track = div()
             .id(id)
@@ -513,38 +499,19 @@ mod tests {
 
     #[test]
     fn the_pill_slides_and_bulges_inside_the_track() {
-        let at = Instant::now();
-        let from = slide_rect(0., 60., 90., 80., at, at, 200., motion::BASE);
+        let from = slide_rect(0., 60., 90., 80., 200., 0.);
         assert!((from.0 - 0.).abs() < 1e-4 && (from.1 - 60.).abs() < 1e-4);
-        let end = slide_rect(0., 60., 90., 80., at, at + motion::BASE, 200., motion::BASE);
+        let end = slide_rect(0., 60., 90., 80., 200., 1.);
         assert!((end.0 - 90.).abs() < 1e-4 && (end.1 - 80.).abs() < 1e-4);
 
-        let mid = slide_rect(
-            0.,
-            60.,
-            90.,
-            80.,
-            at,
-            at + motion::BASE / 2,
-            200.,
-            motion::BASE,
-        );
+        let mid = slide_rect(0., 60., 90., 80., 200., 0.5);
         let eased = motion::ease_out_soft(0.5);
         let base_width = 60. + 20. * eased;
         assert!(mid.1 > base_width);
         assert!(mid.0 >= 0.);
         assert!(mid.0 + mid.1 <= 200.);
 
-        let single = slide_rect(
-            0.,
-            200.,
-            0.,
-            200.,
-            at,
-            at + motion::BASE / 2,
-            200.,
-            motion::BASE,
-        );
+        let single = slide_rect(0., 200., 0., 200., 200., 0.5);
         assert_eq!(single, (0., 200.));
     }
 }

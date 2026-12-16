@@ -1,0 +1,62 @@
+# Architecture and contribution rules
+
+Vitral is a small GPUI component library, not a runtime or a WinUI port. Apps
+compose screens with GPUI's flex layout. Only `gpui` and `gpui_platform` are
+dependencies; do not add another dependency for layout, styling or state.
+
+## Boundaries
+
+- `crates/ui/src/theme.rs`: semantic colors and fonts.
+- `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp.
+- `crates/ui/src/motion.rs`: timings, easing and internal transition helper.
+- `crates/ui/src/scroll.rs`: smooth scrolling configuration and spring.
+- `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
+- `crates/ui/src/components/`: public styled controls.
+- `apps/`: screen-specific composition and sample data only.
+
+## Building UI
+
+Call `vitral_ui::init(cx)` once before opening a window and import
+`vitral_ui::prelude::*`. Use GPUI primitives (`div()`, `.flex()`, `.flex_col()`,
+`.gap()`, `.w_full()`) and Vitral components. Do not build a declarative grid,
+attached-property system or VisualStateManager equivalent.
+
+- **Colors**: read semantic colors from `Theme::global(cx)` (or the `theme`
+  copied during render). Never hard-code palette colors in apps.
+- **Spacing**: use `spacing::*` tokens for page, section, stack and outer
+  control spacing. Use `M` inside groups and between content areas, `L` between
+  groups and between a surface edge and its text, and `XXL` for desktop page
+  padding and section separation. Reserve `XXXL` for large layout margins and
+  2/6/10 px for icon alignment and optical nudges. Keep a section title closer to
+  its content than to the previous section.
+- **Exceptions**: distances above 32 px are layout dimensions (multiples of 4,
+  not spacing tokens); negative offsets for overlapping badges are optical
+  positioning. Component internals may keep a literal where geometry requires
+  it, but new layout spacing goes through the ramp.
+- **Components**: use an existing control instead of restyling a `div()`.
+  Controlled controls take state from the app and report changes through
+  callbacks with `cx.notify()`; entity-backed fields (`TextBox`, `ComboBox`,
+  `DropDownButton`) are created with `cx.new`. Keep keyboard focus, Tab order,
+  Enter/Space activation and accessible labels intact.
+- **Where to change**: reusable behavior, tokens and styles belong in
+  `crates/ui`; screen-specific composition belongs in the app. If an app needs
+  to duplicate a control pattern, fix or extend the UI library instead.
+- **Radii and typography**: owned by components, not theme fields. Reuse
+  components rather than inventing new literal radii or type sizes.
+- **Motion**: GPUI's `cx.set_reduce_motion` / `cx.reduce_motion()` is the only
+  motion switch. `MotionConfig` only holds durations. Use `with_animation` for
+  declarative animation; manual tweens in `crates/ui` go through
+  `motion::Transition` and never call `Window::request_animation_frame` directly
+  (Clippy enforces this outside `motion.rs` and `scroll.rs`).
+- **Global state**: `theme::set_mode`, `theme::apply_mode`, `motion::set_config`
+  and `scroll::set_config` refresh open windows. Apps using the System theme
+  observe window appearance themselves.
+
+## Change checklist
+
+- Update rustdoc on any public item and the relevant file in `docs/` when public
+  API or usage changes.
+- Test observable behavior next to the helper or component that owns it.
+- Keep changes consistent with the surrounding code.
+- Use conventional commits when committing (`feat(ui): ...`, `fix(ui): ...`).
+- Never run a release, bump versions or push unless asked.

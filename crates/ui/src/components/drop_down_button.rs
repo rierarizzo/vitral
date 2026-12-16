@@ -14,9 +14,10 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::components::menu_flyout::{MenuFlyoutItem, step_highlight};
-use crate::motion::{MotionConfig, PressState};
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
@@ -38,7 +39,6 @@ pub struct DropDownButton {
 
 impl DropDownButton {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let config = MotionConfig::global(cx);
         Self {
             focus: cx.focus_handle(),
             button_focus: cx.focus_handle().tab_stop(true),
@@ -51,7 +51,7 @@ impl DropDownButton {
             anchor: Anchor::TopRight,
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
-            press: PressState::from_config(config),
+            press: PressState::new(),
         }
     }
 
@@ -88,20 +88,11 @@ impl DropDownButton {
 
 impl Render for DropDownButton {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let config = MotionConfig::global(cx);
-        self.press.set_durations(config.fast, config.base);
+        let m = Motion::from_app(cx);
+        self.press.set_durations(m.fast, m.base);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
-        let (press, press_animating) = if reduce_motion {
-            self.press.rest(now);
-            (0., false)
-        } else {
-            self.press.advance(now);
-            (self.press.amount(now), self.press.animating(now))
-        };
-        if press_animating {
-            window.request_animation_frame();
-        }
+        let (press, press_animating) = self.press.update(now, m.reduced);
+        motion::request_frame(window, press_animating);
         let DropDownButton {
             scroll,
             smooth_scroll,
@@ -131,7 +122,7 @@ impl Render for DropDownButton {
             .flex()
             .items_center()
             .justify_center()
-            .gap(px(6.))
+            .gap(spacing::S_NUDGE)
             .rounded(px(8.))
             .text_size(px(13.))
             .text_color(theme.text_muted)
@@ -183,7 +174,7 @@ impl Render for DropDownButton {
             }));
 
         button = if label.is_some() {
-            button.px(px(10.))
+            button.px(spacing::M_NUDGE)
         } else {
             button.w(px(32.))
         };
@@ -238,7 +229,7 @@ impl DropDownButton {
             .max_h(max_height)
             .flex()
             .flex_col()
-            .p(px(4.))
+            .p(spacing::XS)
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
@@ -294,7 +285,7 @@ impl DropDownButton {
         let highlighted = self.highlighted;
         for (ix, item) in self.items.iter().enumerate() {
             let Some(label) = item.label.clone() else {
-                menu = menu.child(div().h(px(1.)).mx(px(8.)).my(px(4.)).bg(line));
+                menu = menu.child(div().h(px(1.)).mx(spacing::S).my(spacing::XS).bg(line));
                 continue;
             };
             let danger = item.danger;
@@ -312,10 +303,10 @@ impl DropDownButton {
             .tab_stop(false)
             .when(highlighted == Some(ix), |row| row.bg(hover))
             .h(px(32.))
-            .px(px(8.))
+            .px(spacing::S)
             .flex()
             .items_center()
-            .gap(px(8.))
+            .gap(spacing::S)
             .rounded(px(6.))
             .text_color(if disabled {
                 theme.text_disabled

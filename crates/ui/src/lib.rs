@@ -9,6 +9,7 @@ pub mod components;
 pub mod motion;
 pub mod primitives;
 pub mod scroll;
+pub mod spacing;
 pub mod theme;
 
 /// Installs Vitral's global theme and wires Tab / Shift-Tab to focus traversal.
@@ -46,8 +47,8 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 pub mod prelude {
     pub use crate::components::{
         AutoSuggestBox, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card, CheckBox, ComboBox,
-        ContentDialog, ContentDialogButton, ContextFlyout, Dialog, DropDownButton, Expander,
-        Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton, IconButton,
+        ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton, Expander, Flyout,
+        FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton, IconButton,
         InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater, ItemsStretch,
         ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
         MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneTogglePlacement,
@@ -57,6 +58,7 @@ pub mod prelude {
     };
     pub use crate::motion::MotionConfig;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
+    pub use crate::spacing;
     pub use crate::theme::{DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, UiFont};
     pub use gpui::prelude::*;
 }

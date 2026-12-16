@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::spacing;
 use crate::theme::Theme;
 
 /// A custom title bar. Use it with `TitlebarOptions { appears_transparent: true, .. }`.
@@ -101,7 +102,7 @@ impl RenderOnce for TitleBar {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .pl(px(8.))
+                    .pl(spacing::S)
                     .child(leading)
             }))
             .child(
@@ -111,9 +112,9 @@ impl RenderOnce for TitleBar {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .pl(if has_leading { px(6.) } else { px(12.) })
-                    .pr(px(8.))
+                    .pr(spacing::S)
                     .window_control_area(WindowControlArea::Drag)
                     .children(icon)
                     .child(
@@ -140,7 +141,7 @@ impl RenderOnce for TitleBar {
                         .flex_none()
                         .flex()
                         .items_center()
-                        .px(px(8.))
+                        .px(spacing::S)
                         .child(content),
                 )
                 .child(drag_area("title-bar-drag-end")),
@@ -153,7 +154,7 @@ impl RenderOnce for TitleBar {
                 .flex_none()
                 .flex()
                 .items_center()
-                .px(px(4.))
+                .px(spacing::XS)
                 .child(right_header)
         }))
         .child(caption_controls(window, &theme))

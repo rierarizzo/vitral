@@ -3,22 +3,22 @@
 //! Animations use GPUI's [`Animation`], which advances by elapsed time: a 120 ms animation
 //! lasts 120 ms on a 60 Hz or a 240 Hz display, it just draws more frames on the faster
 //! one. Frames are requested only while an animation plays, so an idle window draws
-//! nothing. [`App::set_reduce_motion`](gpui::App::set_reduce_motion) makes every
-//! animation render its final state at once and schedule no frames.
+//! nothing. [`App::set_reduce_motion`](gpui::App::set_reduce_motion) is the single switch
+//! for motion: it makes GPUI animations render their final state at once, and internal
+//! manual transitions skip to the target and schedule no frames.
 //!
 //! The timings are global defaults in [`MotionConfig`]. Apps can override them
-//! once with [`set_config`] or disable all component motion with
-//! [`set_enabled`], mirroring [`scroll::ScrollConfig`](crate::scroll::ScrollConfig).
+//! once with [`set_config`]. They are passed to [`Animation`] and to the manual
+//! transition helpers; no component owns a second motion flag.
 //!
 //! Hover styles stay instant, as in Windows lists: GPUI has no style
 //! transitions, and an animated hover reads as lag. What moves is a control
 //! changing state or being pressed (a switch, a check, a button, a segment, a
 //! progress value) and a surface appearing or closing (a menu, a popup, a page).
 
-use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use gpui::{Animation, App, ElementId, Global, Styled, WindowId};
+use gpui::{Animation, App, Global, Window};
 
 /// A control changing state in place: a switch thumb, a check mark.
 pub const FAST: Duration = Duration::from_millis(120);
@@ -30,8 +30,6 @@ pub const BASE: Duration = Duration::from_millis(180);
 /// Global animation timings for Vitral components.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MotionConfig {
-    /// Whether components animate. When false, they jump to the final state.
-    pub enabled: bool,
     /// In-place control changes, like a check mark or switch thumb.
     pub fast: Duration,
     /// Menus, popups and tooltips appearing.
@@ -43,7 +41,6 @@ pub struct MotionConfig {
 impl Default for MotionConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
             fast: FAST,
             menu: MENU,
             base: BASE,
@@ -57,11 +54,6 @@ impl MotionConfig {
     /// The active configuration, or the default when the app never set one.
     pub fn global(cx: &App) -> Self {
         cx.try_global::<Self>().cloned().unwrap_or_default()
-    }
-
-    /// Whether components should animate right now.
-    pub fn active(&self, cx: &App) -> bool {
-        self.enabled && !cx.reduce_motion()
     }
 
     pub fn fast_animation(&self) -> Animation {
@@ -86,16 +78,10 @@ pub fn init(cx: &mut App) {
     cx.set_global(MotionConfig::default());
 }
 
-/// Replaces the global motion configuration.
+/// Replaces the global motion configuration and refreshes open windows.
 pub fn set_config(cx: &mut App, config: MotionConfig) {
     cx.set_global(config);
-}
-
-/// Enables or disables component animations without changing their timings.
-pub fn set_enabled(cx: &mut App, enabled: bool) {
-    let mut config = MotionConfig::global(cx);
-    config.enabled = enabled;
-    cx.set_global(config);
+    cx.refresh_windows();
 }
 
 /// Decelerating curve: quick start, soft landing.
@@ -108,35 +94,135 @@ pub fn ease_out_soft(t: f32) -> f32 {
     1. - (1. - t).powi(3)
 }
 
-/// A control changing state ([`FAST`], eased out).
-pub fn fast() -> Animation {
-    MotionConfig::default().fast_animation()
-}
-
-/// A state seen through opacity, like a check mark: linear, so it is visible from the
-/// first frame instead of landing almost at once.
-pub fn fade() -> Animation {
-    Animation::new(FAST)
-}
-
-/// A menu appearing ([`MENU`], linear opacity so it is visible from the first frame).
-pub fn menu() -> Animation {
-    MotionConfig::default().menu_animation()
-}
-
-/// A surface entering ([`BASE`], eased out).
-pub fn enter() -> Animation {
-    MotionConfig::default().enter_animation()
-}
-
-/// A press: narrows to 96% and springs back over [`BASE`].
-pub fn press() -> Animation {
-    MotionConfig::default().press_animation()
+/// Linear progress from 0 to 1.
+pub(crate) fn linear(t: f32) -> f32 {
+    t
 }
 
 /// The width factor of a press: 1 at rest, 0.96 halfway, 1 again.
 pub fn press_ease(t: f32) -> f32 {
     1. - 0.04 * (t * std::f32::consts::PI).sin()
+}
+
+/// The active motion policy and timings for one render pass.
+#[derive(Clone, Copy)]
+pub(crate) struct Motion {
+    pub fast: Duration,
+    pub menu: Duration,
+    pub base: Duration,
+    pub reduced: bool,
+}
+
+impl Motion {
+    pub(crate) fn from_app(cx: &App) -> Self {
+        let config = MotionConfig::global(cx);
+        Self {
+            fast: config.fast,
+            menu: config.menu,
+            base: config.base,
+            reduced: cx.reduce_motion(),
+        }
+    }
+}
+
+/// Schedules the next frame while a transition is still moving.
+#[allow(clippy::disallowed_methods)]
+pub(crate) fn request_frame(window: &mut Window, animating: bool) {
+    if animating {
+        window.request_animation_frame();
+    }
+}
+
+/// A finite value transition shared by manual component animations.
+///
+/// Components keep only their own visual values (a check progress, a pane width, a
+/// rect); the transition owns retargeting, reduced motion, zero durations and frame
+/// scheduling. It does not impose an easing: callers pass the curve that fits the
+/// value they animate.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Transition {
+    from: f32,
+    to: f32,
+    at: Instant,
+}
+
+impl Transition {
+    pub(crate) fn new(value: f32) -> Self {
+        Self {
+            from: value,
+            to: value,
+            at: Instant::now(),
+        }
+    }
+
+    pub(crate) fn value_at(&self, now: Instant, duration: Duration, easing: fn(f32) -> f32) -> f32 {
+        if self.from == self.to {
+            return self.to;
+        }
+        let total = duration.as_secs_f32();
+        if total <= 0. {
+            return self.to;
+        }
+        let t = (now.saturating_duration_since(self.at).as_secs_f32() / total).clamp(0., 1.);
+        self.from + (self.to - self.from) * easing(t)
+    }
+
+    pub(crate) fn animating(&self, now: Instant, duration: Duration) -> bool {
+        self.from != self.to && now.saturating_duration_since(self.at) < duration
+    }
+
+    /// Advances toward `target`, preserving the current value when the target changes.
+    pub(crate) fn update(
+        &mut self,
+        target: f32,
+        duration: Duration,
+        easing: fn(f32) -> f32,
+        now: Instant,
+        reduced: bool,
+    ) -> (f32, bool) {
+        if reduced || duration.is_zero() {
+            self.snap(target, now);
+            return (target, false);
+        }
+        if self.to != target {
+            self.from = self.value_at(now, duration, easing);
+            self.to = target;
+            self.at = now;
+        }
+        let value = self.value_at(now, duration, easing);
+        (value, self.animating(now, duration))
+    }
+
+    pub(crate) fn snap(&mut self, value: f32, now: Instant) {
+        self.from = value;
+        self.to = value;
+        self.at = now;
+    }
+
+    /// Starts a fresh linear progress transition from `from` to `to`.
+    pub(crate) fn restart(&mut self, from: f32, to: f32, now: Instant) {
+        self.from = from;
+        self.to = to;
+        self.at = now;
+    }
+
+    /// Samples a restarted progress transition as a linear value.
+    pub(crate) fn progress(
+        &mut self,
+        now: Instant,
+        duration: Duration,
+        reduced: bool,
+    ) -> (f32, bool) {
+        if reduced || duration.is_zero() {
+            self.from = self.to;
+            self.at = now;
+            return (self.to, false);
+        }
+        (
+            self.value_at(now, duration, linear),
+            self.animating(now, duration),
+        )
+    }
 }
 
 /// How far a control is pressed, 0 at rest to 1 fully pressed.
@@ -210,6 +296,16 @@ impl PressState {
         self.from != self.to && now.saturating_duration_since(self.at) < self.duration()
     }
 
+    /// Advances the press for this frame. Reduced motion rests immediately.
+    pub(crate) fn update(&mut self, now: Instant, reduced: bool) -> (f32, bool) {
+        if reduced {
+            self.rest(now);
+            return (0., false);
+        }
+        self.advance(now);
+        (self.amount(now), self.animating(now))
+    }
+
     pub(crate) fn start(&mut self, now: Instant, keyboard: bool) {
         if self.down && !self.auto_release {
             return;
@@ -246,50 +342,6 @@ impl PressState {
     }
 }
 
-/// `el` at progress `t`: fades in place.
-pub fn fade_in<E: Styled>(el: E, t: f32) -> E {
-    el.opacity(t.clamp(0., 1.))
-}
-
-/// The controls that changed recently, with a serial per change.
-///
-/// Components keep one in a thread-local so each control plays its transition
-/// independently and only in the window where it changed. Entries are small
-/// and pruned as they expire.
-#[derive(Default)]
-pub struct Recent {
-    entries: HashMap<(WindowId, ElementId), (usize, Instant)>,
-    next_serial: usize,
-}
-
-impl Recent {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Records a change to `id` in `window` and returns its serial.
-    pub fn note(&mut self, window: WindowId, id: &ElementId) -> usize {
-        let serial = self.next_serial;
-        self.next_serial = self.next_serial.wrapping_add(1);
-        let now = Instant::now();
-        self.entries
-            .retain(|_, (_, at)| now.saturating_duration_since(*at) < Duration::from_secs(5));
-        self.entries.insert((window, id.clone()), (serial, now));
-        serial
-    }
-
-    /// The serial of a change to `id` in `window` younger than `ttl`.
-    pub fn serial(&mut self, window: WindowId, id: &ElementId, ttl: Duration) -> Option<usize> {
-        let max_age = ttl.max(Duration::from_secs(5));
-        let now = Instant::now();
-        self.entries
-            .retain(|_, (_, at)| now.saturating_duration_since(*at) < max_age);
-        self.entries
-            .get(&(window, id.clone()))
-            .and_then(|(serial, at)| (now.saturating_duration_since(*at) < ttl).then_some(*serial))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,27 +362,41 @@ mod tests {
     }
 
     #[test]
-    fn recent_tracks_controls_independently() {
-        let mut recent = Recent::new();
-        let window = WindowId::from(1);
-        let a = ElementId::Name("a".into());
-        let b = ElementId::Name("b".into());
-        let a_serial = recent.note(window, &a);
-        let b_serial = recent.note(window, &b);
-        let ttl = Duration::from_millis(200);
-        assert_eq!(recent.serial(window, &a, ttl), Some(a_serial));
-        assert_eq!(recent.serial(window, &b, ttl), Some(b_serial));
-        assert_ne!(a_serial, b_serial);
-        assert_eq!(recent.serial(WindowId::from(2), &a, ttl), None);
-    }
-
-    #[test]
     fn motion_config_defaults_match_the_timing_tokens() {
         let config = MotionConfig::default();
-        assert!(config.enabled);
         assert_eq!(config.fast, FAST);
         assert_eq!(config.menu, MENU);
         assert_eq!(config.base, BASE);
+    }
+
+    #[test]
+    fn transition_retargets_from_the_current_value() {
+        let start = Instant::now();
+        let mut transition = Transition::new(0.);
+        let (value, animating) = transition.update(1., FAST, linear, start, false);
+        assert_eq!(value, 0.);
+        assert!(animating);
+
+        let mid = start + FAST / 2;
+        let (value, animating) = transition.update(0., FAST, linear, mid, false);
+        assert!((value - 0.5).abs() < 1e-4);
+        assert!(animating);
+        assert!((transition.value_at(mid, FAST, linear) - 0.5).abs() < 1e-4);
+
+        let done = mid + FAST;
+        let (value, animating) = transition.update(0., FAST, linear, done, false);
+        assert_eq!(value, 0.);
+        assert!(!animating);
+    }
+
+    #[test]
+    fn reduced_motion_snaps_without_animating() {
+        let start = Instant::now();
+        let mut transition = Transition::new(0.);
+        let (value, animating) = transition.update(1., FAST, ease_out, start, true);
+        assert_eq!(value, 1.);
+        assert!(!animating);
+        assert!(!transition.animating(start, FAST));
     }
 
     #[test]
@@ -343,9 +409,22 @@ mod tests {
         };
         let mut state = PressState::from_config(config);
         state.start(start, false);
-        assert!(!state.animating(start + config.fast));
+        let (_, animating) = state.update(start + config.fast, false);
+        assert!(!animating);
         state.release(start + config.fast);
-        assert!(state.animating(start + config.fast + Duration::from_millis(10)));
-        assert!(!state.animating(start + config.fast + config.base));
+        let (_, animating) = state.update(start + config.fast + Duration::from_millis(10), false);
+        assert!(animating);
+        let (_, animating) = state.update(start + config.fast + config.base, false);
+        assert!(!animating);
+    }
+
+    #[test]
+    fn press_state_rests_under_reduced_motion() {
+        let start = Instant::now();
+        let mut state = PressState::new();
+        state.start(start, false);
+        let (amount, animating) = state.update(start, true);
+        assert_eq!(amount, 0.);
+        assert!(!animating);
     }
 }

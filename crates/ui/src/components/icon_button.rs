@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::{MotionConfig, PressState};
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
 use crate::theme::{self, Theme};
 
@@ -84,23 +84,15 @@ impl RenderOnce for IconButton {
             refine,
         } = self;
         let clickable = on_click.is_some() && !disabled;
-        let config = MotionConfig::global(cx);
+        let m = Motion::from_app(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "icon-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (amount, animating) = press_state.update(cx, |state, _| {
-            state.set_durations(config.fast, config.base);
-            if reduce_motion {
-                state.rest(now);
-                return (0., false);
-            }
-            state.advance(now);
-            (state.amount(now), state.animating(now))
+            state.set_durations(m.fast, m.base);
+            state.update(now, m.reduced)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let scale = 1. - (1. - PRESSED_SCALE) * amount;
         let press_events = press_state.clone();
         let press_keyboard = press_state;
@@ -168,7 +160,6 @@ impl RenderOnce for IconButton {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::motion;
 
     fn scale_for(amount: f32) -> f32 {
         1. - (1. - PRESSED_SCALE) * amount

@@ -9,8 +9,9 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::{MotionConfig, PressState};
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a button runs when pressed.
@@ -125,23 +126,15 @@ impl RenderOnce for Button {
             refine,
         } = self;
         let look = Look::new(&theme, variant, size, disabled);
-        let config = MotionConfig::global(cx);
+        let m = Motion::from_app(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "button-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (press, animating) = press_state.update(cx, |state, _| {
-            state.set_durations(config.fast, config.base);
-            if reduce_motion {
-                state.rest(now);
-                return (0., false);
-            }
-            state.advance(now);
-            (state.amount(now), state.animating(now))
+            state.set_durations(m.fast, m.base);
+            state.update(now, m.reduced)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let press_events = press_state.clone();
         let press_keyboard = press_state;
 
@@ -161,7 +154,7 @@ impl RenderOnce for Button {
             .text_color(look.text);
         if let Some(icon) = icon {
             el = el
-                .gap(px(6.))
+                .gap(spacing::S_NUDGE)
                 .child(FontIcon::new(icon).size(px(look.text_size.as_f32() + 2.)));
         }
         el = el.child(label);

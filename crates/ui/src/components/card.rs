@@ -5,6 +5,7 @@ use gpui::{
     StyleRefinement, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
+use crate::spacing;
 use crate::theme::Theme;
 
 /// A card.
@@ -51,7 +52,7 @@ impl RenderOnce for Card {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(spacing::XXS)
                 .children(self.title.map(|title| {
                     div()
                         .text_size(px(16.))
@@ -89,15 +90,21 @@ impl RenderOnce for Card {
             .relative()
             .flex()
             .flex_col()
-            .gap(px(18.))
-            .p(px(22.))
+            .gap(spacing::L)
+            .p(spacing::L)
             .rounded(px(16.))
             .bg(theme.card)
             .border_1()
             .border_color(theme.line_strong)
             .child(shine)
             .children(heading)
-            .child(div().flex().flex_col().gap(px(12.)).children(self.children));
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M)
+                    .children(self.children),
+            );
 
         card.style().refine(&self.refine);
         card

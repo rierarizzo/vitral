@@ -13,3 +13,6 @@ publish = false
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = "=0.3.0"
 vitral-ui = { path = "crates/ui" }
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"

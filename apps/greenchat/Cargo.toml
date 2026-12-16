@@ -11,3 +11,6 @@ publish.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true
 vitral-ui.workspace = true
+
+[lints]
+workspace = true

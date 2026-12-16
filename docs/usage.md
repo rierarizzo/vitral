@@ -1,0 +1,201 @@
+# Usage
+
+Call `vitral_ui::init(cx)` once before opening a window and import
+`vitral_ui::prelude::*`.
+
+## State and construction
+
+Most controls are controlled elements: the app stores the value, passes it on
+every render, and updates its state from change handlers with `cx.notify()`.
+Constructors take the identity and required content; initial state is set with
+builders. Names keep WinUI's meaning (`checked` for `IsChecked`, `on` for `IsOn`):
+
+```rust
+CheckBox::new("thumbnails", "Show thumbnails").checked(self.thumbnails)
+ToggleButton::new("bold", "Bold").checked(self.bold)
+ToggleSwitch::new("animations").on(self.animations).label("Animations")
+```
+
+`TextBox`, `DropDownButton` and `ComboBox` are entity-backed views
+(`cx.new(|cx| TextBox::new(cx, "Search"))`) that own their runtime state. A
+`ComboBox` is initialized with `.initial_selected(...)` and exposes `selected()`
+and `set_selected(..., cx)`; setting the selection from app code does not run
+`on_select`. The callback only reports user choices, and an out-of-range index
+is treated as no selection:
+
+```rust
+let initial = self.theme_choice;
+let owner = cx.entity().downgrade();
+let combo = cx.new(|cx| {
+    ComboBox::new(cx)
+        .items(["System", "Light", "Dark"])
+        .initial_selected(initial)
+        .on_select(move |index, _, cx| {
+            let _ = owner.update(cx, |this, cx| {
+                this.theme_choice = Some(index);
+                cx.notify();
+            });
+        })
+});
+
+combo.update(cx, |combo, cx| combo.set_selected(Some(0), cx));
+```
+
+Builder order relative to `.items(...)` does not matter. The items list is fixed
+after the view is built. `IconButton` requires its accessible label in the
+constructor: `IconButton::new("save", glyph, "Save")`.
+
+## Selection
+
+Selection callbacks report a zero-based `usize` index into the items passed on
+that render. `ListView` and `GridView` also accept `Option<usize>` for no
+selection; `SelectorBar` and `PipsPager` select by `usize` because they always
+expect one current item/page. Disabled items still occupy their index.
+`on_select` reports a selection change, while `on_item_click` reports clicking
+or activating an item. `SelectorBarItem::tag` is optional metadata, not
+automatic selection by identity.
+
+For filtered or reordered collections, keep a stable item id in the app model.
+Before rendering, translate it to the current index in the visible collection
+and pass that index to `.selected(...)`. In `on_select`, use a snapshot of that
+same visible collection to translate the received index back to the stable id;
+when the selected item disappears, clear the selection where the control allows
+it (`ListView` and `GridView` use `None`):
+
+```rust
+let visible_ids: Vec<_> = visible.iter().map(|item| item.id.clone()).collect();
+let selected = visible.iter().position(|item| item.id == self.selected_id);
+ListView::new("items")
+    .items(visible.into_iter().map(row))
+    .selected(selected)
+    .on_select(move |index, _, cx| {
+        let id = visible_ids.get(index).cloned();
+        // store `id` as the app's selected id
+    });
+```
+
+Internal row ids are still positional, so this preserves selection but not full
+visual identity across frequent reordering.
+
+Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
+`ToggleButton`, `RangeBase`, `Popup`) and back the controls in
+`vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`.
+
+## Themes
+
+Customize light and dark together from Vitral's defaults; any token you leave
+untouched keeps its built-in color:
+
+```rust
+use vitral_ui::gpui::rgb;
+use vitral_ui::theme::ThemeBuilder;
+
+ThemeBuilder::new()
+    .light(|theme| theme.accent = rgb(0x0c7a63))
+    .dark(|theme| theme.accent = rgb(0x6ad9bf))
+    .apply(cx);
+```
+
+`ThemeBuilder` installs both palettes, and `theme::set_mode` switches between
+them without discarding them. Changes refresh open windows. If the app offers a
+System option, observe window appearance (`cx.observe_window_appearance`) and
+call `theme::set_mode` with the matching mode while System is selected.
+
+## Layout and spacing
+
+Screens are composed with GPUI's flex layout (`div()`, `.flex()`, `.flex_col()`,
+`.gap()`); Vitral does not wrap layout in its own panel, grid or visual-state
+system. Use Fluent 2's global spacing ramp, re-exported by the prelude, instead
+of literals for page, section, stack and control-outer spacing:
+
+| Token | Fluent ramp | Value |
+| --- | --- | --- |
+| `spacing::NONE` | `sizeNone` | 0 px |
+| `spacing::XXS` | `spacingHorizontalXXS` | 2 px |
+| `spacing::XS` | `spacingHorizontalXS` | 4 px |
+| `spacing::S_NUDGE` | `spacingHorizontalSNudge` | 6 px |
+| `spacing::S` | `spacingHorizontalS` | 8 px |
+| `spacing::M_NUDGE` | `spacingHorizontalMNudge` | 10 px |
+| `spacing::M` | `spacingHorizontalM` | 12 px |
+| `spacing::L` | `spacingHorizontalL` | 16 px |
+| `spacing::XL` | `spacingHorizontalXL` | 20 px |
+| `spacing::XXL` | `spacingHorizontalXXL` | 24 px |
+| `spacing::XXXL` | `spacingHorizontalXXXL` | 32 px |
+
+```rust
+use vitral_ui::prelude::*;
+
+div()
+    .flex()
+    .flex_col()
+    .gap(spacing::M)  // inside a group
+    .p(spacing::XXL)  // page padding
+```
+
+Guidelines:
+
+- Use `M` inside a group and between content areas, `L` between groups and
+  between a surface edge and its text, and `XXL` for desktop page padding and
+  section separation. Reserve `XXXL` for large layout margins. The 2, 6 and
+  10 px steps are for icon alignment and optical nudges, not general gaps.
+- Keep a section title closer to its content (`M`/`L`) than to the previous
+  section (`XXL`), following Fluent's proximity guidance.
+- Do not introduce off-ramp spacing values in app layouts. Distances above
+  32 px (for example a message-column inset) are layout dimensions, not
+  spacing tokens, and stay multiples of 4. Negative offsets used to overlap a
+  badge or reaction are optical positioning, not spacing.
+- Components own their internal geometry. A control may keep a literal where
+  its icon or thumb alignment needs it, but the spacing *around* it belongs to
+  the app and uses the ramp.
+- Colors come from `Theme::global`; never hard-code palette colors. Radii and
+  type sizes are currently owned by their components, not theme fields.
+
+The ramp and its usage follow [Fluent 2 Layout](https://fluent2.microsoft.design/layout/)
+and Windows' [content layout and spacing](https://learn.microsoft.com/en-us/windows/apps/design/basics/content-basics)
+guidance: 16 px from a surface edge to text, 12 px between content areas and
+8 px between a control and its header.
+
+## Motion and scroll
+
+`motion` defines the defaults `FAST` (120 ms), `MENU` (80 ms) and `BASE`
+(180 ms) and exposes them as a global `MotionConfig` for timings only. Override
+the timings once after `vitral_ui::init(cx)`:
+
+```rust
+vitral_ui::motion::set_config(cx, vitral_ui::motion::MotionConfig {
+    fast: std::time::Duration::from_millis(100),
+    menu: std::time::Duration::from_millis(80),
+    base: std::time::Duration::from_millis(220),
+});
+```
+
+Motion is controlled by GPUI's global reduced-motion flag
+(`cx.set_reduce_motion(true)` / `cx.reduce_motion()`). It disables both
+animations and smooth scrolling, including Vitral's manual control transitions.
+Motion configuration changes refresh open windows. Use `.ui_font()` on the app
+root and `.display_font()` for headings; `FontIcon` uses Segoe Fluent Icons.
+
+`SelectorBar` and `NavigationView` share the same configurable selection
+indicator motion. `Slide` follows WinUI's same-level travelling mark; `Fade`
+crossfades in place:
+
+```rust
+SelectorBar::new("tabs", ["All", "Unread"])
+    .appearance(SelectorBarAppearance::Tabs)
+    .indicator_animation(SelectionIndicatorAnimation::Slide);
+
+NavigationView::new("nav")
+    .toggle_placement(PaneTogglePlacement::Pane)
+    .indicator_animation(SelectionIndicatorAnimation::Fade);
+```
+
+Wheel scrolling is smoothed with a critically damped spring in scrollable
+components. Configure it globally after `vitral_ui::init(cx)`; changing the
+configuration refreshes open windows:
+
+```rust
+vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
+    enabled: true,
+    duration: std::time::Duration::from_millis(240),
+});
+```

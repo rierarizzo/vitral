@@ -10,16 +10,14 @@ use gpui::{
 
 use crate::motion;
 use crate::primitives::ToggleButton;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// How far the thumb moves between off and on: track width less border, padding and thumb.
 const TRAVEL: f32 = 18.;
 
 struct ToggleState {
-    on: bool,
-    from: f32,
-    to: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 /// What a switch runs when its state changes.
@@ -95,34 +93,21 @@ impl RenderOnce for ToggleSwitch {
             on_change,
             refine,
         } = self;
+        let m = motion::Motion::from_app(cx);
         let state = window.use_keyed_state((id.clone(), "switch-anim"), cx, |_, _| ToggleState {
-            on,
-            from: if on { 1. } else { 0. },
-            to: if on { 1. } else { 0. },
-            at: Instant::now(),
+            transition: motion::Transition::new(if on { 1. } else { 0. }),
         });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
-            if state.on != on {
-                state.from = toggle_progress(state.from, state.to, state.at, now, config.base);
-                state.on = on;
-                state.to = if on { 1. } else { 0. };
-                state.at = now;
-            }
-            if reduce_motion {
-                state.from = state.to;
-                return (state.to, false);
-            }
-            let value = toggle_progress(state.from, state.to, state.at, now, config.base);
-            let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < config.base;
-            (value, animating)
+            state.transition.update(
+                if on { 1. } else { 0. },
+                m.base,
+                motion::ease_out_soft,
+                now,
+                m.reduced,
+            )
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let amount = progress.clamp(0., 1.);
 
         let track = div()
@@ -163,7 +148,7 @@ impl RenderOnce for ToggleSwitch {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(10.))
+            .gap(spacing::M_NUDGE)
             .text_size(px(14.))
             .text_color(if disabled {
                 theme.text_disabled
@@ -189,26 +174,6 @@ impl RenderOnce for ToggleSwitch {
         row.style().refine(&refine);
         row
     }
-}
-
-/// The switch progress between `from` and `to` at `now`, eased out.
-fn toggle_progress(
-    from: f32,
-    to: f32,
-    at: Instant,
-    now: Instant,
-    duration: std::time::Duration,
-) -> f32 {
-    if from == to {
-        return to;
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    if total <= 0. {
-        return to;
-    }
-    let t = (elapsed / total).clamp(0., 1.);
-    from + (to - from) * motion::ease_out_soft(t)
 }
 
 /// The track's fill for a state.
@@ -252,9 +217,20 @@ mod tests {
     #[test]
     fn the_switch_eases_between_states() {
         let at = Instant::now();
-        assert_eq!(toggle_progress(0., 1., at, at, motion::BASE), 0.);
-        let half = toggle_progress(0., 1., at, at + motion::BASE / 2, motion::BASE);
+        let mut transition = motion::Transition::new(0.);
+        assert_eq!(
+            transition.update(1., motion::BASE, motion::ease_out_soft, at, false),
+            (0., true)
+        );
+        let half = transition.value_at(at + motion::BASE / 2, motion::BASE, motion::ease_out_soft);
         assert!(half > 0.5 && half < 1.);
-        assert!((toggle_progress(0., 1., at, at + motion::BASE, motion::BASE) - 1.).abs() < 1e-6);
+        let done = transition.update(
+            1.,
+            motion::BASE,
+            motion::ease_out_soft,
+            at + motion::BASE,
+            false,
+        );
+        assert_eq!(done, (1., false));
     }
 }

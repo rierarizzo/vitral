@@ -133,7 +133,7 @@ struct GreenChat {
 }
 
 impl GreenChat {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let model = AppModel::new(local_time::now_minutes());
         let greenchat = cx.entity().downgrade();
         let search_entity = greenchat.clone();
@@ -183,6 +183,12 @@ impl GreenChat {
                 })
         });
 
+        let window_appearance =
+            cx.observe_window_appearance(window, |this: &mut Self, _window, cx| {
+                if this.model.settings.selected_theme_index == 0 {
+                    this.apply_theme(cx);
+                }
+            });
         let mode = Theme::global(cx).mode;
         Self {
             model,
@@ -206,7 +212,7 @@ impl GreenChat {
             scroll_page: Page::Chats,
             scroll_selected: None,
             scroll_message_count: 0,
-            _subscriptions: vec![composer_sub],
+            _subscriptions: vec![composer_sub, window_appearance],
         }
     }
 
@@ -452,17 +458,19 @@ impl Render for GreenChat {
             Page::Chats => colors.conversation_bg,
             _ => theme.background,
         };
-        let page_enter = div()
+        let page = div()
             .flex()
             .flex_col()
             .size_full()
             .min_h_0()
-            .child(main_content)
+            .child(main_content);
+        let page_enter = page
             .with_animation(
                 ("greenchat-page-enter", self.page as usize),
                 motion::MotionConfig::global(cx).enter_animation(),
                 |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
-            );
+            )
+            .into_any_element();
 
         let mut root = div()
             .id("greenchat-root")
@@ -618,7 +626,7 @@ fn pill(text: impl Into<SharedString>, bg: Rgba, fg: Rgba, size: f32) -> Div {
         .justify_center()
         .h(px(size))
         .min_w(px(size))
-        .px(px(5.))
+        .px(spacing::XS)
         .rounded(px(999.))
         .bg(bg)
         .text_color(fg)
@@ -647,7 +655,7 @@ fn page_heading(theme: &Theme, title: &str, subtitle: &str) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(spacing::XS)
         .child(
             div()
                 .display_font()
@@ -677,7 +685,7 @@ fn empty_state(
         .flex()
         .flex_col()
         .items_center()
-        .gap(px(10.))
+        .gap(spacing::M_NUDGE)
         .max_w(px(250.))
         .child(
             div()
@@ -806,16 +814,16 @@ impl GreenChat {
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(8.))
-            .pl(px(20.))
-            .pr(px(14.))
-            .pt(px(18.))
-            .pb(px(6.))
+            .gap(spacing::S)
+            .pl(spacing::XL)
+            .pr(spacing::L)
+            .pt(spacing::XL)
+            .pb(spacing::S_NUDGE)
             .child(
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .display_font()
@@ -845,9 +853,9 @@ impl GreenChat {
             ));
 
         let search_row = div()
-            .px(px(16.))
-            .pt(px(4.))
-            .pb(px(8.))
+            .px(spacing::L)
+            .pt(spacing::XS)
+            .pb(spacing::S)
             .child(self.search.clone());
 
         let filter_index = self.model.active_filter.index();
@@ -862,7 +870,7 @@ impl GreenChat {
                         cx.notify();
                     });
                 });
-        let filter_row = div().px(px(8.)).pb(px(6.)).child(filter_bar);
+        let filter_row = div().px(spacing::S).pb(spacing::S_NUDGE).child(filter_bar);
 
         let mut list = ScrollViewer::new("chat-list")
             .handle(self.chat_list_scroll.clone())
@@ -870,7 +878,7 @@ impl GreenChat {
             .w_full()
             .min_w_0()
             .min_h_0()
-            .pb(px(8.));
+            .pb(spacing::S);
 
         for id in &visible {
             let Some(chat) = self.model.chat(id).cloned() else {
@@ -896,12 +904,12 @@ impl GreenChat {
                 .relative()
                 .flex()
                 .items_center()
-                .gap(px(12.))
-                .mx(px(8.))
-                .my(px(1.))
+                .gap(spacing::M)
+                .mx(spacing::S)
+                .my(spacing::XXS)
                 .min_w_0()
-                .px(px(10.))
-                .py(px(9.))
+                .px(spacing::M_NUDGE)
+                .py(spacing::M_NUDGE)
                 .rounded(px(10.))
                 .bg(if selected {
                     colors.chat_selected
@@ -937,12 +945,12 @@ impl GreenChat {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(3.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(6.))
+                                .gap(spacing::S_NUDGE)
                                 .child(
                                     div()
                                         .flex_1()
@@ -972,7 +980,7 @@ impl GreenChat {
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(8.))
+                                .gap(spacing::S)
                                 .child(
                                     div()
                                         .flex_1()
@@ -1042,13 +1050,13 @@ impl GreenChat {
                 .flex_1()
                 .items_center()
                 .justify_center()
-                .p(px(28.))
+                .p(spacing::XXL)
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap(px(10.))
+                        .gap(spacing::M_NUDGE)
                         .child(empty_state(
                             &theme,
                             &colors,
@@ -1064,9 +1072,9 @@ impl GreenChat {
         let profile_footer = div()
             .flex()
             .items_center()
-            .gap(px(10.))
-            .px(px(16.))
-            .py(px(10.))
+            .gap(spacing::M_NUDGE)
+            .px(spacing::L)
+            .py(spacing::M_NUDGE)
             .border_t_1()
             .border_color(colors.chat_divider)
             .child(avatar(
@@ -1157,8 +1165,8 @@ impl GreenChat {
                 .min_w_0()
                 .items_center()
                 .justify_center()
-                .gap(px(14.))
-                .p(px(24.))
+                .gap(spacing::L)
+                .p(spacing::XXL)
                 .child(empty_state(
                     &theme,
                     &colors,
@@ -1197,9 +1205,9 @@ impl GreenChat {
         let header = div()
             .flex()
             .items_center()
-            .gap(px(12.))
-            .px(px(20.))
-            .py(px(12.))
+            .gap(spacing::M)
+            .px(spacing::XL)
+            .py(spacing::M)
             .border_b_1()
             .border_color(colors.chat_divider)
             .bg(colors.conversation_header_bg)
@@ -1216,7 +1224,7 @@ impl GreenChat {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(1.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(15.))
@@ -1228,7 +1236,7 @@ impl GreenChat {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(5.))
+                            .gap(spacing::XS)
                             .children(chat.is_typing.then(|| {
                                 ProgressRing::new("typing-ring").size(px(12.))
                             }))
@@ -1245,7 +1253,7 @@ impl GreenChat {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(2.))
+                    .gap(spacing::XXS)
                     .child(
                         IconButton::new("chat-voice-call", "\u{E717}", "Llamada de voz")
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -1298,9 +1306,9 @@ impl GreenChat {
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
-                .px(px(20.))
-                .py(px(8.))
+                .gap(spacing::M_NUDGE)
+                .px(spacing::XL)
+                .py(spacing::S)
                 .bg(colors.brand_soft_bg)
                 .text_color(colors.brand_soft_fg)
                 .child(FontIcon::new("\u{E718}").size(px(13.)))
@@ -1319,10 +1327,10 @@ impl GreenChat {
             .handle(self.messages_scroll.clone())
             .flex_1()
             .min_h_0()
-            .px(px(22.))
-            .pt(px(8.))
-            .pb(px(10.))
-            .gap(px(2.));
+            .px(spacing::XXL)
+            .pt(spacing::S)
+            .pb(spacing::M_NUDGE)
+            .gap(spacing::XXS);
         let mut last_day: Option<i64> = None;
         for message in &chat.messages {
             let day = message.timestamp.div_euclid(1440);
@@ -1332,13 +1340,13 @@ impl GreenChat {
                     div()
                         .flex()
                         .justify_center()
-                        .my(px(10.))
-                        .pt(px(2.))
-                        .pb(px(4.))
+                        .my(spacing::M_NUDGE)
+                        .pt(spacing::XXS)
+                        .pb(spacing::XS)
                         .child(
                             div()
-                                .px(px(12.))
-                                .py(px(5.))
+                                .px(spacing::M)
+                                .py(spacing::XS)
                                 .rounded(px(10.))
                                 .bg(theme.wash_strong)
                                 .text_size(px(12.))
@@ -1366,11 +1374,11 @@ impl GreenChat {
         let composer_pill = div()
             .flex()
             .items_center()
-            .gap(px(2.))
+            .gap(spacing::XXS)
             .flex_1()
             .min_w_0()
             .min_h(px(44.))
-            .px(px(6.))
+            .px(spacing::S_NUDGE)
             .rounded(px(22.))
             .border_1()
             .border_color(colors.composer_border)
@@ -1389,10 +1397,10 @@ impl GreenChat {
         let composer_row = div()
             .flex()
             .items_end()
-            .gap(px(10.))
-            .px(px(20.))
-            .pt(px(8.))
-            .pb(px(18.))
+            .gap(spacing::M_NUDGE)
+            .px(spacing::XL)
+            .pt(spacing::S)
+            .pb(spacing::XL)
             .child(composer_pill)
             .child(round_accent_button(
                 "composer-send",
@@ -1411,7 +1419,7 @@ impl GreenChat {
             .flex_1()
             .min_w_0()
             .h_full()
-            .children(notice.map(|n| div().px(px(16.)).pt(px(10.)).child(n)))
+            .children(notice.map(|n| div().px(spacing::L).pt(spacing::M_NUDGE).child(n)))
             .child(header)
             .children(pinned)
             .child(messages)
@@ -1461,12 +1469,12 @@ fn render_message(
     let mut bubble = div()
         .flex()
         .flex_col()
-        .gap(px(7.))
+        .gap(spacing::S)
         .max_w(px(540.))
         .min_w_0()
-        .px(px(12.))
-        .pt(px(9.))
-        .pb(px(7.))
+        .px(spacing::M)
+        .pt(spacing::S)
+        .pb(spacing::S)
         .rounded(px(16.))
         .bg(bubble_bg)
         .border_1()
@@ -1484,10 +1492,10 @@ fn render_message(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(spacing::XXS)
                 .w_full()
-                .px(px(10.))
-                .py(px(6.))
+                .px(spacing::M_NUDGE)
+                .py(spacing::S_NUDGE)
                 .rounded(px(8.))
                 .bg(quote_bg)
                 .border_l_3()
@@ -1544,7 +1552,7 @@ fn render_message(
         } else {
             colors.voice_play_in
         };
-        let mut waveform = div().flex().items_center().gap(px(2.));
+        let mut waveform = div().flex().items_center().gap(spacing::XXS);
         for height in WAVEFORM {
             waveform = waveform.child(
                 div()
@@ -1558,7 +1566,7 @@ fn render_message(
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .gap(spacing::M_NUDGE)
                 .min_w(px(220.))
                 .child(
                     div()
@@ -1599,7 +1607,7 @@ fn render_message(
         .flex()
         .items_center()
         .justify_end()
-        .gap(px(4.))
+        .gap(spacing::XS)
         .w_full()
         .child(
             div()
@@ -1647,8 +1655,8 @@ fn render_message(
     if message.show_sender_name(chat.is_group) {
         column = column.child(
             div()
-                .ml(px(12.))
-                .mb(px(4.))
+                .ml(spacing::M)
+                .mb(spacing::XS)
                 .text_size(px(12.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.brand_foreground)
@@ -1660,9 +1668,9 @@ fn render_message(
         column = column.child(
             div()
                 .mt(px(-5.))
-                .mx(px(10.))
-                .px(px(7.))
-                .py(px(2.))
+                .mx(spacing::M_NUDGE)
+                .px(spacing::S)
+                .py(spacing::XXS)
                 .rounded(px(10.))
                 .bg(colors.reaction_bg)
                 .border_1()
@@ -1680,7 +1688,7 @@ fn render_message(
     div()
         .w_full()
         .flex()
-        .py(px(2.))
+        .py(spacing::XXS)
         .when(outgoing, |row| row.justify_end().pl(px(64.)))
         .when(!outgoing, |row| row.justify_start().pr(px(64.)))
         .child(column)
@@ -1725,7 +1733,7 @@ impl GreenChat {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .p(px(24.))
+                    .p(spacing::XXL)
                     .child(empty_state(
                         &theme,
                         &colors,
@@ -1744,9 +1752,9 @@ impl GreenChat {
             let row = div()
                 .flex()
                 .items_center()
-                .gap(px(14.))
-                .px(px(12.))
-                .py(px(11.))
+                .gap(spacing::L)
+                .px(spacing::M)
+                .py(spacing::M_NUDGE)
                 .child(avatar(
                     &call.initials,
                     &call.avatar_color,
@@ -1760,7 +1768,7 @@ impl GreenChat {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(2.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -1803,7 +1811,7 @@ impl GreenChat {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(2.))
+                        .gap(spacing::XXS)
                         .child(
                             IconButton::new(ElementId::Name(format!("{row_id}-voice").into()), "\u{E717}", format!("Llamar a {}", call.name))
                                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -1844,16 +1852,16 @@ impl GreenChat {
             .w_full()
             .max_w(px(1104.))
             .mx_auto()
-            .gap(px(14.))
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(28.))
+            .gap(spacing::L)
+            .px(spacing::XXXL)
+            .pt(spacing::XXL)
+            .pb(spacing::XXXL)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(16.))
+                    .gap(spacing::L)
                     .child(page_heading(
                         &theme,
                         "Llamadas",
@@ -1866,7 +1874,7 @@ impl GreenChat {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
+                    .gap(spacing::M)
                     .child(
                         SelectorBar::new("calls-filter", ["Todas", "Perdidas"])
                             .appearance(SelectorBarAppearance::Tabs)
@@ -1882,7 +1890,7 @@ impl GreenChat {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(6.))
+                            .gap(spacing::S_NUDGE)
                             .child(div().size(px(7.)).rounded(px(999.)).bg(colors.missed))
                             .child(
                                 div()
@@ -1892,7 +1900,7 @@ impl GreenChat {
                             ),
                     ),
             )
-            .child(card(&theme).p(px(8.)).child(rows));
+            .child(card(&theme).p(spacing::S).child(rows));
         self.render_page_scroll(&theme, cx, content)
     }
 
@@ -1916,7 +1924,7 @@ impl GreenChat {
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(page_heading(
                 &theme,
                 "Novedades",
@@ -1936,10 +1944,10 @@ impl GreenChat {
             );
 
         let my_status = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .flex()
             .items_center()
-            .gap(px(14.))
+            .gap(spacing::L)
             .child(
                 div()
                     .flex_none()
@@ -1963,7 +1971,7 @@ impl GreenChat {
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .gap(px(3.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(15.))
@@ -1988,7 +1996,7 @@ impl GreenChat {
                 })),
             );
 
-        let mut grid = div().grid().grid_cols(columns).gap(px(16.));
+        let mut grid = div().grid().grid_cols(columns).gap(spacing::L);
         for update in updates {
             grid = grid.child(render_status_card(&update, &theme, &colors, cx));
         }
@@ -1999,10 +2007,10 @@ impl GreenChat {
             .w_full()
             .max_w(px(1104.))
             .mx_auto()
-            .gap(px(18.))
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(40.))
+            .gap(spacing::L)
+            .px(spacing::XXXL)
+            .pt(spacing::XXL)
+            .pb(spacing::XXXL)
             .child(header)
             .children(notice)
             .child(my_status)
@@ -2011,7 +2019,7 @@ impl GreenChat {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .mt(px(4.))
+                    .mt(spacing::XS)
                     .child(section_title(&theme, "Recientes"))
                     .child(
                         div()
@@ -2058,14 +2066,14 @@ impl GreenChat {
                 None,
             ),
         ];
-        let mut items = div().flex().flex_col().gap(px(12.));
+        let mut items = div().flex().flex_col().gap(spacing::M);
         for (glyph, title, subtitle, tag) in saved {
             let mut row = card(&theme)
-                .px(px(18.))
-                .py(px(16.))
+                .px(spacing::XL)
+                .py(spacing::L)
                 .flex()
                 .items_center()
-                .gap(px(14.))
+                .gap(spacing::L)
                 .child(
                     div()
                         .flex_none()
@@ -2084,7 +2092,7 @@ impl GreenChat {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(3.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -2103,8 +2111,8 @@ impl GreenChat {
                 row = row.child(
                     div()
                         .flex_none()
-                        .px(px(9.))
-                        .py(px(4.))
+                        .px(spacing::S)
+                        .py(spacing::XS)
                         .rounded(px(10.))
                         .bg(theme.wash_strong)
                         .text_size(px(11.))
@@ -2121,10 +2129,10 @@ impl GreenChat {
             .w_full()
             .max_w(px(984.))
             .mx_auto()
-            .gap(px(18.))
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(40.))
+            .gap(spacing::L)
+            .px(spacing::XXXL)
+            .pt(spacing::XXL)
+            .pb(spacing::XXXL)
             .child(page_heading(
                 &theme,
                 "Guardados",
@@ -2134,8 +2142,8 @@ impl GreenChat {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(14.))
-                    .p(px(20.))
+                    .gap(spacing::L)
+                    .p(spacing::XL)
                     .rounded(px(14.))
                     .bg(colors.brand_soft_bg)
                     .child(
@@ -2155,7 +2163,7 @@ impl GreenChat {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .gap(px(2.))
+                            .gap(spacing::XXS)
                             .text_color(colors.brand_soft_fg)
                             .child(
                                 div()
@@ -2172,7 +2180,7 @@ impl GreenChat {
                             ),
                     ),
             )
-            .child(div().mt(px(4.)).child(section_title(&theme, "Guardado recientemente")))
+            .child(div().mt(spacing::XS).child(section_title(&theme, "Guardado recientemente")))
             .child(items)
             .child(
                 div()
@@ -2202,7 +2210,7 @@ impl GreenChat {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .p(px(24.))
+                    .p(spacing::XXL)
                     .child(empty_state(
                         &theme,
                         &colors,
@@ -2223,9 +2231,9 @@ impl GreenChat {
             let row = div()
                 .flex()
                 .items_center()
-                .gap(px(14.))
-                .px(px(12.))
-                .py(px(12.))
+                .gap(spacing::L)
+                .px(spacing::M)
+                .py(spacing::M)
                 .child(avatar(
                     &chat.initials,
                     &chat.avatar_color,
@@ -2239,12 +2247,12 @@ impl GreenChat {
                         .flex_col()
                         .flex_1()
                         .min_w_0()
-                        .gap(px(3.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(8.))
+                                .gap(spacing::S)
                                 .child(
                                     div()
                                         .text_size(px(14.))
@@ -2274,7 +2282,7 @@ impl GreenChat {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(8.))
+                        .gap(spacing::S)
                         .child(
                             Button::new(
                                 ElementId::Name(format!("arch-open-{}", chat.id).into()),
@@ -2316,16 +2324,16 @@ impl GreenChat {
             .w_full()
             .max_w(px(1104.))
             .mx_auto()
-            .gap(px(14.))
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(36.))
+            .gap(spacing::L)
+            .px(spacing::XXXL)
+            .pt(spacing::XXL)
+            .pb(spacing::XXXL)
             .child(
                 div()
                     .flex()
                     .items_start()
                     .justify_between()
-                    .gap(px(16.))
+                    .gap(spacing::L)
                     .child(page_heading(
                         &theme,
                         "Archivados",
@@ -2336,9 +2344,9 @@ impl GreenChat {
                             .flex_none()
                             .flex()
                             .items_center()
-                            .gap(px(6.))
-                            .px(px(12.))
-                            .py(px(6.))
+                            .gap(spacing::S_NUDGE)
+                            .px(spacing::M)
+                            .py(spacing::S_NUDGE)
                             .rounded(px(14.))
                             .bg(colors.brand_soft_bg)
                             .text_color(colors.brand_soft_fg)
@@ -2353,7 +2361,7 @@ impl GreenChat {
                     ),
             )
             .children(notice)
-            .child(card(&theme).p(px(8.)).child(rows));
+            .child(card(&theme).p(spacing::S).child(rows));
         self.render_page_scroll(&theme, cx, content)
     }
 
@@ -2370,10 +2378,10 @@ impl GreenChat {
         let settings = self.model.settings.clone();
 
         let profile = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .flex()
             .items_center()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(avatar(
                 &user.initials,
                 &user.avatar_color,
@@ -2387,7 +2395,7 @@ impl GreenChat {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(3.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(17.))
@@ -2410,8 +2418,8 @@ impl GreenChat {
             .child(
                 div()
                     .flex_none()
-                    .px(px(10.))
-                    .py(px(5.))
+                    .px(spacing::M_NUDGE)
+                    .py(spacing::XS)
                     .rounded(px(12.))
                     .bg(colors.brand_soft_bg)
                     .text_size(px(12.))
@@ -2421,19 +2429,19 @@ impl GreenChat {
             );
 
         let appearance = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
-                    .gap(px(16.))
+                    .gap(spacing::L)
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .gap(px(3.))
+                            .gap(spacing::XXS)
                             .child(
                                 div()
                                     .text_size(px(14.))
@@ -2454,9 +2462,9 @@ impl GreenChat {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(14.))
-                    .mt(px(14.))
-                    .pt(px(14.))
+                    .gap(spacing::L)
+                    .mt(spacing::L)
+                    .pt(spacing::L)
                     .border_t_1()
                     .border_color(theme.line)
                     .child(
@@ -2471,7 +2479,7 @@ impl GreenChat {
                             .flex()
                             .flex_col()
                             .flex_1()
-                            .gap(px(2.))
+                            .gap(spacing::XXS)
                             .child(
                                 div()
                                     .text_size(px(14.))
@@ -2499,13 +2507,13 @@ impl GreenChat {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(16.))
+                .gap(spacing::L)
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .flex_1()
-                        .gap(px(2.))
+                        .gap(spacing::XXS)
                         .child(
                             div()
                                 .text_size(px(14.))
@@ -2533,8 +2541,8 @@ impl GreenChat {
                 });
             if !first {
                 row = row
-                    .mt(px(14.))
-                    .pt(px(14.))
+                    .mt(spacing::L)
+                    .pt(spacing::L)
                     .border_t_1()
                     .border_color(theme.line);
             }
@@ -2542,7 +2550,7 @@ impl GreenChat {
         };
 
         let notifications = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .child(toggle_row(
                 "Notificaciones de mensajes",
                 "Muestra avisos cuando llega un mensaje nuevo.",
@@ -2569,7 +2577,7 @@ impl GreenChat {
             ))
             .child(
                 div()
-                    .mt(px(14.))
+                    .mt(spacing::L)
                     .text_size(px(12.))
                     .text_color(theme.text_subtle)
                     .whitespace_normal()
@@ -2577,17 +2585,17 @@ impl GreenChat {
             );
 
         let demo_data = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
-                    .gap(px(3.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(14.))
@@ -2608,10 +2616,10 @@ impl GreenChat {
             );
 
         let about = card(&theme)
-            .p(px(20.))
+            .p(spacing::XL)
             .flex()
             .items_start()
-            .gap(px(16.))
+            .gap(spacing::L)
             .child(
                 div()
                     .flex_none()
@@ -2626,12 +2634,12 @@ impl GreenChat {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .gap(px(6.))
+                    .gap(spacing::S_NUDGE)
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(10.))
+                            .gap(spacing::M_NUDGE)
                             .child(
                                 div()
                                     .text_size(px(17.))
@@ -2640,8 +2648,8 @@ impl GreenChat {
                             )
                             .child(
                                 div()
-                                    .px(px(8.))
-                                    .py(px(2.))
+                                    .px(spacing::S)
+                                    .py(spacing::XXS)
                                     .rounded(px(9.))
                                     .bg(theme.wash_strong)
                                     .text_size(px(11.))
@@ -2661,7 +2669,7 @@ impl GreenChat {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(8.))
+                            .gap(spacing::S)
                             .child(tech_tag("Vitral", &colors))
                             .child(tech_tag("Fluent Design", &colors))
                             .child(tech_tag("Rust · GPUI", &colors)),
@@ -2674,10 +2682,10 @@ impl GreenChat {
             .w_full()
             .max_w(px(984.))
             .mx_auto()
-            .gap(px(18.))
-            .px(px(32.))
-            .pt(px(24.))
-            .pb(px(40.))
+            .gap(spacing::L)
+            .px(spacing::XXXL)
+            .pt(spacing::XXL)
+            .pb(spacing::XXXL)
             .child(page_heading(
                 &theme,
                 "Ajustes",
@@ -2689,11 +2697,11 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
-                            .mt(px(6.))
-                            .ml(px(2.))
+                            .mt(spacing::S_NUDGE)
+                            .ml(spacing::XXS)
                             .child(section_title(&theme, "Apariencia")),
                     )
                     .child(appearance),
@@ -2702,11 +2710,11 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
-                            .mt(px(6.))
-                            .ml(px(2.))
+                            .mt(spacing::S_NUDGE)
+                            .ml(spacing::XXS)
                             .child(section_title(&theme, "Notificaciones y privacidad")),
                     )
                     .child(notifications),
@@ -2715,11 +2723,11 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
-                            .mt(px(6.))
-                            .ml(px(2.))
+                            .mt(spacing::S_NUDGE)
+                            .ml(spacing::XXS)
                             .child(section_title(&theme, "Datos de ejemplo")),
                     )
                     .child(demo_data),
@@ -2728,11 +2736,11 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(8.))
+                    .gap(spacing::S)
                     .child(
                         div()
-                            .mt(px(6.))
-                            .ml(px(2.))
+                            .mt(spacing::S_NUDGE)
+                            .ml(spacing::XXS)
                             .child(section_title(&theme, "Acerca de GreenChat")),
                     )
                     .child(about),
@@ -2743,8 +2751,8 @@ impl GreenChat {
 
 fn tech_tag(text: &str, colors: &GreenChatColors) -> Div {
     div()
-        .px(px(9.))
-        .py(px(3.))
+        .px(spacing::S)
+        .py(spacing::XXS)
         .rounded(px(10.))
         .bg(colors.brand_soft_bg)
         .text_size(px(11.))
@@ -2823,16 +2831,16 @@ fn render_status_card(
         .flex_col()
         .size_full()
         .min_w_0()
-        .p(px(14.))
+        .p(spacing::L)
         .child(top_avatar);
     if is_photo {
         body = body.child(div().flex_1()).child(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(7.))
-                .px(px(2.))
-                .pb(px(7.))
+                .gap(spacing::S)
+                .px(spacing::XXS)
+                .pb(spacing::S)
                 .text_size(px(14.))
                 .line_height(px(19.))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -2848,7 +2856,7 @@ fn render_status_card(
                 .flex_1()
                 .min_w_0()
                 .justify_center()
-                .px(px(8.))
+                .px(spacing::S)
                 .child(
                     div()
                         .w_full()
@@ -2866,8 +2874,8 @@ fn render_status_card(
         div()
             .flex()
             .flex_col()
-            .gap(px(1.))
-            .px(px(2.))
+            .gap(spacing::XXS)
+            .px(spacing::XXS)
             .child(
                 div()
                     .text_size(px(13.))
@@ -2954,7 +2962,7 @@ impl GreenChat {
                             cx.notify();
                         }),
                     ));
-                    items.push(MenuFlyoutItem::separator());
+                    items.push(MenuFlyoutSeparator.into());
                     items.push(
                         MenuFlyoutItem::new("Archivar chat")
                             .icon("\u{E7B8}")
@@ -3002,7 +3010,7 @@ impl GreenChat {
                             }
                         }),
                     ));
-                    items.push(MenuFlyoutItem::separator());
+                    items.push(MenuFlyoutSeparator.into());
                     items.push(
                         MenuFlyoutItem::new("Archivar chat")
                             .icon("\u{E7B8}")
@@ -3169,14 +3177,14 @@ impl GreenChat {
             .w(px(320.))
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .p(px(18.))
+            .gap(spacing::L)
+            .p(spacing::XL)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .items_center()
-                    .gap(px(4.))
+                    .gap(spacing::XS)
                     .child(avatar(
                         &chat.initials,
                         &chat.avatar_color,
@@ -3186,7 +3194,7 @@ impl GreenChat {
                     ))
                     .child(
                         div()
-                            .mt(px(6.))
+                            .mt(spacing::S_NUDGE)
                             .text_size(px(18.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(chat.name.clone()),
@@ -3203,7 +3211,7 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(12.))
@@ -3216,7 +3224,7 @@ impl GreenChat {
                 div()
                     .flex()
                     .flex_col()
-                    .gap(px(3.))
+                    .gap(spacing::XXS)
                     .child(
                         div()
                             .text_size(px(12.))
@@ -3248,7 +3256,7 @@ impl GreenChat {
             );
         }
         div()
-            .p(px(8.))
+            .p(spacing::S)
             .child(grid.on_item_click(move |ix, _, cx| {
                 let emoji = EMQUIS.get(ix).copied().unwrap_or_default();
                 let _ = entity.update(cx, |this, cx| {
@@ -3334,7 +3342,7 @@ impl GreenChat {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(12.))
+                .gap(spacing::M)
                 .child(div().flex().justify_center().child(avatar(
                     &item.initials,
                     &item.avatar_color,
@@ -3367,8 +3375,8 @@ impl GreenChat {
                 div()
                     .w_full()
                     .rounded(px(12.))
-                    .px(px(22.))
-                    .py(px(28.))
+                    .px(spacing::XXL)
+                    .py(spacing::XXL)
                     .bg(linear_gradient(
                         135.,
                         linear_color_stop(rgb(0x147d6a), 0.),
@@ -3423,7 +3431,7 @@ fn main() {
                     window_background: gpui::WindowBackgroundAppearance::Opaque,
                     ..Default::default()
                 },
-                |_window, cx| cx.new(GreenChat::new),
+                |window, cx| cx.new(|cx| GreenChat::new(window, cx)),
             )
             .detach_and_log_err(cx);
 

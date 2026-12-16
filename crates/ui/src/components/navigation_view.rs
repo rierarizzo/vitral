@@ -4,15 +4,12 @@
 //! a footer. Collapsed, it becomes a 48 px rail of icons with a built-in hamburger to open
 //! it again (WinUI's compact display mode).
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, ScrollEvent, ScrollHandle, SharedString, Window, WindowId, div, prelude::*, px,
-    rgba,
+    RenderOnce, ScrollEvent, ScrollHandle, SharedString, Window, div, prelude::*, px, rgba,
 };
 
 use crate::components::IconButton;
@@ -20,6 +17,7 @@ use crate::components::selection_indicator::{SelectionIndicatorAnimation, slide_
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 #[derive(Default)]
@@ -29,37 +27,8 @@ struct NavigationScroll {
 }
 
 /// How far a pane is between its 48 px rail (0) and its expanded width (1).
-#[derive(Clone, Copy)]
 struct PaneState {
-    from: f32,
-    to: f32,
-    at: Instant,
-    last_seen: Instant,
-}
-
-thread_local! {
-    /// The current pane animations, keyed by window and the pane's element id.
-    static PANES: RefCell<HashMap<(WindowId, ElementId), PaneState>> = RefCell::new(HashMap::new());
-}
-
-/// The eased position of a pane at `now`.
-fn pane_fraction(state: PaneState, now: Instant, duration: Duration) -> f32 {
-    if state.from == state.to {
-        return state.to;
-    }
-    let elapsed = now.saturating_duration_since(state.at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    let t = if total <= 0. {
-        1.
-    } else {
-        (elapsed / total).min(1.)
-    };
-    state.from + (state.to - state.from) * motion::ease_out_soft(t)
-}
-
-/// Whether a pane is still moving at `now`.
-fn pane_animating(state: PaneState, now: Instant, duration: Duration) -> bool {
-    state.from != state.to && now.saturating_duration_since(state.at) < duration
+    transition: motion::Transition,
 }
 
 /// The pane width at `fraction` between the rail and its expanded width.
@@ -82,7 +51,7 @@ fn navigation_badge(label: SharedString, theme: &Theme) -> gpui::Div {
         .flex_none()
         .h(px(18.))
         .min_w(px(18.))
-        .px(px(5.))
+        .px(spacing::XS)
         .flex()
         .items_center()
         .justify_center()
@@ -144,17 +113,6 @@ impl NavigationView {
     /// The title beside the hamburger when expanded.
     pub fn pane_title(mut self, title: impl Into<SharedString>) -> Self {
         self.pane_title = Some(title.into());
-        self
-    }
-
-    /// Kept for compatibility: `true` keeps the toggle in the pane, `false` hides it
-    /// so the app can place its own toggle in the title bar.
-    pub fn pane_toggle(mut self, show: bool) -> Self {
-        self.toggle_placement = if show {
-            PaneTogglePlacement::Pane
-        } else {
-            PaneTogglePlacement::TitleBar
-        };
         self
     }
 
@@ -229,7 +187,6 @@ impl RenderOnce for NavigationView {
         } = self;
         let show_toggle = toggle_placement == PaneTogglePlacement::Pane;
 
-        let window_id = window.window_handle().window_id();
         let items_id = ElementId::Name(format!("{id}-items").into());
         let view_id = window.current_view();
         let scroll_state = window.use_keyed_state((id.clone(), "navigation-scroll"), cx, |_, _| {
@@ -241,43 +198,18 @@ impl RenderOnce for NavigationView {
         });
         let scroll_handle = scroll_state.read(cx).handle.clone();
         let scroll_wheel_state = scroll_state.clone();
-        let config = motion::MotionConfig::global(cx);
-        let reduce_motion = !config.active(cx);
+        let m = motion::Motion::from_app(cx);
         let now = Instant::now();
         let target = if open { 1. } else { 0. };
-        let (fraction, animating) = PANES.with_borrow_mut(|panes| {
-            panes.retain(|_, state| {
-                now.saturating_duration_since(state.last_seen) < Duration::from_secs(300)
-            });
-            let state = panes.entry((window_id, id.clone())).or_insert(PaneState {
-                from: target,
-                to: target,
-                at: now,
-                last_seen: now,
-            });
-            state.last_seen = now;
-            if (state.to - target).abs() > f32::EPSILON {
-                state.from = pane_fraction(*state, now, config.base);
-                state.to = target;
-                state.at = now;
-            }
-            if reduce_motion {
-                *state = PaneState {
-                    from: target,
-                    to: target,
-                    at: now,
-                    last_seen: now,
-                };
-                return (target, false);
-            }
-            (
-                pane_fraction(*state, now, config.base),
-                pane_animating(*state, now, config.base),
-            )
+        let pane_state = window.use_keyed_state((id.clone(), "nav-pane"), cx, |_, _| PaneState {
+            transition: motion::Transition::new(target),
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        let (fraction, animating) = pane_state.update(cx, |state, _| {
+            state
+                .transition
+                .update(target, m.base, motion::ease_out_soft, now, m.reduced)
+        });
+        motion::request_frame(window, animating);
 
         let f = fraction.clamp(0., 1.);
         let pane_w = pane_width(width, compact_width, fraction);
@@ -312,19 +244,70 @@ impl RenderOnce for NavigationView {
         let indicator_state = window.use_keyed_state((id.clone(), "nav-indicator"), cx, |_, _| {
             NavIndicatorState::new(indicator_target)
         });
-        let now = Instant::now();
         let (indicator_rect, indicator_animating) = indicator_state.update(cx, |state, _| {
-            state.advance(
-                indicator_target,
-                indicator_axis_len,
-                now,
-                reduce_motion,
-                config.base,
-            )
+            state.advance(indicator_target, indicator_axis_len, now, m.reduced, m.base)
         });
-        if indicator_animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, indicator_animating);
+        let slide_indicators: Vec<Option<(f32, f32)>> = item_tops
+            .iter()
+            .enumerate()
+            .map(|(ix, top)| {
+                if Some(ix) == selected_main {
+                    indicator_rect
+                        .and_then(|(start, length)| top.map(|(top, _)| (start - top, length)))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        // Keep selection transitions in one state: large panes animate many rows per frame.
+        let footer_target = footer_item.as_ref().is_some_and(|item| item.is_selected());
+        let selection_state = window.use_keyed_state((id.clone(), "nav-selection"), cx, |_, _| {
+            NavigationSelectionState {
+                items: Vec::new(),
+                footer: motion::Transition::new(0.),
+                footer_initialized: false,
+            }
+        });
+        let (selection_values, footer_selection, selection_animating) =
+            selection_state.update(cx, |state, _| {
+                if state.items.len() < items.len() {
+                    for ix in state.items.len()..items.len() {
+                        let initial = if Some(ix) == selected_main { 1. } else { 0. };
+                        state.items.push(motion::Transition::new(initial));
+                    }
+                }
+                state.items.truncate(items.len());
+                if !state.footer_initialized {
+                    state.footer = motion::Transition::new(if footer_target { 1. } else { 0. });
+                    state.footer_initialized = true;
+                }
+                let mut any_animating = false;
+                let values = items
+                    .iter()
+                    .enumerate()
+                    .map(|(ix, item)| {
+                        if item.is_header() {
+                            return 0.;
+                        }
+                        let target = if Some(ix) == selected_main { 1. } else { 0. };
+                        let (value, animating) =
+                            state.items[ix].update(target, m.fast, motion::linear, now, m.reduced);
+                        any_animating |= animating;
+                        value.clamp(0., 1.)
+                    })
+                    .collect::<Vec<_>>();
+                let (footer_value, footer_animating) = state.footer.update(
+                    if footer_target { 1. } else { 0. },
+                    m.fast,
+                    motion::linear,
+                    now,
+                    m.reduced,
+                );
+                any_animating |= footer_animating;
+                (values, footer_value.clamp(0., 1.), any_animating)
+            });
+        motion::request_frame(window, selection_animating);
 
         let header = show_header.then(|| {
             let mut header = div()
@@ -333,8 +316,8 @@ impl RenderOnce for NavigationView {
                 .flex()
                 .items_center()
                 .pl(px(toggle_pl))
-                .pr(px(8.))
-                .gap(px(8.));
+                .pr(spacing::S)
+                .gap(spacing::S);
             if show_toggle {
                 header = header.child(toggle_button(open, on_toggle.clone()));
             }
@@ -361,8 +344,8 @@ impl RenderOnce for NavigationView {
             .border_color(theme.line)
             .overflow_hidden()
             .children(header)
-            .child({
-                let mut area = div()
+            .child(
+                div()
                     .id(items_id)
                     .track_scroll(&scroll_handle)
                     .on_scroll(move |event: &ScrollEvent, window, cx| {
@@ -380,37 +363,39 @@ impl RenderOnce for NavigationView {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .gap(px(2.))
+                    .gap(spacing::XXS)
                     .px(px(list_padding))
-                    .py(px(8.))
+                    .py(spacing::S)
                     .children(
                         items
                             .into_iter()
-                            .map(|item| item.progress(f, compact_width, indicator_animation)),
-                    );
-                if let Some((start, length)) = indicator_rect {
-                    area = area.child(
-                        div()
-                            .absolute()
-                            .left(px(list_padding))
-                            .top(px(start))
-                            .w(px(3.))
-                            .h(px(length))
-                            .rounded(px(2.))
-                            .bg(theme.accent),
-                    );
-                }
-                area
-            })
+                            .zip(selection_values)
+                            .zip(slide_indicators)
+                            .map(move |((item, selection), slide_indicator)| {
+                                item.progress(
+                                    f,
+                                    compact_width,
+                                    indicator_animation,
+                                    slide_indicator,
+                                    selection,
+                                )
+                            }),
+                    ),
+            )
             .children(
                 footer_item
                     .filter(|_| footer_when_collapsed || f > 0.001)
                     .map(|item| {
-                        div().px(px(list_padding)).pb(px(8.)).child(item.progress(
-                            f,
-                            compact_width,
-                            SelectionIndicatorAnimation::Fade,
-                        ))
+                        div()
+                            .px(px(list_padding))
+                            .pb(spacing::S)
+                            .child(item.progress(
+                                f,
+                                compact_width,
+                                SelectionIndicatorAnimation::Fade,
+                                None,
+                                footer_selection,
+                            ))
                     }),
             )
             .children(
@@ -419,7 +404,7 @@ impl RenderOnce for NavigationView {
                     .map(|footer| {
                         div()
                             .px(px(4. + 8. * f))
-                            .pb(px(8.))
+                            .pb(spacing::S)
                             .opacity(if footer_when_collapsed { 1. } else { f })
                             .child(footer)
                     }),
@@ -451,48 +436,42 @@ mod tests {
     #[test]
     fn item_selection_blends_linearly() {
         let at = Instant::now();
-        assert_eq!(item_selection(0., 1., at, at, motion::FAST), 0.);
-        assert!(
-            (item_selection(0., 1., at, at + motion::FAST / 2, motion::FAST) - 0.5).abs() < 1e-6
+        let mut transition = motion::Transition::new(0.);
+        assert_eq!(
+            transition.update(1., motion::FAST, motion::linear, at, false),
+            (0., true)
         );
-        assert!((item_selection(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6);
+        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::linear);
+        assert!((halfway - 0.5).abs() < 1e-6);
+        let done = transition.update(1., motion::FAST, motion::linear, at + motion::FAST, false);
+        assert_eq!(done, (1., false));
     }
 
     #[test]
     fn the_pane_eases_over_its_duration() {
         let at = Instant::now();
-        let state = PaneState {
-            from: 0.,
-            to: 1.,
-            at,
-            last_seen: at,
-        };
-        assert_eq!(pane_fraction(state, at, motion::BASE), 0.);
-        assert!((pane_fraction(state, at + motion::BASE, motion::BASE) - 1.).abs() < 1e-6);
-        assert!(pane_animating(state, at, motion::BASE));
-        assert!(!pane_animating(state, at + motion::BASE, motion::BASE));
+        let mut transition = motion::Transition::new(0.);
+        let (fraction, animating) =
+            transition.update(1., motion::BASE, motion::ease_out_soft, at, false);
+        assert_eq!(fraction, 0.);
+        assert!(animating);
+        let end = transition.value_at(at + motion::BASE, motion::BASE, motion::ease_out_soft);
+        assert!((end - 1.).abs() < 1e-6);
+        let done = transition.update(
+            1.,
+            motion::BASE,
+            motion::ease_out_soft,
+            at + motion::BASE,
+            false,
+        );
+        assert_eq!(done, (1., false));
     }
 }
 
-/// The linear selection blend between `from` and `to` at `now`.
-fn item_selection(from: f32, to: f32, at: Instant, now: Instant, duration: Duration) -> f32 {
-    if from == to {
-        return to;
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    if total <= 0. {
-        return to;
-    }
-    let t = (elapsed / total).clamp(0., 1.);
-    from + (to - from) * t
-}
-
-struct ItemSelectionState {
-    selected: bool,
-    from: f32,
-    to: f32,
-    at: Instant,
+struct NavigationSelectionState {
+    items: Vec<motion::Transition>,
+    footer: motion::Transition,
+    footer_initialized: bool,
 }
 
 /// The single accent bar that slides between main navigation items.
@@ -502,7 +481,7 @@ struct NavIndicatorState {
     from_len: f32,
     to_start: f32,
     to_len: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 impl NavIndicatorState {
@@ -516,7 +495,7 @@ impl NavIndicatorState {
             from_len: len,
             to_start: start,
             to_len: len,
-            at: Instant::now(),
+            transition: motion::Transition::new(1.),
         }
     }
 
@@ -537,15 +516,18 @@ impl NavIndicatorState {
             match target {
                 Some((ix, start, len)) => {
                     if self.selected.is_some() && self.to_len > 0. {
+                        let t = if self.transition.animating(now, duration) {
+                            self.transition.value_at(now, duration, motion::linear)
+                        } else {
+                            1.
+                        };
                         let (current_start, current_len) = slide_rect(
                             self.from_start,
                             self.from_len,
                             self.to_start,
                             self.to_len,
-                            self.at,
-                            now,
                             axis_len,
-                            duration,
+                            t,
                         );
                         self.from_start = current_start;
                         self.from_len = current_len;
@@ -556,7 +538,7 @@ impl NavIndicatorState {
                     self.selected = Some(ix);
                     self.to_start = start;
                     self.to_len = len;
-                    self.at = now;
+                    self.transition.restart(0., 1., now);
                 }
                 None => {
                     self.selected = None;
@@ -566,39 +548,26 @@ impl NavIndicatorState {
         if self.selected.is_none() {
             return (None, false);
         }
-        if reduce_motion {
-            self.from_start = self.to_start;
-            self.from_len = self.to_len;
-            return (Some((self.to_start, self.to_len)), false);
-        }
         let moving = (self.from_start - self.to_start).abs() > 0.01
             || (self.from_len - self.to_len).abs() > 0.01;
         if !moving {
             return (Some((self.to_start, self.to_len)), false);
         }
-        let total = duration.as_secs_f32();
-        let t = if total <= 0. {
-            1.
-        } else {
-            now.saturating_duration_since(self.at).as_secs_f32() / total
-        };
-        if t >= 1. {
+        let (t, animating) = self.transition.progress(now, duration, reduce_motion);
+        if !animating {
             self.from_start = self.to_start;
             self.from_len = self.to_len;
-            (Some((self.to_start, self.to_len)), false)
-        } else {
-            let rect = slide_rect(
-                self.from_start,
-                self.from_len,
-                self.to_start,
-                self.to_len,
-                self.at,
-                now,
-                axis_len,
-                duration,
-            );
-            (Some(rect), true)
+            return (Some((self.to_start, self.to_len)), false);
         }
+        let rect = slide_rect(
+            self.from_start,
+            self.from_len,
+            self.to_start,
+            self.to_len,
+            axis_len,
+            t,
+        );
+        (Some(rect), true)
     }
 }
 
@@ -614,6 +583,8 @@ pub struct NavigationViewItem {
     progress: f32,
     compact_width: Pixels,
     indicator_animation: SelectionIndicatorAnimation,
+    slide_indicator: Option<(f32, f32)>,
+    selection: f32,
     header: bool,
 }
 
@@ -629,6 +600,8 @@ impl NavigationViewItem {
             progress: 1.,
             compact_width: px(48.),
             indicator_animation: SelectionIndicatorAnimation::Fade,
+            slide_indicator: None,
+            selection: 0.,
             header: false,
         }
     }
@@ -655,6 +628,7 @@ impl NavigationViewItem {
 
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self.selection = if selected { 1. } else { 0. };
         self
     }
 
@@ -671,10 +645,14 @@ impl NavigationViewItem {
         progress: f32,
         compact_width: Pixels,
         indicator_animation: SelectionIndicatorAnimation,
+        slide_indicator: Option<(f32, f32)>,
+        selection: f32,
     ) -> Self {
         self.progress = progress.clamp(0., 1.);
         self.compact_width = compact_width;
         self.indicator_animation = indicator_animation;
+        self.slide_indicator = slide_indicator;
+        self.selection = selection.clamp(0., 1.);
         self
     }
 
@@ -688,7 +666,7 @@ impl NavigationViewItem {
 }
 
 impl RenderOnce for NavigationViewItem {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let f = self.progress.clamp(0., 1.);
         if self.header {
@@ -722,39 +700,8 @@ impl RenderOnce for NavigationViewItem {
                 )
                 .into_any_element();
         }
-        let selected = self.selected;
-        let id = self.id.clone();
-        let state = window.use_keyed_state((id, "nav-selection"), cx, |_, _| ItemSelectionState {
-            selected,
-            from: if selected { 1. } else { 0. },
-            to: if selected { 1. } else { 0. },
-            at: Instant::now(),
-        });
-        let config = motion::MotionConfig::global(cx);
-        let now = Instant::now();
-        let reduce_motion = !config.active(cx);
-        let (selection, animating) = state.update(cx, |state, _| {
-            if state.selected != selected {
-                state.from = item_selection(state.from, state.to, state.at, now, config.fast);
-                state.selected = selected;
-                state.to = if selected { 1. } else { 0. };
-                state.at = now;
-            }
-            if reduce_motion {
-                state.from = state.to;
-                return (state.to, false);
-            }
-            let value = item_selection(state.from, state.to, state.at, now, config.fast);
-            let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
-            (value, animating)
-        });
-        if animating {
-            window.request_animation_frame();
-        }
-        let selection = selection.clamp(0., 1.);
+        let selection = self.selection.clamp(0., 1.);
         let label = self.label.clone();
-        let fallback = label.chars().next().unwrap_or('•').to_string();
         let hover = theme.wash;
         let on_click = self.on_click;
         let clickable = on_click.is_some();
@@ -768,12 +715,15 @@ impl RenderOnce for NavigationViewItem {
             .text_color(text)
             .child(match self.icon {
                 Some(icon) => icon,
-                None => div()
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .opacity(1. - f)
-                    .child(fallback)
-                    .into_any_element(),
+                None => {
+                    let fallback = label.chars().next().unwrap_or('•').to_string();
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .opacity(1. - f)
+                        .child(fallback)
+                        .into_any_element()
+                }
             });
 
         let compact_pl = ((self.compact_width.as_f32() - 8. - 16.) / 2.).max(0.);
@@ -791,8 +741,8 @@ impl RenderOnce for NavigationViewItem {
             .w_full()
             .h(px(40.))
             .pl(px(item_pl))
-            .pr(px(8.))
-            .gap(px(10.))
+            .pr(spacing::S)
+            .gap(spacing::M_NUDGE)
             .rounded(px(8.))
             .bg(selected_bg)
             .text_size(px(14.))
@@ -825,6 +775,18 @@ impl RenderOnce for NavigationViewItem {
                     .hover(move |item| item.bg(hover).text_color(theme.text))
             });
 
+        if let Some((top, length)) = self.slide_indicator {
+            item = item.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(top))
+                    .w(px(3.))
+                    .h(px(length))
+                    .rounded(px(2.))
+                    .bg(theme.accent),
+            );
+        }
         item = item.child(icon);
         if f > 0.001 {
             item = item.child(
@@ -841,11 +803,7 @@ impl RenderOnce for NavigationViewItem {
             item = item.child(if f > 0.5 {
                 pill
             } else {
-                div()
-                    .absolute()
-                    .right(px(-2.))
-                    .top(px(-2.))
-                    .child(pill)
+                div().absolute().right(px(-2.)).top(px(-2.)).child(pill)
             });
         }
 

@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::primitives::ButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a [`SpinButton`] runs when its value changes.
@@ -201,7 +202,7 @@ impl RenderOnce for SpinButton {
                     .flex_1()
                     .items_center()
                     .h_full()
-                    .px(px(10.))
+                    .px(spacing::M_NUDGE)
                     .text_size(px(14.))
                     .text_color(text_color)
                     .child(format_spin(value)),

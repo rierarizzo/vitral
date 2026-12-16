@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::primitives::ButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a [`BreadcrumbBar`] runs when an ancestor crumb is clicked.
@@ -63,7 +64,7 @@ impl RenderOnce for BreadcrumbBar {
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(2.))
+            .gap(spacing::XXS)
             .h(px(28.));
         for (ix, label) in items.into_iter().enumerate() {
             let is_last = ix == last;
@@ -79,7 +80,7 @@ impl RenderOnce for BreadcrumbBar {
                 .flex_none()
                 .items_center()
                 .h(px(24.))
-                .px(px(6.))
+                .px(spacing::S_NUDGE)
                 .rounded(px(6.))
                 .text_size(px(13.))
                 .font_weight(if is_last {

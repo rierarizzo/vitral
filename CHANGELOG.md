@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Changed
+
+- `MotionConfig` now only stores timings (`fast`, `menu`, `base`). Motion is
+  controlled solely by GPUI's `cx.set_reduce_motion` / `cx.reduce_motion()`, and
+  Vitral's manual transitions share an internal transition helper that respects
+  reduced motion, zero durations, retargeting and frame scheduling.
+- `ProgressRing` and the indeterminate `ProgressBar` use GPUI animations directly;
+  `NavigationView` keeps its pane animation in window keyed state.
+- `theme::set_mode`, `ThemeSet::apply_mode`, `motion::set_config` and
+  `scroll::set_config` refresh open windows. Gallery and GreenChat follow Windows
+  appearance changes while their theme choice is System.
+- Direct `Window::request_animation_frame` calls are rejected by Clippy outside
+  the motion and scroll modules.
+
+### Removed
+
+- `MotionConfig::enabled`, `MotionConfig::active` and `motion::set_enabled`.
+  Use `cx.set_reduce_motion` and `cx.reduce_motion()` instead.
+- `motion::fast`, `motion::fade`, `motion::menu`, `motion::enter`, `motion::press`,
+  `motion::fade_in` and `motion::Recent`. Use the `MotionConfig` animation factories.
+- The `Dialog` alias (`ContentDialog` is the name), `MenuFlyoutItem::separator`
+  (use `MenuFlyoutSeparator` or `MenuFlyout::separator`) and
+  `NavigationView::pane_toggle` (use `toggle_placement`).
+
 ## [0.1.0-alpha.3] - 2026-12-15
 
 ### Added
@@ -62,6 +88,7 @@ Pre-release versions may still change public APIs.
 ### Fixed
 
 - GreenChat composer icons align vertically with the message field.
+
 ## [0.1.0-alpha.1] - 2026-12-14
 
 First public alpha of `vitral-ui`.

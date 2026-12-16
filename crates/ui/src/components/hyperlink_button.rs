@@ -8,8 +8,9 @@ use gpui::{
     SharedString, StyleRefinement, Styled, Window, prelude::*, px,
 };
 
-use crate::motion::{MotionConfig, PressState};
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a hyperlink button runs when pressed.
@@ -66,23 +67,15 @@ impl RenderOnce for HyperlinkButton {
             on_click,
             refine,
         } = self;
-        let config = MotionConfig::global(cx);
+        let m = Motion::from_app(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "link-press"), cx, |_, _| PressState::new());
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (press, animating) = press_state.update(cx, |state, _| {
-            state.set_durations(config.fast, config.base);
-            if reduce_motion {
-                state.rest(now);
-                return (0., false);
-            }
-            state.advance(now);
-            (state.amount(now), state.animating(now))
+            state.set_durations(m.fast, m.base);
+            state.update(now, m.reduced)
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let press_events = press_state.clone();
         let press_keyboard = press_state;
         let mut el = ButtonBase::new(id)
@@ -93,7 +86,7 @@ impl RenderOnce for HyperlinkButton {
             .flex_none()
             .items_center()
             .h(px(24.))
-            .px(px(4.))
+            .px(spacing::XS)
             .rounded(px(6.))
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)

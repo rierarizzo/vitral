@@ -10,9 +10,10 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
-use crate::motion::{MotionConfig, PressState};
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::{ButtonBase, Popup};
 use crate::scroll::SmoothScroll;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a [`ComboBox`] runs when an item is chosen.
@@ -39,7 +40,6 @@ pub struct ComboBox {
 
 impl ComboBox {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let config = MotionConfig::global(cx);
         Self {
             focus: cx.focus_handle(),
             button_focus: cx.focus_handle().tab_stop(true),
@@ -54,7 +54,7 @@ impl ComboBox {
             width: px(220.),
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
-            press: PressState::from_config(config),
+            press: PressState::new(),
             on_select: None,
         }
     }
@@ -142,20 +142,11 @@ impl ComboBox {
 
 impl Render for ComboBox {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let config = MotionConfig::global(cx);
-        self.press.set_durations(config.fast, config.base);
+        let m = Motion::from_app(cx);
+        self.press.set_durations(m.fast, m.base);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
-        let (press, press_animating) = if reduce_motion {
-            self.press.rest(now);
-            (0., false)
-        } else {
-            self.press.advance(now);
-            (self.press.amount(now), self.press.animating(now))
-        };
-        if press_animating {
-            window.request_animation_frame();
-        }
+        let (press, press_animating) = self.press.update(now, m.reduced);
+        motion::request_frame(window, press_animating);
         {
             let ComboBox {
                 scroll,
@@ -199,8 +190,8 @@ impl Render for ComboBox {
             .flex()
             .items_center()
             .justify_between()
-            .gap(px(8.))
-            .px(px(10.))
+            .gap(spacing::S)
+            .px(spacing::M_NUDGE)
             .rounded(px(8.))
             .border_1()
             .border_color(if open { theme.signal_line } else { theme.line })
@@ -292,7 +283,7 @@ impl ComboBox {
             .max_h(px(280.))
             .flex()
             .flex_col()
-            .p(px(4.))
+            .p(spacing::XS)
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
@@ -370,8 +361,8 @@ impl ComboBox {
                     .aria_selected(is_selected)
                     .when(highlighted == Some(ix), |row| row.bg(hover))
                     .h(px(32.))
-                    .px(px(8.))
-                    .gap(px(8.))
+                    .px(spacing::S)
+                    .gap(spacing::S)
                     .flex()
                     .items_center()
                     .rounded(px(6.))

@@ -10,16 +10,14 @@ use gpui::{
 
 use crate::motion;
 use crate::primitives::ToggleButton as ToggleButtonBase;
+use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a toggle button runs when its state changes.
 pub type ToggleButtonHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 struct ToggleState {
-    checked: bool,
-    from: f32,
-    to: f32,
-    at: Instant,
+    transition: motion::Transition,
 }
 
 /// A toggle button: a regular button whose checked state stays on.
@@ -87,36 +85,22 @@ impl RenderOnce for ToggleButton {
             on_change,
             refine,
         } = self;
+        let m = motion::Motion::from_app(cx);
         let state =
             window.use_keyed_state((id.clone(), "toggle-button-anim"), cx, |_, _| ToggleState {
-                checked,
-                from: if checked { 1. } else { 0. },
-                to: if checked { 1. } else { 0. },
-                at: Instant::now(),
+                transition: motion::Transition::new(if checked { 1. } else { 0. }),
             });
-        let config = motion::MotionConfig::global(cx);
         let now = Instant::now();
-        let reduce_motion = !config.active(cx);
         let (progress, animating) = state.update(cx, |state, _| {
-            if state.checked != checked {
-                state.from =
-                    toggle_button_progress(state.from, state.to, state.at, now, config.fast);
-                state.checked = checked;
-                state.to = if checked { 1. } else { 0. };
-                state.at = now;
-            }
-            if reduce_motion {
-                state.from = state.to;
-                return (state.to, false);
-            }
-            let value = toggle_button_progress(state.from, state.to, state.at, now, config.fast);
-            let animating =
-                state.from != state.to && now.saturating_duration_since(state.at) < config.fast;
-            (value, animating)
+            state.transition.update(
+                if checked { 1. } else { 0. },
+                m.fast,
+                motion::ease_out_soft,
+                now,
+                m.reduced,
+            )
         });
-        if animating {
-            window.request_animation_frame();
-        }
+        motion::request_frame(window, animating);
         let at = progress.clamp(0., 1.);
         let bg = theme::blend(theme.wash, theme.accent, at);
         let text = theme::blend(theme.text, theme.on_accent, at);
@@ -137,7 +121,7 @@ impl RenderOnce for ToggleButton {
             .items_center()
             .justify_center()
             .h(px(32.))
-            .px(px(12.))
+            .px(spacing::M)
             .rounded(px(8.))
             .border_1()
             .text_size(px(13.))
@@ -167,25 +151,6 @@ impl RenderOnce for ToggleButton {
     }
 }
 
-fn toggle_button_progress(
-    from: f32,
-    to: f32,
-    at: Instant,
-    now: Instant,
-    duration: std::time::Duration,
-) -> f32 {
-    if from == to {
-        return to;
-    }
-    let elapsed = now.saturating_duration_since(at).as_secs_f32();
-    let total = duration.as_secs_f32();
-    if total <= 0. {
-        return to;
-    }
-    let t = (elapsed / total).clamp(0., 1.);
-    from + (to - from) * motion::ease_out_soft(t)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,11 +164,21 @@ mod tests {
     #[test]
     fn the_toggle_button_eases_between_states() {
         let at = Instant::now();
-        assert_eq!(toggle_button_progress(0., 1., at, at, motion::FAST), 0.);
-        let halfway = toggle_button_progress(0., 1., at, at + motion::FAST / 2, motion::FAST);
-        assert!(halfway > 0.5 && halfway < 1.);
-        assert!(
-            (toggle_button_progress(0., 1., at, at + motion::FAST, motion::FAST) - 1.).abs() < 1e-6
+        let mut transition = motion::Transition::new(0.);
+        assert_eq!(
+            transition.update(1., motion::FAST, motion::ease_out_soft, at, false),
+            (0., true)
         );
+        let halfway =
+            transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out_soft);
+        assert!(halfway > 0.5 && halfway < 1.);
+        let done = transition.update(
+            1.,
+            motion::FAST,
+            motion::ease_out_soft,
+            at + motion::FAST,
+            false,
+        );
+        assert_eq!(done, (1., false));
     }
 }

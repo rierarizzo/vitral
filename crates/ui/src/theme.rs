@@ -5,8 +5,8 @@
 //! add one more layer. Text, lines and fills are alpha colors so the layers composite cleanly.
 //!
 //! Components never hard-code a color; they read [`Theme`] from GPUI's global state
-//! through [`Theme::global`]. Heights, radii and type sizes are literals in each
-//! component; only colors live here.
+//! through [`Theme::global`]. Layout spacing lives in [`crate::spacing`]; control
+//! heights, radii and type sizes remain literals inside each component.
 
 use std::sync::{Arc, OnceLock};
 
@@ -23,8 +23,8 @@ pub enum ThemeMode {
     Dark,
 }
 
-/// The semantic colors every component reads. Spacing, radii and type sizes are
-/// fixed helpers below, not theme fields.
+/// The semantic colors every component reads. Spacing is not a theme field; use
+/// [`crate::spacing`]. Radii and type sizes stay with the component that owns them.
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub mode: ThemeMode,
@@ -209,15 +209,15 @@ impl ThemeSet {
     /// Installs both palettes and activates the one matching Windows.
     pub fn apply(self, cx: &mut App) -> ThemeMode {
         let mode = Theme::for_appearance(cx.window_appearance()).mode;
-        cx.set_global(self);
-        cx.set_global(self.for_mode(mode));
+        self.apply_mode(cx, mode);
         mode
     }
 
-    /// Installs both palettes and activates `mode`.
+    /// Installs both palettes, activates `mode` and refreshes open windows.
     pub fn apply_mode(self, cx: &mut App, mode: ThemeMode) {
         cx.set_global(self);
         cx.set_global(self.for_mode(mode));
+        cx.refresh_windows();
     }
 }
 
@@ -378,6 +378,7 @@ pub fn set_mode(cx: &mut App, mode: ThemeMode) {
         .map(|set| set.for_mode(mode))
         .unwrap_or_else(|| Theme::for_mode(mode));
     cx.set_global(theme);
+    cx.refresh_windows();
 }
 
 /// Mixes two colors: `t` 0 gives `a`, 1 gives `b`. Values outside 0..1 are clamped.
