@@ -1,12 +1,14 @@
 //! A vertical list with selection and item click handling, like WinUI's `ListView`.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
     ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
+use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
@@ -28,6 +30,7 @@ pub type ListViewItemClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 's
 struct ListScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+    selections: Vec<motion::Transition>,
 }
 
 /// One row of a [`ListView`].
@@ -181,14 +184,46 @@ impl RenderOnce for ListView {
         let state = window.use_keyed_state((id.clone(), "list-scroll"), cx, |_, _| ListScroll {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
+            selections: Vec::new(),
         });
         let handle = state.read(cx).handle.clone();
         let wheel_state = state.clone();
         let view_id = window.current_view();
         state.update(cx, |state, cx| {
-            let ListScroll { handle, smooth } = state;
+            let ListScroll { handle, smooth, .. } = state;
             smooth.advance(handle, window, cx);
         });
+        let item_count = items.len();
+        let m = motion::Motion::from_app(cx);
+        let now = Instant::now();
+        let (selection_values, selection_animating) = state.update(cx, |state, _| {
+            let ListScroll { selections, .. } = state;
+            if selections.len() < item_count {
+                for ix in selections.len()..item_count {
+                    let selected_here =
+                        selection_mode != ListViewSelectionMode::None && selected == Some(ix);
+                    selections.push(motion::Transition::new(if selected_here { 1. } else { 0. }));
+                }
+            }
+            selections.truncate(item_count);
+            let mut any = false;
+            let values = (0..item_count)
+                .map(|ix| {
+                    let target =
+                        if selection_mode != ListViewSelectionMode::None && selected == Some(ix) {
+                            1.
+                        } else {
+                            0.
+                        };
+                    let (value, animating) =
+                        selections[ix].update(target, m.fast, motion::ease_in_out, now, m.reduced);
+                    any |= animating;
+                    value.clamp(0., 1.)
+                })
+                .collect::<Vec<_>>();
+            (values, any)
+        });
+        motion::request_frame(window, selection_animating);
 
         let mut list = div()
             .id(id.clone())
@@ -203,7 +238,7 @@ impl RenderOnce for ListView {
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
                 let moved = state.update(cx, |state, cx| {
-                    let ListScroll { handle, smooth } = state;
+                    let ListScroll { handle, smooth, .. } = state;
                     smooth.on_wheel(handle, event, window, cx)
                 });
                 if moved {
@@ -211,7 +246,7 @@ impl RenderOnce for ListView {
                 }
             });
 
-        for (ix, item) in items.into_iter().enumerate() {
+        for ((ix, item), selection_amount) in items.into_iter().enumerate().zip(selection_values) {
             let ListViewItem {
                 leading,
                 title,
@@ -247,7 +282,16 @@ impl RenderOnce for ListView {
                 } else {
                     theme.text
                 })
-                .when(is_selected, |row| row.bg(theme::accent_soft(&theme)))
+                .bg(theme::blend(
+                    gpui::Rgba {
+                        r: 0.,
+                        g: 0.,
+                        b: 0.,
+                        a: 0.,
+                    },
+                    theme::accent_soft(&theme),
+                    selection_amount,
+                ))
                 .when(clickable, |row| {
                     row.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                         .cursor_pointer()

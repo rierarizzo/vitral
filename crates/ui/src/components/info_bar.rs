@@ -1,10 +1,11 @@
 //! A status banner for informational, success, warning and error messages.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Rgba,
-    Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    AnyElement, App, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, Role, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
 use crate::components::{FontIcon, IconButton};
@@ -24,6 +25,10 @@ pub enum InfoBarSeverity {
 
 /// What the close button runs.
 pub type InfoBarCloseHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+struct InfoBarState {
+    transition: motion::Transition,
+}
 
 /// A full-width status banner with an optional action and close button.
 #[derive(IntoElement)]
@@ -85,7 +90,7 @@ impl Styled for InfoBar {
 }
 
 impl RenderOnce for InfoBar {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let Self {
             id,
@@ -97,7 +102,26 @@ impl RenderOnce for InfoBar {
             on_close,
             refine,
         } = self;
-        if !open {
+        let m = motion::Motion::from_app(cx);
+        let state =
+            window.use_keyed_state((id.clone(), "infobar-presence"), cx, |_, _| InfoBarState {
+                transition: motion::Transition::new(if open { 1. } else { 0. }),
+            });
+        let now = Instant::now();
+        let easing: fn(f32) -> f32 = if open {
+            motion::ease_out
+        } else {
+            motion::ease_in
+        };
+        let duration = if open { m.base } else { m.fast };
+        let (presence, animating) = state.update(cx, |state, _| {
+            state
+                .transition
+                .update(if open { 1. } else { 0. }, duration, easing, now, m.reduced)
+        });
+        motion::request_frame(window, animating);
+        let presence = presence.clamp(0., 1.);
+        if !open && presence <= 0.001 {
             return div().into_any_element();
         }
         let (color, glyph) = match severity {
@@ -155,11 +179,9 @@ impl RenderOnce for InfoBar {
             );
         }
         row.style().refine(&refine);
-        row.with_animation(
-            (id, "enter"),
-            motion::MotionConfig::global(cx).enter_animation(),
-            |el, t| el.opacity(t).relative().top(px((1. - t) * 4.)),
-        )
-        .into_any_element()
+        row.opacity(presence)
+            .relative()
+            .top(px((1. - presence) * 4.))
+            .into_any_element()
     }
 }

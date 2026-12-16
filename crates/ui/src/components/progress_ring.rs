@@ -61,7 +61,9 @@ impl RenderOnce for ProgressRing {
         ring.style().refine(&refine);
         ring.with_animation(
             (id, "progress-ring-spin"),
-            Animation::new(PERIOD).repeat(),
+            // A small spinner does not need display-rate frames; capping it
+            // keeps the owning view from re-rendering at 240 Hz forever.
+            Animation::new(PERIOD).repeat().with_max_fps(60.),
             move |ring, phase| {
                 ring.child(
                     canvas(

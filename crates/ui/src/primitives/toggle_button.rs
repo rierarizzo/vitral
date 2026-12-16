@@ -1,11 +1,14 @@
 //! Base primitive for controlled toggle controls.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, Refineable as _, RenderOnce, Role,
-    SharedString, StyleRefinement, Styled, Window, div, prelude::*,
+    AnyElement, App, ElementId, IntoElement, MouseButton, ParentElement, Refineable as _,
+    RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, div, prelude::*,
 };
+
+use crate::motion::{self, Motion, PressState};
 
 type ChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
@@ -103,9 +106,19 @@ impl ParentElement for ToggleButton {
 }
 
 impl RenderOnce for ToggleButton {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let checked = self.checked;
         let disabled = self.disabled;
+        let m = Motion::from_app(cx);
+        let press_state = window.use_keyed_state((self.id.clone(), "toggle-press"), cx, |_, _| {
+            PressState::new()
+        });
+        let now = Instant::now();
+        let (press, animating) = press_state.update(cx, |state, _| {
+            state.set_durations(m.fast, m.base);
+            state.update(now, m.reduced)
+        });
+        motion::request_frame(window, animating);
         let mut el = div()
             .id(self.id)
             .role(self.role)
@@ -123,12 +136,42 @@ impl RenderOnce for ToggleButton {
             if let Some(style) = self.focus_visible_style {
                 el = el.focus_visible(move |_| style);
             }
+            let down = press_state.clone();
+            el = el.on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                down.update(cx, |state, cx| {
+                    state.start(Instant::now(), false);
+                    cx.notify();
+                });
+            });
+            let up = press_state.clone();
+            el = el.on_mouse_up(MouseButton::Left, move |_, _, cx| {
+                up.update(cx, |state, cx| {
+                    state.release(Instant::now());
+                    cx.notify();
+                });
+            });
+            let up_out = press_state.clone();
+            el = el.on_mouse_up_out(MouseButton::Left, move |_, _, cx| {
+                up_out.update(cx, |state, cx| {
+                    state.release(Instant::now());
+                    cx.notify();
+                });
+            });
             if let Some(handler) = self.on_change {
-                el = el.on_click(move |_, window, cx| handler(!checked, window, cx));
+                let keyboard = press_state;
+                el = el.on_click(move |event, window, cx| {
+                    if matches!(event, gpui::ClickEvent::Keyboard(_)) {
+                        keyboard.update(cx, |state, cx| {
+                            state.start(Instant::now(), true);
+                            cx.notify();
+                        });
+                    }
+                    handler(!checked, window, cx);
+                });
             }
         }
         let mut el = el.children(self.children);
         el.style().refine(&self.style);
-        el
+        el.opacity(1. - 0.08 * press)
     }
 }

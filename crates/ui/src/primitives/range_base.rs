@@ -140,7 +140,7 @@ impl RenderOnce for RangeBase {
             }
             state
                 .transition
-                .update(value, m.fast, motion::ease_out, now, m.reduced)
+                .update(value, m.fast, motion::ease_in_out, now, m.reduced)
         });
         motion::request_frame(window, animating);
         let disabled = self.disabled;
@@ -327,15 +327,15 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.5);
         assert_eq!(
-            transition.update(0.51, motion::FAST, motion::ease_out, at, false),
+            transition.update(0.51, motion::FAST, motion::ease_in_out, at, false),
             (0.5, true)
         );
-        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out);
+        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
         assert!(half > 0.5 && half < 0.51);
         let done = transition.update(
             0.51,
             motion::FAST,
-            motion::ease_out,
+            motion::ease_in_out,
             at + motion::FAST,
             false,
         );

@@ -1,16 +1,23 @@
 //! A numeric field with increment and decrement buttons.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
-    App, ElementId, IntoElement, ParentElement, RenderOnce, Role, SharedString, StyleRefinement,
-    Styled, Window, div, prelude::*, px,
+    App, ElementId, Entity, IntoElement, ParentElement, RenderOnce, Role, SharedString,
+    StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
 use crate::components::FontIcon;
+use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
 use crate::spacing;
 use crate::theme::{self, Theme};
+
+struct SpinPress {
+    up: PressState,
+    down: PressState,
+}
 
 /// What a [`SpinButton`] runs when its value changes.
 pub type SpinHandler = Rc<dyn Fn(f64, &mut Window, &mut App) + 'static>;
@@ -82,7 +89,7 @@ impl Styled for SpinButton {
 }
 
 impl RenderOnce for SpinButton {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let Self {
             id,
@@ -108,6 +115,21 @@ impl RenderOnce for SpinButton {
         } else {
             theme.text
         };
+        let m = Motion::from_app(cx);
+        let press_state =
+            window.use_keyed_state((id.clone(), "spin-press"), cx, |_, _| SpinPress {
+                up: PressState::new(),
+                down: PressState::new(),
+            });
+        let now = Instant::now();
+        let (up_press, down_press, press_animating) = press_state.update(cx, |state, _| {
+            state.up.set_durations(m.fast, m.base);
+            state.down.set_durations(m.fast, m.base);
+            let (up, up_animating) = state.up.update(now, m.reduced);
+            let (down, down_animating) = state.down.update(now, m.reduced);
+            (up, down, up_animating || down_animating)
+        });
+        motion::request_frame(window, press_animating);
         let key_handler = on_change.clone();
         let up_next = spin_value("up", value, min, max, step).unwrap_or(value);
         let down_next = spin_value("down", value, min, max, step).unwrap_or(value);
@@ -118,10 +140,14 @@ impl RenderOnce for SpinButton {
                            glyph: &'static str,
                            label: &'static str,
                            next: f64,
-                           handler: Option<SpinHandler>|
+                           handler: Option<SpinHandler>,
+                           press: f32,
+                           press_handle: Entity<SpinPress>,
+                           is_up: bool|
          -> ButtonBase {
             let enabled = handler.is_some() && next != value;
             ButtonBase::new(button_id)
+                .opacity(1. - 0.08 * press)
                 .role(Role::Button)
                 .accessibility_label(label)
                 .disabled(disabled || !enabled)
@@ -142,6 +168,22 @@ impl RenderOnce for SpinButton {
                         .cursor_pointer()
                         .hover(move |style| style.bg(theme.wash).text_color(theme.text))
                         .active(move |style| style.bg(theme.wash_strong))
+                        .on_press_change(move |down, _, cx| {
+                            press_handle.update(cx, |state, cx| {
+                                let now = Instant::now();
+                                let press = if is_up {
+                                    &mut state.up
+                                } else {
+                                    &mut state.down
+                                };
+                                if down {
+                                    press.start(now, false);
+                                } else {
+                                    press.release(now);
+                                }
+                                cx.notify();
+                            });
+                        })
                         .on_click(move |_, window, cx| {
                             if let Some(handler) = &handler {
                                 handler(next, window, cx);
@@ -223,6 +265,9 @@ impl RenderOnce for SpinButton {
                             "Increase",
                             up_next,
                             up_handler,
+                            up_press,
+                            press_state.clone(),
+                            true,
                         )
                         .border_b_1()
                         .border_color(theme.line),
@@ -233,6 +278,9 @@ impl RenderOnce for SpinButton {
                         "Decrease",
                         down_next,
                         down_handler,
+                        down_press,
+                        press_state,
+                        false,
                     )),
             );
         field.style().refine(&refine);

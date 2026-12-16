@@ -35,6 +35,7 @@ pub struct ComboBox {
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
     press: PressState,
+    open_progress: motion::Transition,
     on_select: Option<ComboSelectHandler>,
 }
 
@@ -55,6 +56,7 @@ impl ComboBox {
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
             press: PressState::new(),
+            open_progress: motion::Transition::new(0.),
             on_select: None,
         }
     }
@@ -146,7 +148,14 @@ impl Render for ComboBox {
         self.press.set_durations(m.fast, m.base);
         let now = Instant::now();
         let (press, press_animating) = self.press.update(now, m.reduced);
-        motion::request_frame(window, press_animating);
+        let (open_t, open_animating) = self.open_progress.update(
+            if self.open { 1. } else { 0. },
+            m.fast,
+            motion::ease_in_out,
+            now,
+            m.reduced,
+        );
+        motion::request_frame(window, press_animating || open_animating);
         {
             let ComboBox {
                 scroll,
@@ -158,6 +167,7 @@ impl Render for ComboBox {
         let theme = *Theme::global(cx);
         let entity_id = cx.entity_id();
         let open = self.open;
+        let open_t = open_t.clamp(0., 1.);
         let width = self.width;
         let selected = normalize_selection(self.selected, self.items.len());
         let selected_label = selected.and_then(|ix| self.items.get(ix)).cloned();
@@ -194,8 +204,8 @@ impl Render for ComboBox {
             .px(spacing::M_NUDGE)
             .rounded(px(8.))
             .border_1()
-            .border_color(if open { theme.signal_line } else { theme.line })
-            .bg(if open { theme.wash_strong } else { theme.wash })
+            .border_color(theme::blend(theme.line, theme.signal_line, open_t))
+            .bg(theme::blend(theme.wash, theme.wash_strong, open_t))
             .text_size(px(13.))
             .text_color(display_color)
             .cursor_pointer()
@@ -245,7 +255,32 @@ impl Render for ComboBox {
                     .whitespace_nowrap()
                     .child(display),
             )
-            .child(FontIcon::new("\u{E70D}").size(px(9.)));
+            .child(
+                div()
+                    .relative()
+                    .flex_none()
+                    .size(px(10.))
+                    .child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity((1. - open_t).clamp(0., 1.))
+                            .child(FontIcon::new("\u{E70D}").size(px(9.))),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .opacity(open_t)
+                            .child(FontIcon::new("\u{E70E}").size(px(9.))),
+                    ),
+            );
 
         let list = self.render_list(theme, entity_id, cx);
         let entity = cx.entity().downgrade();

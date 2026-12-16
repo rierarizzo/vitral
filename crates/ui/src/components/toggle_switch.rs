@@ -101,8 +101,8 @@ impl RenderOnce for ToggleSwitch {
         let (progress, animating) = state.update(cx, |state, _| {
             state.transition.update(
                 if on { 1. } else { 0. },
-                m.base,
-                motion::ease_out_soft,
+                m.fast,
+                motion::ease_in_out,
                 now,
                 m.reduced,
             )
@@ -219,16 +219,16 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::BASE, motion::ease_out_soft, at, false),
+            transition.update(1., motion::FAST, motion::ease_in_out, at, false),
             (0., true)
         );
-        let half = transition.value_at(at + motion::BASE / 2, motion::BASE, motion::ease_out_soft);
-        assert!(half > 0.5 && half < 1.);
+        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
+        assert!(half > 0.1 && half < 1.);
         let done = transition.update(
             1.,
-            motion::BASE,
-            motion::ease_out_soft,
-            at + motion::BASE,
+            motion::FAST,
+            motion::ease_in_out,
+            at + motion::FAST,
             false,
         );
         assert_eq!(done, (1., false));

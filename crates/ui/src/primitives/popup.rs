@@ -5,10 +5,15 @@ use std::time::Instant;
 
 use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
-    Window, anchored, deferred, div, prelude::*, px,
+    Window, anchored, deferred, div, point, prelude::*, px,
 };
 
 use crate::motion;
+
+/// A fading-out popup must not keep catching clicks after it closes.
+fn captures_pointer(open: bool) -> bool {
+    open
+}
 
 type DismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
@@ -88,14 +93,16 @@ impl RenderOnce for Popup {
             transition: motion::Transition::new(if open { 1. } else { 0. }),
         });
         let now = Instant::now();
+        let easing: fn(f32) -> f32 = if open {
+            motion::ease_out
+        } else {
+            motion::ease_in
+        };
+        let duration = if open { m.menu } else { m.fast };
         let (opacity, animating) = state.update(cx, |state, _| {
-            state.transition.update(
-                if open { 1. } else { 0. },
-                m.menu,
-                motion::linear,
-                now,
-                m.reduced,
-            )
+            state
+                .transition
+                .update(if open { 1. } else { 0. }, duration, easing, now, m.reduced)
         });
         motion::request_frame(window, animating);
         let opacity = opacity.clamp(0., 1.);
@@ -104,25 +111,25 @@ impl RenderOnce for Popup {
         }
         let size = window.bounds().size;
         let content = content.unwrap_or_else(|| div().into_any_element());
-        let mut positioned = anchored().anchor(anchor).offset(offset);
+        let mut positioned = anchored()
+            .anchor(anchor)
+            .offset(point(offset.x, offset.y + px((1. - opacity) * 4.)));
         if let Some(at) = at {
             positioned = positioned.position(at);
         }
+        let mut overlay = div().id(id).w(size.width).h(size.height).opacity(opacity);
+        if captures_pointer(open) {
+            overlay = overlay
+                .occlude()
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    if let Some(handler) = &on_dismiss {
+                        handler(window, cx);
+                    }
+                });
+        }
         deferred(
-            anchored().child(
-                div()
-                    .id(id)
-                    .w(size.width)
-                    .h(size.height)
-                    .occlude()
-                    .opacity(opacity)
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        if let Some(handler) = &on_dismiss {
-                            handler(window, cx);
-                        }
-                    })
-                    .child(positioned.snap_to_window_with_margin(px(8.)).child(content)),
-            ),
+            anchored()
+                .child(overlay.child(positioned.snap_to_window_with_margin(px(8.)).child(content))),
         )
         .with_priority(100)
         .into_any_element()
@@ -134,16 +141,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_popup_fades_linearly() {
+    fn a_closed_popup_does_not_capture_pointer_input() {
+        assert!(!captures_pointer(false));
+        assert!(captures_pointer(true));
+    }
+
+    #[test]
+    fn the_popup_fades_with_ease_out() {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::MENU, motion::linear, at, false),
+            transition.update(1., motion::MENU, motion::ease_out, at, false),
             (0., true)
         );
-        let halfway = transition.value_at(at + motion::MENU / 2, motion::MENU, motion::linear);
-        assert!((halfway - 0.5).abs() < 1e-6);
-        let done = transition.update(1., motion::MENU, motion::linear, at + motion::MENU, false);
+        let halfway = transition.value_at(at + motion::MENU / 2, motion::MENU, motion::ease_out);
+        assert!(halfway > 0.5 && halfway < 1.);
+        let done = transition.update(1., motion::MENU, motion::ease_out, at + motion::MENU, false);
         assert_eq!(done, (1., false));
     }
 }

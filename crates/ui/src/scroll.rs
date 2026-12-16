@@ -9,11 +9,9 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, Global, Pixels, ScrollEvent, ScrollHandle, Window, point, px};
 
-use crate::motion;
-
 /// How strongly the spring pulls toward the target, relative to `duration`.
 ///
-/// With the default duration (180 ms), `omega * duration = 8` settles the
+/// With the default duration (200 ms), `omega * duration = 8` settles the
 /// spring to 99.7% of the wheel delta by the end of the configured duration.
 const SPRING_SPEED: f32 = 8.;
 /// Avoid a huge catch-up jump after a stalled frame or a suspended window.
@@ -35,7 +33,7 @@ impl Default for ScrollConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            duration: motion::BASE,
+            duration: Duration::from_millis(200),
         }
     }
 }
@@ -221,7 +219,7 @@ mod tests {
     fn scrolling_is_smooth_by_default() {
         let config = ScrollConfig::default();
         assert!(config.enabled);
-        assert_eq!(config.duration, motion::BASE);
+        assert_eq!(config.duration, Duration::from_millis(200));
     }
 
     #[test]
@@ -229,7 +227,7 @@ mod tests {
         let target = px(-120.);
         let mut visual = px(0.);
         let mut velocity = 0.;
-        let omega = SPRING_SPEED / motion::BASE.as_secs_f32();
+        let omega = SPRING_SPEED / ScrollConfig::default().duration.as_secs_f32();
         let mut previous = visual;
         for _ in 0..60 {
             let (next, next_velocity) = spring_step(visual, target, velocity, omega, 1. / 120.);
@@ -245,7 +243,7 @@ mod tests {
 
     #[test]
     fn spring_is_frame_rate_independent() {
-        let omega = SPRING_SPEED / motion::BASE.as_secs_f32();
+        let omega = SPRING_SPEED / ScrollConfig::default().duration.as_secs_f32();
         let mut slow = (px(0.), 0.);
         let mut fast = (px(0.), 0.);
         for _ in 0..60 {
@@ -260,7 +258,7 @@ mod tests {
 
     #[test]
     fn adding_wheel_input_keeps_velocity_continuous() {
-        let omega = SPRING_SPEED / motion::BASE.as_secs_f32();
+        let omega = SPRING_SPEED / ScrollConfig::default().duration.as_secs_f32();
         let (first_x, first_v) = spring_step(px(0.), px(-60.), 0., omega, 1. / 120.);
         let (second_x, second_v) = spring_step(first_x, px(-120.), first_v, omega, 1. / 120.);
         assert!(first_x < px(0.));

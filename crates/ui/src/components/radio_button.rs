@@ -85,7 +85,7 @@ impl RenderOnce for RadioButton {
             state.transition.update(
                 if checked { 1. } else { 0. },
                 m.fast,
-                motion::ease_out_soft,
+                motion::ease_in_out,
                 now,
                 m.reduced,
             )
@@ -164,16 +164,15 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::FAST, motion::ease_out_soft, at, false),
+            transition.update(1., motion::FAST, motion::ease_in_out, at, false),
             (0., true)
         );
-        let halfway =
-            transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out_soft);
-        assert!(halfway > 0.5 && halfway < 1.);
+        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
+        assert!(halfway > 0.1 && halfway < 1.);
         let done = transition.update(
             1.,
             motion::FAST,
-            motion::ease_out_soft,
+            motion::ease_in_out,
             at + motion::FAST,
             false,
         );

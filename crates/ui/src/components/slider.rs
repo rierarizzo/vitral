@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{App, ElementId, IntoElement, RenderOnce, StyleRefinement, Styled, Window, prelude::*};
+use gpui::{
+    App, ElementId, IntoElement, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    prelude::*,
+};
 
 use crate::primitives::RangeBase;
 use crate::theme::{self, Theme};
@@ -15,6 +18,7 @@ pub type SlideHandler = Rc<dyn Fn(f32, &mut Window, &mut App) + 'static>;
 pub struct Slider {
     id: ElementId,
     value: f32,
+    label: Option<SharedString>,
     on_change: Option<SlideHandler>,
     refine: StyleRefinement,
 }
@@ -24,9 +28,16 @@ impl Slider {
         Self {
             id: id.into(),
             value,
+            label: None,
             on_change: None,
             refine: StyleRefinement::default(),
         }
+    }
+
+    /// The accessible name announced for the slider.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     pub fn on_change(mut self, handler: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
@@ -51,6 +62,9 @@ impl RenderOnce for Slider {
             .thumb_border_color(theme.line_strong)
             .dot_color(theme.accent)
             .focus_ring(theme::focus_ring(&theme));
+        if let Some(label) = self.label {
+            el = el.accessibility_label(label);
+        }
         if let Some(handler) = self.on_change {
             el = el.on_change(move |value, window, cx| handler(value, window, cx));
         }

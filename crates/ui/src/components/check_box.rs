@@ -85,7 +85,7 @@ impl RenderOnce for CheckBox {
             state.transition.update(
                 if checked { 1. } else { 0. },
                 m.fast,
-                motion::linear,
+                motion::ease_in_out,
                 now,
                 m.reduced,
             )
@@ -165,15 +165,16 @@ fn border_at(at: f32, disabled: bool, theme: &Theme) -> Rgba {
 
 /// The check mark at progress `at`.
 fn check_mark(at: f32, disabled: bool, theme: &Theme) -> impl IntoElement {
+    let at = at.clamp(0., 1.);
     div()
-        .text_size(px(12.))
+        .text_size(px(10. + 2. * at))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(if disabled {
             theme.text_disabled
         } else {
             theme.on_accent
         })
-        .opacity(at.clamp(0., 1.))
+        .opacity(at)
         .child("✓")
 }
 
@@ -195,12 +196,18 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::FAST, motion::linear, at, false),
+            transition.update(1., motion::FAST, motion::ease_in_out, at, false),
             (0., true)
         );
-        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::linear);
-        assert!((halfway - 0.5).abs() < 1e-6);
-        let done = transition.update(1., motion::FAST, motion::linear, at + motion::FAST, false);
+        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
+        assert!(halfway > 0.1 && halfway < 1.);
+        let done = transition.update(
+            1.,
+            motion::FAST,
+            motion::ease_in_out,
+            at + motion::FAST,
+            false,
+        );
         assert_eq!(done, (1., false));
     }
 }

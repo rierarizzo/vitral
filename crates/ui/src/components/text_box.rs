@@ -474,7 +474,7 @@ impl Render for TextBox {
         let focus_target = if focused { 1. } else { 0. };
         let (focus_t, focus_animating) =
             self.focus_progress
-                .update(focus_target, m.fast, motion::ease_out, now, m.reduced);
+                .update(focus_target, m.fast, motion::ease_in_out, now, m.reduced);
         motion::request_frame(window, focus_animating);
 
         let entity = cx.entity();
@@ -1421,12 +1421,18 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::FAST, motion::ease_out, at, false),
+            transition.update(1., motion::FAST, motion::ease_in_out, at, false),
             (0., true)
         );
-        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_out);
-        assert!(half > 0.5 && half < 1.);
-        let done = transition.update(1., motion::FAST, motion::ease_out, at + motion::FAST, false);
+        let half = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
+        assert!(half > 0.1 && half < 1.);
+        let done = transition.update(
+            1.,
+            motion::FAST,
+            motion::ease_in_out,
+            at + motion::FAST,
+            false,
+        );
         assert_eq!(done, (1., false));
     }
 }

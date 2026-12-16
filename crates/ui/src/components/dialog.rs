@@ -1,11 +1,11 @@
 //! A modal dialog: a scrim, a raised surface and an enter transition, like WinUI's `ContentDialog`.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, ElementId, FontWeight, IntoElement, MouseButton,
-    ParentElement, Pixels, RenderOnce, Role, SharedString, StyleRefinement, Styled, Window,
-    deferred, div, prelude::*, px,
+    AnyElement, App, ElementId, FontWeight, IntoElement, MouseButton, ParentElement, Pixels,
+    RenderOnce, Role, SharedString, StyleRefinement, Styled, Window, deferred, div, prelude::*, px,
 };
 
 use crate::components::Button;
@@ -27,6 +27,10 @@ pub enum ContentDialogButton {
 pub type DialogDismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 /// What a dialog runs when its primary or secondary button is pressed.
 pub type DialogActionHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
+
+struct DialogState {
+    transition: motion::Transition,
+}
 
 /// A controlled modal dialog painted above the window.
 #[derive(IntoElement)]
@@ -136,7 +140,7 @@ impl Styled for ContentDialog {
 }
 
 impl RenderOnce for ContentDialog {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let Self {
             id,
@@ -154,7 +158,26 @@ impl RenderOnce for ContentDialog {
             children,
             refine,
         } = self;
-        if !open {
+        let m = motion::Motion::from_app(cx);
+        let state =
+            window.use_keyed_state((id.clone(), "dialog-presence"), cx, |_, _| DialogState {
+                transition: motion::Transition::new(if open { 1. } else { 0. }),
+            });
+        let now = Instant::now();
+        let easing: fn(f32) -> f32 = if open {
+            motion::ease_out
+        } else {
+            motion::ease_in
+        };
+        let duration = if open { m.base } else { m.fast };
+        let (presence, animating) = state.update(cx, |state, _| {
+            state
+                .transition
+                .update(if open { 1. } else { 0. }, duration, easing, now, m.reduced)
+        });
+        motion::request_frame(window, animating);
+        let presence = presence.clamp(0., 1.);
+        if !open && presence <= 0.001 {
             return div().into_any_element();
         }
 
@@ -221,7 +244,6 @@ impl RenderOnce for ContentDialog {
             Some(row.into_any_element())
         });
 
-        let enter = motion::MotionConfig::global(cx).enter_animation();
         let mut card = div()
             .id((id.clone(), "surface"))
             .role(Role::Dialog)
@@ -237,7 +259,12 @@ impl RenderOnce for ContentDialog {
             .border_1()
             .border_color(theme.line_strong)
             .shadow(vec![theme::overlay_shadow(&theme)])
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .opacity(presence)
+            .relative()
+            .top(px((1. - presence) * 8.))
+            .when(open, |card| {
+                card.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            })
             .child(
                 div()
                     .text_size(px(20.))
@@ -250,30 +277,27 @@ impl RenderOnce for ContentDialog {
             card = card.child(div().flex().justify_end().child(footer));
         }
         card.style().refine(&refine);
-        let card = card
-            .with_animation((id.clone(), "card-enter"), enter.clone(), |el, t| {
-                el.opacity(t).relative().top(px((1. - t) * 8.))
-            })
-            .into_any_element();
+        let card = card.into_any_element();
 
-        let scrim = div()
-            .id((id.clone(), "scrim"))
+        let mut scrim = div()
+            .id((id, "scrim"))
             .absolute()
             .inset_0()
             .flex()
             .items_center()
             .justify_center()
             .bg(theme.scrim)
-            .occlude()
-            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                if let Some(handler) = &dismiss_scrim {
-                    handler(window, cx);
-                }
-            })
-            .child(card);
-        let scrim = scrim
-            .with_animation((id, "scrim-enter"), enter, |el, t| el.opacity(t))
-            .into_any_element();
+            .opacity(presence);
+        if open {
+            scrim = scrim
+                .occlude()
+                .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                    if let Some(handler) = &dismiss_scrim {
+                        handler(window, cx);
+                    }
+                });
+        }
+        let scrim = scrim.child(card).into_any_element();
 
         deferred(scrim).with_priority(200).into_any_element()
     }

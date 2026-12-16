@@ -1,8 +1,10 @@
+use std::time::Instant;
+
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, ElementId, Entity, FontWeight,
+    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FontWeight,
     IntoElement, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
-    Subscription, Window, WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient,
-    point, prelude::*, px, size,
+    Subscription, WeakEntity, Window, WindowBounds, WindowOptions, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -392,10 +394,92 @@ impl Page {
     }
 }
 
+struct GalleryNav {
+    selected: Page,
+    open: bool,
+    gallery: WeakEntity<Gallery>,
+}
+
+impl Render for GalleryNav {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        let selected_page = self.selected;
+        let mut nav = NavigationView::new("app-nav")
+            .open(self.open)
+            .toggle_placement(PaneTogglePlacement::TitleBar)
+            .show_footer_when_collapsed(true);
+
+        for page in [Page::Home, Page::Design, Page::About] {
+            nav = nav.item(nav_item(page, selected_page == page, &self.gallery));
+        }
+
+        nav = nav.item(NavigationViewItem::header("nav-controls", "Controles"));
+        nav = nav.item(nav_item(
+            Page::AllControls,
+            selected_page == Page::AllControls,
+            &self.gallery,
+        ));
+        let groups: [(&str, &[Page]); 7] = [
+            ("Entrada básica", &Page::BASIC_INPUT),
+            ("Texto e iconos", &Page::TEXT),
+            ("Estado", &Page::STATUS),
+            ("Navegación", &Page::NAVIGATION),
+            ("Listas", &Page::LISTS),
+            ("Flyouts", &Page::FLYOUTS),
+            ("Ventana y diseño", &Page::WINDOW_LAYOUT),
+        ];
+        for (group_ix, (title, pages)) in groups.into_iter().enumerate() {
+            nav = nav.item(NavigationViewItem::header(
+                ("gallery-nav-group", group_ix),
+                title,
+            ));
+            for &page in pages {
+                nav = nav.item(nav_item(page, selected_page == page, &self.gallery));
+            }
+        }
+
+        nav.footer_item(nav_item(
+            Page::Settings,
+            selected_page == Page::Settings,
+            &self.gallery,
+        ))
+    }
+}
+
+fn nav_item(page: Page, selected: bool, gallery: &WeakEntity<Gallery>) -> NavigationViewItem {
+    let gallery = gallery.clone();
+    NavigationViewItem::new(("gallery-nav", page.index()), page.title())
+        .icon(FontIcon::new(page.icon()))
+        .selected(selected)
+        .on_click(move |_, _, cx| {
+            let _ = gallery.update(cx, |this, cx| this.show_page(page, cx));
+        })
+}
+
+struct ControlGrid {
+    gallery: WeakEntity<Gallery>,
+}
+
+impl Render for ControlGrid {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *Theme::global(cx);
+        let mut grid = div().flex().flex_wrap().gap(spacing::M);
+        for page in Page::CONTROLS {
+            grid = grid.child(control_tile(&theme, page, &self.gallery));
+        }
+        grid
+    }
+}
+
 struct Gallery {
     page: Page,
+    nav: Entity<GalleryNav>,
+    controls_grid: Entity<ControlGrid>,
     theme_combo: Entity<ComboBox>,
     nav_open: bool,
+    nav_fraction: f32,
+    nav_from: f32,
+    nav_to: f32,
+    nav_at: Instant,
     window_width: Pixels,
     theme_choice: usize,
     _window_bounds: Subscription,
@@ -438,6 +522,8 @@ struct Gallery {
     dialog_open: bool,
     scroll: ScrollHandle,
     scroll_page: Page,
+    #[cfg(feature = "profiler")]
+    profile_next: Option<Instant>,
 }
 
 impl Gallery {
@@ -469,6 +555,15 @@ impl Gallery {
         });
 
         let gallery = cx.entity().downgrade();
+        let nav = cx.new(|_| GalleryNav {
+            selected: Page::Home,
+            open: true,
+            gallery: gallery.clone(),
+        });
+        let window_width = window.bounds().size.width;
+        let controls_grid = cx.new(|_| ControlGrid {
+            gallery: gallery.clone(),
+        });
         let menu = cx.new(|cx| {
             let toggle_nav = gallery.clone();
             let settings = gallery.clone();
@@ -483,16 +578,14 @@ impl Gallery {
                 )
                 .item(MenuFlyoutItem::new("Ajustes").on_click(move |_, _, cx| {
                     let _ = settings.update(cx, |this, cx| {
-                        this.page = Page::Settings;
-                        cx.notify();
+                        this.show_page(Page::Settings, cx);
                     });
                 }))
                 .item(MenuFlyoutSeparator)
                 .item(
                     MenuFlyoutItem::new("Acerca de Vitral").on_click(move |_, _, cx| {
                         let _ = about.update(cx, |this, cx| {
-                            this.page = Page::About;
-                            cx.notify();
+                            this.show_page(Page::About, cx);
                         });
                     }),
                 )
@@ -539,7 +632,6 @@ impl Gallery {
                 })
         });
 
-        let window_width = window.bounds().size.width;
         let window_bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             let width = window.bounds().size.width;
             if this.window_width != width {
@@ -553,11 +645,34 @@ impl Gallery {
                     this.apply_theme_choice(0, cx);
                 }
             });
+        #[cfg(feature = "profiler")]
+        let profile_next = if std::env::var_os("VITRAL_PROFILE").is_some() {
+            window.set_debug_frame_overlay_mode(gpui::DebugFrameOverlayMode::Full);
+            Some(Instant::now() + std::time::Duration::from_secs(1))
+        } else {
+            None
+        };
+        #[cfg(feature = "profiler")]
+        let profile_auto = std::env::var_os("VITRAL_PROFILE_AUTO").is_some();
+        #[cfg(feature = "profiler")]
+        let initial_page = if profile_auto {
+            Page::AllControls
+        } else {
+            Page::Home
+        };
+        #[cfg(not(feature = "profiler"))]
+        let initial_page = Page::Home;
 
-        Self {
-            page: Page::Home,
+        let gallery = Self {
+            page: initial_page,
+            nav,
+            controls_grid,
             theme_combo,
             nav_open: true,
+            nav_fraction: 1.,
+            nav_from: 1.,
+            nav_to: 1.,
+            nav_at: Instant::now(),
             window_width,
             theme_choice: 0,
             _window_bounds: window_bounds,
@@ -600,7 +715,29 @@ impl Gallery {
             dialog_open: false,
             scroll: ScrollHandle::new(),
             scroll_page: Page::Home,
+            #[cfg(feature = "profiler")]
+            profile_next,
+        };
+        #[cfg(feature = "profiler")]
+        if profile_auto {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(1200))
+                        .await;
+                    if this
+                        .update(cx, |this, cx| {
+                            this.toggle_nav(cx);
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
         }
+        gallery
     }
 
     fn apply_theme_choice(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -676,6 +813,7 @@ impl Gallery {
                 .child(
                     ToggleSwitch::new("settings-animations")
                         .on(!cx.reduce_motion())
+                        .label("Animaciones y transiciones")
                         .on_change(move |on, _, cx| {
                             cx.set_reduce_motion(!on);
                         }),
@@ -703,84 +841,52 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
-        self.nav_open = !self.nav_open;
+    fn nav_fraction_at(&self, now: Instant, duration: std::time::Duration) -> f32 {
+        let elapsed = now.saturating_duration_since(self.nav_at).as_secs_f32();
+        let total = duration.as_secs_f32();
+        let t = if total <= 0. {
+            1.
+        } else {
+            (elapsed / total).clamp(0., 1.)
+        };
+        self.nav_from + (self.nav_to - self.nav_from) * motion::ease_pane(t)
+    }
+
+    fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.menu_flyout_open = false;
+        self.flyout_open = false;
+        self.nav.update(cx, |nav, cx| {
+            nav.selected = page;
+            cx.notify();
+        });
         cx.notify();
     }
 
-    fn nav_item(page: Page, selected: bool, cx: &mut Context<Self>) -> NavigationViewItem {
-        NavigationViewItem::new(("gallery-nav", page.index()), page.title())
-            .icon(FontIcon::new(page.icon()))
-            .selected(selected)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.page = page;
-                this.menu_flyout_open = false;
-                this.flyout_open = false;
-                cx.notify();
-            }))
+    fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let duration = motion::MotionConfig::global(cx).base;
+        let current = self.nav_fraction_at(now, duration);
+        self.nav_open = !self.nav_open;
+        self.nav_from = current;
+        self.nav_to = if self.nav_open { 1. } else { 0. };
+        self.nav_at = now;
+        let open = self.nav_open;
+        self.nav.update(cx, |nav, cx| {
+            nav.open = open;
+            cx.notify();
+        });
+        cx.notify();
     }
 
-    fn navigation(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let _ = theme;
-        let selected_page = self.page;
-        let mut nav = NavigationView::new("app-nav")
-            .open(self.nav_open)
-            .toggle_placement(PaneTogglePlacement::TitleBar)
-            .show_footer_when_collapsed(true);
-
-        for page in [Page::Home, Page::Design, Page::About] {
-            nav = nav.item(Self::nav_item(page, selected_page == page, cx));
-        }
-
-        nav = nav.item(NavigationViewItem::header("nav-controls", "Controles"));
-        nav = nav.item(Self::nav_item(
-            Page::AllControls,
-            selected_page == Page::AllControls,
-            cx,
-        ));
-        let groups: [(&str, &[Page]); 7] = [
-            ("Entrada básica", &Page::BASIC_INPUT),
-            ("Texto e iconos", &Page::TEXT),
-            ("Estado", &Page::STATUS),
-            ("Navegación", &Page::NAVIGATION),
-            ("Listas", &Page::LISTS),
-            ("Flyouts", &Page::FLYOUTS),
-            ("Ventana y diseño", &Page::WINDOW_LAYOUT),
-        ];
-        for (group_ix, (title, pages)) in groups.into_iter().enumerate() {
-            nav = nav.item(NavigationViewItem::header(
-                ("gallery-nav-group", group_ix),
-                title,
-            ));
-            for &page in pages {
-                nav = nav.item(Self::nav_item(page, selected_page == page, cx));
-            }
-        }
-
-        nav.footer_item(Self::nav_item(
-            Page::Settings,
-            selected_page == Page::Settings,
-            cx,
-        ))
-    }
-
-    fn page_view(
-        &mut self,
-        theme: &Theme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    fn page_view(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
         if self.page != self.scroll_page {
             self.scroll_page = self.page;
             self.scroll.set_offset(point(px(0.), px(0.)));
         }
-        let nav_width = if self.nav_open { 248. } else { 48. };
-        let available =
-            (window.bounds().size.width.as_f32() - nav_width - spacing::XXL.as_f32() * 2.).max(0.);
-        let columns = grid_columns(available);
         let content = match self.page {
-            Page::Home => self.home_page(theme, columns, cx),
-            Page::AllControls => self.all_controls_page(theme, columns, cx),
+            Page::Home => self.home_page(theme, cx),
+            Page::AllControls => self.all_controls_page(theme),
             Page::Design => self.design_page(theme),
             Page::About => self.about_page(theme),
             Page::Settings => self.settings_page(theme, cx),
@@ -808,7 +914,7 @@ impl Gallery {
             .child(page)
     }
 
-    fn home_page(&mut self, theme: &Theme, columns: u16, cx: &mut Context<Self>) -> AnyElement {
+    fn home_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -821,17 +927,12 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M)
                     .child(section_title("Controles"))
-                    .child(controls_grid(theme, columns, cx)),
+                    .child(self.controls_grid.clone()),
             )
             .into_any_element()
     }
 
-    fn all_controls_page(
-        &mut self,
-        theme: &Theme,
-        columns: u16,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn all_controls_page(&mut self, theme: &Theme) -> AnyElement {
         div()
             .flex()
             .flex_col()
@@ -842,7 +943,7 @@ impl Gallery {
                 Page::AllControls.title(),
                 Page::AllControls.description(),
             ))
-            .child(controls_grid(theme, columns, cx))
+            .child(self.controls_grid.clone())
             .into_any_element()
     }
 
@@ -1243,15 +1344,19 @@ impl Gallery {
                     .child("Opacidad del fondo")
                     .child(div().text_color(theme.accent).child(format!("{percent}%"))),
             )
-            .child(Slider::new("opacity", self.opacity).on_change({
-                let gallery = cx.entity();
-                move |value, _, cx| {
-                    gallery.update(cx, |this, cx| {
-                        this.opacity = value;
-                        cx.notify();
-                    });
-                }
-            }));
+            .child(
+                Slider::new("opacity", self.opacity)
+                    .label("Opacidad del fondo")
+                    .on_change({
+                        let gallery = cx.entity();
+                        move |value, _, cx| {
+                            gallery.update(cx, |this, cx| {
+                                this.opacity = value;
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
 
         div()
             .child(example(theme, "Deslizador", slider))
@@ -1601,8 +1706,7 @@ impl Gallery {
                     .icon("\u{E713}")
                     .on_click(move |_, _, cx| {
                         let _ = settings.update(cx, |this, cx| {
-                            this.page = Page::Settings;
-                            cx.notify();
+                            this.show_page(Page::Settings, cx);
                         });
                     }),
             )
@@ -1611,8 +1715,7 @@ impl Gallery {
                     .icon("\u{E946}")
                     .on_click(move |_, _, cx| {
                         let _ = about.update(cx, |this, cx| {
-                            this.page = Page::About;
-                            cx.notify();
+                            this.show_page(Page::About, cx);
                         });
                     }),
             )
@@ -2308,7 +2411,6 @@ impl Gallery {
     }
 
     fn info_bar_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.info_bar_open;
         let close_gallery = cx.entity();
         let show_gallery = cx.entity();
         let mut stack = div().flex().flex_col().gap(spacing::M_NUDGE).w_full();
@@ -2338,19 +2440,19 @@ impl Gallery {
             .gap(spacing::M)
             .w_full()
             .child(stack);
-        if open {
-            example_col = example_col.child(
-                InfoBar::new("infobar-success", "Proyecto guardado")
-                    .severity(InfoBarSeverity::Success)
-                    .message("Los cambios se sincronizaron correctamente.")
-                    .on_close(move |_, cx| {
-                        close_gallery.update(cx, |this, cx| {
-                            this.info_bar_open = false;
-                            cx.notify();
-                        });
-                    }),
-            );
-        } else {
+        example_col = example_col.child(
+            InfoBar::new("infobar-success", "Proyecto guardado")
+                .open(self.info_bar_open)
+                .severity(InfoBarSeverity::Success)
+                .message("Los cambios se sincronizaron correctamente.")
+                .on_close(move |_, cx| {
+                    close_gallery.update(cx, |this, cx| {
+                        this.info_bar_open = false;
+                        cx.notify();
+                    });
+                }),
+        );
+        if !self.info_bar_open {
             example_col = example_col.child(
                 Button::new("infobar-restore", "Mostrar aviso")
                     .size(ButtonSize::Small)
@@ -2575,9 +2677,98 @@ impl Gallery {
     }
 }
 
+#[cfg(feature = "profiler")]
+macro_rules! profile_summary {
+    ($label:expr, $hist:expr) => {{
+        let histogram = &$hist;
+        if histogram.len() == 0 {
+            String::new()
+        } else {
+            format!(
+                "{} p50={:.2} p95={:.2} p99={:.2} max={:.2} mean={:.2} ",
+                $label,
+                histogram.value_at_quantile(0.5) as f64 / 1_000_000.,
+                histogram.value_at_quantile(0.95) as f64 / 1_000_000.,
+                histogram.value_at_quantile(0.99) as f64 / 1_000_000.,
+                histogram.max() as f64 / 1_000_000.,
+                histogram.mean() / 1_000_000.,
+            )
+        }
+    }};
+}
+
+impl Gallery {
+    #[cfg(feature = "profiler")]
+    fn log_profile(&mut self, window: &mut Window, cx: &App) {
+        let Some(next) = self.profile_next else {
+            return;
+        };
+        let now = Instant::now();
+        if now < next {
+            return;
+        }
+        self.profile_next = Some(now + std::time::Duration::from_secs(1));
+        let frame = window.frame_duration_snapshot();
+        let input = window.input_latency_snapshot();
+        let refresh = window
+            .refresh_interval(cx)
+            .map(|duration| format!("{:.2}ms", duration.as_secs_f64() * 1000.))
+            .unwrap_or_else(|| "unknown".into());
+        let mut line = format!("REFRESH={refresh} ");
+        line.push_str(&profile_summary!(
+            "DIRTY_TO_PRESENT",
+            frame.dirty_to_present_histogram
+        ));
+        line.push_str(&profile_summary!("DRAW", frame.draw_duration_histogram));
+        line.push_str(&profile_summary!(
+            "PRESENT_INTERVAL",
+            frame.present_interval_histogram
+        ));
+        line.push_str(&profile_summary!("INPUT_LATENCY", input.latency_histogram));
+        line.push_str(&format!(
+            "MID_DRAW_DROPPED={} ",
+            input.mid_draw_events_dropped
+        ));
+        for refresh_frames in &frame.by_refresh_interval {
+            let refresh = refresh_frames
+                .refresh_interval
+                .map(|duration| format!("{:.2}ms", duration.as_secs_f64() * 1000.))
+                .unwrap_or_else(|| "unknown".into());
+            line.push_str(&format!(
+                "| HZ={refresh} DRAWN={} ON_TIME={} LATE={} MISSED={} ",
+                refresh_frames.frames_drawn,
+                refresh_frames.frames_on_time,
+                refresh_frames.frames_late,
+                refresh_frames.missed_refreshes,
+            ));
+            line.push_str(&profile_summary!("WORK", refresh_frames.work));
+            line.push_str(&profile_summary!("INPUT_WORK", refresh_frames.input_work));
+        }
+        let path = std::env::var("VITRAL_PROFILE_LOG")
+            .unwrap_or_else(|_| "gallery-profile.log".to_string());
+        use std::io::Write as _;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            let _ = writeln!(file, "{line}");
+        }
+    }
+}
+
 impl Render for Gallery {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "profiler")]
+        self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
+        let now = Instant::now();
+        let duration = motion::MotionConfig::global(cx).base;
+        self.nav_fraction = if cx.reduce_motion() {
+            self.nav_to
+        } else {
+            self.nav_fraction_at(now, duration)
+        };
         let mut root = div()
             .relative()
             .flex()
@@ -2610,7 +2801,7 @@ impl Render for Gallery {
                             .flex_none()
                             .h_full()
                             .bg(theme.background)
-                            .child(self.navigation(&theme, cx)),
+                            .child(self.nav.clone()),
                     )
                     .child(
                         div()
@@ -2620,16 +2811,16 @@ impl Render for Gallery {
                             .min_w_0()
                             .h_full()
                             .overflow_hidden()
-                            .child(self.page_view(&theme, window, cx)),
+                            .child(self.page_view(&theme, cx)),
                     ),
             );
-        if self.dialog_open {
+        {
             let primary = cx.entity().downgrade();
             let secondary = cx.entity().downgrade();
             let close = cx.entity().downgrade();
             root = root.child(
                 ContentDialog::new("gallery-dialog", "Nuevo proyecto")
-                    .open(true)
+                    .open(self.dialog_open)
                     .width(px(420.))
                     .primary_label("Crear")
                     .secondary_label("Descartar")
@@ -2671,12 +2862,12 @@ impl Render for Gallery {
                     ),
             );
         }
-        if self.menu_flyout_open {
+        {
             let settings = cx.entity().downgrade();
             let about = cx.entity().downgrade();
             let close = cx.entity().downgrade();
             let menu = MenuFlyout::new("gallery-menu-flyout")
-                .open(true)
+                .open(self.menu_flyout_open)
                 .at(self.menu_flyout_at)
                 .item(
                     MenuFlyoutItem::new("Abrir ajustes")
@@ -2684,8 +2875,7 @@ impl Render for Gallery {
                         .on_click(move |_, _, cx| {
                             let _ = settings.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
-                                this.page = Page::Settings;
-                                cx.notify();
+                                this.show_page(Page::Settings, cx);
                             });
                         }),
                 )
@@ -2695,8 +2885,7 @@ impl Render for Gallery {
                         .on_click(move |_, _, cx| {
                             let _ = about.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
-                                this.page = Page::About;
-                                cx.notify();
+                                this.show_page(Page::About, cx);
                             });
                         }),
                 )
@@ -2710,10 +2899,10 @@ impl Render for Gallery {
                 });
             root = root.child(menu);
         }
-        if self.flyout_open {
+        {
             let close = cx.entity().downgrade();
             let flyout = Flyout::new("gallery-flyout")
-                .open(true)
+                .open(self.flyout_open)
                 .at(self.flyout_at)
                 .placement(FlyoutPlacementMode::BottomEdgeAlignedRight)
                 .on_dismiss(move |_, cx| {
@@ -2815,16 +3004,14 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
                         .variant(ButtonVariant::Accent)
                         .size(ButtonSize::Regular)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.page = Page::AllControls;
-                            cx.notify();
+                            this.show_page(Page::AllControls, cx);
                         })),
                 )
                 .child(
                     Button::new("welcome-design", "Ver fundamentos")
                         .size(ButtonSize::Regular)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.page = Page::Design;
-                            cx.notify();
+                            this.show_page(Page::Design, cx);
                         })),
                 ),
         )
@@ -2893,17 +3080,10 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
         )
 }
 
-fn controls_grid(theme: &Theme, columns: u16, cx: &mut Context<Gallery>) -> impl IntoElement {
-    let mut grid = div().grid().grid_cols(columns).gap(spacing::M);
-    for page in Page::CONTROLS {
-        grid = grid.child(control_tile(theme, page, cx));
-    }
-    grid
-}
-
-fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl IntoElement {
+fn control_tile(theme: &Theme, page: Page, gallery: &WeakEntity<Gallery>) -> impl IntoElement {
+    let gallery = gallery.clone();
     div()
-        .id(ElementId::Name(format!("tile-{}", page.title()).into()))
+        .id(("tile", page.index()))
         .role(Role::Button)
         .aria_label(page.title())
         .focusable()
@@ -2913,7 +3093,7 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
         .flex_col()
         .justify_between()
         .gap(spacing::M)
-        .w_full()
+        .w(px(232.))
         .h(px(142.))
         .p(spacing::L)
         .rounded(px(8.))
@@ -2922,10 +3102,9 @@ fn control_tile(theme: &Theme, page: Page, cx: &mut Context<Gallery>) -> impl In
         .bg(theme.card)
         .cursor_pointer()
         .hover(move |tile| tile.bg(theme.wash_strong).border_color(theme.line_strong))
-        .on_click(cx.listener(move |this, _, _, cx| {
-            this.page = page;
-            cx.notify();
-        }))
+        .on_click(move |_, _, cx| {
+            let _ = gallery.update(cx, |this, cx| this.show_page(page, cx));
+        })
         .child(
             div()
                 .text_color(theme.accent)
@@ -3117,17 +3296,12 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
         .child(div().text_size(px(12.)).child(label))
 }
 
-/// How many 220 px minimum tiles fit in the available page width.
 fn click_point(event: &ClickEvent) -> Point<Pixels> {
     match event {
         ClickEvent::Mouse(mouse) => mouse.down.position,
         ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
         _ => point(px(0.), px(0.)),
     }
-}
-
-fn grid_columns(available: f32) -> u16 {
-    (((available + 12.) / (220. + 12.)).floor() as i32).clamp(1, 6) as u16
 }
 
 fn main() {
@@ -3152,18 +3326,4 @@ fn main() {
 
         cx.activate(true);
     });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_control_grid_adds_columns_with_the_window() {
-        let page_padding = spacing::XXL.as_f32() * 2.;
-        assert_eq!(grid_columns(700. - 248. - page_padding), 1);
-        assert_eq!(grid_columns(1408. - 248. - page_padding), 4);
-        assert_eq!(grid_columns(1568. - 248. - page_padding), 5);
-        assert_eq!(grid_columns(700. - 48. - page_padding), 2);
-    }
 }

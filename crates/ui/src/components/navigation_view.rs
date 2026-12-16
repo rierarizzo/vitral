@@ -207,7 +207,7 @@ impl RenderOnce for NavigationView {
         let (fraction, animating) = pane_state.update(cx, |state, _| {
             state
                 .transition
-                .update(target, m.base, motion::ease_out_soft, now, m.reduced)
+                .update(target, m.base, motion::ease_pane, now, m.reduced)
         });
         motion::request_frame(window, animating);
 
@@ -248,6 +248,11 @@ impl RenderOnce for NavigationView {
             state.advance(indicator_target, indicator_axis_len, now, m.reduced, m.base)
         });
         motion::request_frame(window, indicator_animating);
+        let item_animation = if selected_main.is_some() {
+            indicator_animation
+        } else {
+            SelectionIndicatorAnimation::Fade
+        };
         let slide_indicators: Vec<Option<(f32, f32)>> = item_tops
             .iter()
             .enumerate()
@@ -291,8 +296,13 @@ impl RenderOnce for NavigationView {
                             return 0.;
                         }
                         let target = if Some(ix) == selected_main { 1. } else { 0. };
-                        let (value, animating) =
-                            state.items[ix].update(target, m.fast, motion::linear, now, m.reduced);
+                        let (value, animating) = state.items[ix].update(
+                            target,
+                            m.fast,
+                            motion::ease_in_out,
+                            now,
+                            m.reduced,
+                        );
                         any_animating |= animating;
                         value.clamp(0., 1.)
                     })
@@ -300,7 +310,7 @@ impl RenderOnce for NavigationView {
                 let (footer_value, footer_animating) = state.footer.update(
                     if footer_target { 1. } else { 0. },
                     m.fast,
-                    motion::linear,
+                    motion::ease_in_out,
                     now,
                     m.reduced,
                 );
@@ -375,7 +385,7 @@ impl RenderOnce for NavigationView {
                                 item.progress(
                                     f,
                                     compact_width,
-                                    indicator_animation,
+                                    item_animation,
                                     slide_indicator,
                                     selection,
                                 )
@@ -425,6 +435,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn moved_rows_keep_the_indicator_on_the_selected_item() {
+        let at = Instant::now();
+        let mut state = NavIndicatorState::new(Some((0, 100., 16.)));
+        assert_eq!(
+            state.advance(Some((0, 100., 16.)), 300., at, false, motion::BASE),
+            (Some((100., 16.)), false)
+        );
+        assert_eq!(
+            state.advance(Some((0, 60., 16.)), 300., at, false, motion::BASE),
+            (Some((60., 16.)), false)
+        );
+    }
+
+    #[test]
     fn the_pane_moves_between_the_rail_and_its_width() {
         assert_eq!(pane_width(px(248.), px(48.), 0.), px(48.));
         assert_eq!(pane_width(px(248.), px(48.), 1.), px(248.));
@@ -434,16 +458,22 @@ mod tests {
     }
 
     #[test]
-    fn item_selection_blends_linearly() {
+    fn item_selection_eases_in() {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         assert_eq!(
-            transition.update(1., motion::FAST, motion::linear, at, false),
+            transition.update(1., motion::FAST, motion::ease_in_out, at, false),
             (0., true)
         );
-        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::linear);
-        assert!((halfway - 0.5).abs() < 1e-6);
-        let done = transition.update(1., motion::FAST, motion::linear, at + motion::FAST, false);
+        let halfway = transition.value_at(at + motion::FAST / 2, motion::FAST, motion::ease_in_out);
+        assert!(halfway > 0.1 && halfway < 1.);
+        let done = transition.update(
+            1.,
+            motion::FAST,
+            motion::ease_in_out,
+            at + motion::FAST,
+            false,
+        );
         assert_eq!(done, (1., false));
     }
 
@@ -452,15 +482,15 @@ mod tests {
         let at = Instant::now();
         let mut transition = motion::Transition::new(0.);
         let (fraction, animating) =
-            transition.update(1., motion::BASE, motion::ease_out_soft, at, false);
+            transition.update(1., motion::BASE, motion::ease_pane, at, false);
         assert_eq!(fraction, 0.);
         assert!(animating);
-        let end = transition.value_at(at + motion::BASE, motion::BASE, motion::ease_out_soft);
+        let end = transition.value_at(at + motion::BASE, motion::BASE, motion::ease_pane);
         assert!((end - 1.).abs() < 1e-6);
         let done = transition.update(
             1.,
             motion::BASE,
-            motion::ease_out_soft,
+            motion::ease_pane,
             at + motion::BASE,
             false,
         );
@@ -509,10 +539,7 @@ impl NavIndicatorState {
     ) -> (Option<(f32, f32)>, bool) {
         let target_idx = target.map(|(ix, _, _)| ix);
         let selection_changed = self.selected != target_idx;
-        let geometry_changed = target.is_some_and(|(_, start, len)| {
-            (self.to_start - start).abs() > 0.01 || (self.to_len - len).abs() > 0.01
-        });
-        if selection_changed || geometry_changed {
+        if selection_changed {
             match target {
                 Some((ix, start, len)) => {
                     if self.selected.is_some() && self.to_len > 0. {
@@ -543,6 +570,17 @@ impl NavIndicatorState {
                 None => {
                     self.selected = None;
                 }
+            }
+        } else if let Some((_, start, len)) = target {
+            // Same selection: pane/header geometry moved, so shift the whole
+            // slide path with the row instead of restarting its transition.
+            let delta_start = start - self.to_start;
+            let delta_len = len - self.to_len;
+            if delta_start.abs() > 0.01 || delta_len.abs() > 0.01 {
+                self.from_start += delta_start;
+                self.to_start = start;
+                self.from_len += delta_len;
+                self.to_len = len;
             }
         }
         if self.selected.is_none() {

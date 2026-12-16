@@ -118,7 +118,9 @@ impl RenderOnce for ProgressBar {
                     .bg(theme.accent)
                     .with_animation(
                         (id, SharedString::from("progress-indeterminate")),
-                        Animation::new(INDETERMINATE_DURATION).repeat(),
+                        Animation::new(INDETERMINATE_DURATION)
+                            .repeat()
+                            .with_max_fps(60.),
                         |el, t| el.left(relative(-0.35 + 1.35 * t)),
                     ),
             );

@@ -1,9 +1,10 @@
 //! Transition timings for Vitral.
 //!
-//! Animations use GPUI's [`Animation`], which advances by elapsed time: a 120 ms animation
-//! lasts 120 ms on a 60 Hz or a 240 Hz display, it just draws more frames on the faster
+//! Animations use GPUI's [`Animation`], which advances by elapsed time: a 150 ms animation
+//! lasts 150 ms on a 60 Hz or a 240 Hz display, it just draws more frames on the faster
 //! one. Frames are requested only while an animation plays, so an idle window draws
-//! nothing. [`App::set_reduce_motion`](gpui::App::set_reduce_motion) is the single switch
+//! nothing. Defaults follow Fluent 2 motion tokens: decelerate curves for entering
+//! surfaces, accelerate for exits, and easy-ease for in-place state changes. [`App::set_reduce_motion`](gpui::App::set_reduce_motion) is the single switch
 //! for motion: it makes GPUI animations render their final state at once, and internal
 //! manual transitions skip to the target and schedule no frames.
 //!
@@ -20,12 +21,12 @@ use std::time::{Duration, Instant};
 
 use gpui::{Animation, App, Global, Window};
 
-/// A control changing state in place: a switch thumb, a check mark.
-pub const FAST: Duration = Duration::from_millis(120);
-/// A menu or tooltip appearing. Short enough to read as instant, long enough not to pop.
-pub const MENU: Duration = Duration::from_millis(80);
-/// A surface entering or moving: a dialog, a pane, a page.
-pub const BASE: Duration = Duration::from_millis(180);
+/// A control changing state in place: a switch thumb, a check mark. Fluent `durationFast`.
+pub const FAST: Duration = Duration::from_millis(150);
+/// A menu, flyout or tooltip appearing. Short enough to read as instant, long enough not to pop.
+pub const MENU: Duration = Duration::from_millis(150);
+/// A surface entering or moving: a dialog, a pane, a page. Fluent `durationNormal`.
+pub const BASE: Duration = Duration::from_millis(200);
 
 /// Global animation timings for Vitral components.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,20 +57,8 @@ impl MotionConfig {
         cx.try_global::<Self>().cloned().unwrap_or_default()
     }
 
-    pub fn fast_animation(&self) -> Animation {
-        Animation::new(self.fast).with_easing(ease_out)
-    }
-
-    pub fn menu_animation(&self) -> Animation {
-        Animation::new(self.menu)
-    }
-
     pub fn enter_animation(&self) -> Animation {
-        Animation::new(self.base).with_easing(ease_out)
-    }
-
-    pub fn press_animation(&self) -> Animation {
-        Animation::new(self.base).with_easing(press_ease)
+        Animation::new(self.base).with_easing(ease_out_soft)
     }
 }
 
@@ -84,14 +73,58 @@ pub fn set_config(cx: &mut App, config: MotionConfig) {
     cx.refresh_windows();
 }
 
-/// Decelerating curve: quick start, soft landing.
-pub fn ease_out(t: f32) -> f32 {
-    1. - (1. - t).powi(5)
+/// Evaluates a cubic Bezier easing curve at horizontal progress `x`.
+///
+/// The curves below are the exact Fluent 2 `curve*` tokens; solving `x(t) = x`
+/// by bisection keeps them frame-rate independent and monotonic.
+fn cubic_bezier(x: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let x = x.clamp(0., 1.);
+    if x <= 0. {
+        return 0.;
+    }
+    if x >= 1. {
+        return 1.;
+    }
+    let component = |t: f32, p1: f32, p2: f32| {
+        let mt = 1. - t;
+        3. * mt * mt * t * p1 + 3. * mt * t * t * p2 + t * t * t
+    };
+    let mut low = 0.;
+    let mut high = 1.;
+    for _ in 0..16 {
+        let mid = (low + high) / 2.;
+        if component(mid, x1, x2) < x {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    component((low + high) / 2., y1, y2).clamp(0., 1.)
 }
 
-/// Softer deceleration for something that travels far, like a pane sliding by its width.
+/// Fluent 2 `curveDecelerateMid`: fast out, slow in for controls entering or settling.
+pub fn ease_out(t: f32) -> f32 {
+    cubic_bezier(t, 0., 0., 0., 1.)
+}
+
+/// Fluent 2 `curveDecelerateMax`: a softer deceleration for large surfaces and panes.
 pub fn ease_out_soft(t: f32) -> f32 {
-    1. - (1. - t).powi(3)
+    cubic_bezier(t, 0.1, 0.9, 0.2, 1.)
+}
+
+/// Fluent 2 `curveAccelerateMid`: slow out, fast in for surfaces exiting the screen.
+pub fn ease_in(t: f32) -> f32 {
+    cubic_bezier(t, 1., 0., 1., 1.)
+}
+
+/// Fluent 2 `curveEasyEase`: symmetric in-place state changes like checks and thumbs.
+pub fn ease_in_out(t: f32) -> f32 {
+    cubic_bezier(t, 0.33, 0., 0.67, 1.)
+}
+
+/// WinUI SplitView/NavigationView pane curve: `cubic-bezier(0, 0.35, 0.15, 1)`.
+pub fn ease_pane(t: f32) -> f32 {
+    cubic_bezier(t, 0.0, 0.35, 0.15, 1.)
 }
 
 /// Linear progress from 0 to 1.
@@ -144,6 +177,8 @@ pub(crate) struct Transition {
     from: f32,
     to: f32,
     at: Instant,
+    duration: Duration,
+    easing: fn(f32) -> f32,
 }
 
 impl Transition {
@@ -152,6 +187,8 @@ impl Transition {
             from: value,
             to: value,
             at: Instant::now(),
+            duration: Duration::ZERO,
+            easing: ease_out,
         }
     }
 
@@ -185,10 +222,22 @@ impl Transition {
             return (target, false);
         }
         if self.to != target {
-            self.from = self.value_at(now, duration, easing);
+            let previous_duration = if self.duration.is_zero() {
+                duration
+            } else {
+                self.duration
+            };
+            let previous_easing = if self.duration.is_zero() {
+                easing
+            } else {
+                self.easing
+            };
+            self.from = self.value_at(now, previous_duration, previous_easing);
             self.to = target;
             self.at = now;
         }
+        self.duration = duration;
+        self.easing = easing;
         let value = self.value_at(now, duration, easing);
         (value, self.animating(now, duration))
     }
@@ -197,6 +246,7 @@ impl Transition {
         self.from = value;
         self.to = value;
         self.at = now;
+        self.duration = Duration::ZERO;
     }
 
     /// Starts a fresh linear progress transition from `from` to `to`.
@@ -347,13 +397,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn easing_starts_fast_and_lands_softly() {
-        let curves: [fn(f32) -> f32; 2] = [ease_out, ease_out_soft];
-        for ease in curves {
-            assert_eq!(ease(0.), 0.);
-            assert!((ease(1.) - 1.).abs() < 1e-6);
-            assert!(ease(0.5) > 0.5);
-            assert!(ease(0.5) < 1.);
+    fn easing_follows_fluent_curves() {
+        assert_eq!(ease_out(0.), 0.);
+        assert_eq!(ease_out(1.), 1.);
+        assert!(ease_out(0.5) > 0.5);
+        assert!(ease_out(0.5) < 1.);
+        assert!(ease_out_soft(0.5) > 0.5);
+        assert!(ease_in(0.5) < 0.5);
+        assert!((ease_in_out(0.5) - 0.5).abs() < 0.01);
+        for curve in [ease_out, ease_out_soft, ease_in, ease_in_out, ease_pane] {
+            let mut previous = 0.;
+            for step in 0..=20 {
+                let value = curve(step as f32 / 20.);
+                assert!(value >= previous - 1e-4, "curve must be monotonic");
+                assert!((0. ..=1.).contains(&value));
+                previous = value;
+            }
         }
         assert_eq!(press_ease(0.), 1.);
         assert!((press_ease(1.) - 1.).abs() < 1e-6);
@@ -387,6 +446,18 @@ mod tests {
         let (value, animating) = transition.update(0., FAST, linear, done, false);
         assert_eq!(value, 0.);
         assert!(!animating);
+    }
+
+    #[test]
+    fn retargeting_uses_the_previous_curve() {
+        let start = Instant::now();
+        let mut transition = Transition::new(0.);
+        transition.update(1., Duration::from_millis(100), ease_in_out, start, false);
+        let half = start + Duration::from_millis(50);
+        let (value, animating) =
+            transition.update(0., Duration::from_millis(50), ease_in, half, false);
+        assert!((value - 0.5).abs() < 0.02);
+        assert!(animating);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! A trail of links to the current location.
 
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{
     App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role, SharedString,
@@ -8,12 +9,18 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::spacing;
 use crate::theme::{self, Theme};
 
 /// What a [`BreadcrumbBar`] runs when an ancestor crumb is clicked.
 pub type BreadcrumbHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
+
+struct BreadcrumbState {
+    items: Vec<SharedString>,
+    transition: motion::Transition,
+}
 
 /// A horizontal path of crumbs; the last one is the current page.
 #[derive(IntoElement)]
@@ -50,7 +57,7 @@ impl Styled for BreadcrumbBar {
 }
 
 impl RenderOnce for BreadcrumbBar {
-    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let Self {
             id,
@@ -58,6 +65,24 @@ impl RenderOnce for BreadcrumbBar {
             on_click,
             refine,
         } = self;
+        let m = motion::Motion::from_app(cx);
+        let state =
+            window.use_keyed_state((id.clone(), "breadcrumb"), cx, |_, _| BreadcrumbState {
+                items: items.clone(),
+                transition: motion::Transition::new(1.),
+            });
+        let now = Instant::now();
+        let (presence, animating) = state.update(cx, |state, _| {
+            if state.items != items {
+                state.items = items.clone();
+                state.transition.restart(0., 1., now);
+            }
+            state
+                .transition
+                .update(1., m.fast, motion::ease_out_soft, now, m.reduced)
+        });
+        motion::request_frame(window, animating);
+        let presence = presence.clamp(0., 1.);
         let last = items.len().saturating_sub(1);
         let mut bar = div()
             .id(id.clone())
@@ -65,7 +90,10 @@ impl RenderOnce for BreadcrumbBar {
             .flex_none()
             .items_center()
             .gap(spacing::XXS)
-            .h(px(28.));
+            .h(px(28.))
+            .opacity(presence)
+            .relative()
+            .top(px((1. - presence) * 4.));
         for (ix, label) in items.into_iter().enumerate() {
             let is_last = ix == last;
             let handler = on_click.clone();

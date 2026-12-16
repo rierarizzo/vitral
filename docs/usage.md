@@ -157,15 +157,21 @@ guidance: 16 px from a surface edge to text, 12 px between content areas and
 
 ## Motion and scroll
 
-`motion` defines the defaults `FAST` (120 ms), `MENU` (80 ms) and `BASE`
-(180 ms) and exposes them as a global `MotionConfig` for timings only. Override
-the timings once after `vitral_ui::init(cx)`:
+`motion` follows Fluent 2 motion tokens. It defines the defaults `FAST`
+(150 ms, `durationFast`), `MENU` (150 ms) and `BASE` (200 ms, Fluent
+`durationNormal`) and exposes them as a global `MotionConfig`
+for timings only. Curves are fixed Fluent tokens: `ease_out` is
+`curveDecelerateMid` for entering controls, `ease_out_soft` is
+`curveDecelerateMax` for large surfaces and panes, `ease_in` is
+`curveAccelerateMid` for exits, `ease_in_out` is `curveEasyEase` for
+in-place state changes, and `ease_pane` is WinUI's SplitView/NavigationView
+pane curve `cubic-bezier(0, 0.35, 0.15, 1)`. Override the timings once after `vitral_ui::init(cx)`:
 
 ```rust
 vitral_ui::motion::set_config(cx, vitral_ui::motion::MotionConfig {
-    fast: std::time::Duration::from_millis(100),
-    menu: std::time::Duration::from_millis(80),
-    base: std::time::Duration::from_millis(220),
+    fast: std::time::Duration::from_millis(150),
+    menu: std::time::Duration::from_millis(150),
+    base: std::time::Duration::from_millis(200),
 });
 ```
 

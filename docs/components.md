@@ -11,19 +11,19 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `ToggleSwitch` | Labeled toggle with disabled state. |
 | `ToggleButton` | Button that keeps a checked state. |
 | `HyperlinkButton` | Inline text link with focus and press feedback. |
-| `Slider` | Horizontal slider. |
+| `Slider` | Horizontal slider; `label()` sets its accessible name. |
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
 | `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
-| `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation; `initial_selected()`, `selected()` and `set_selected()`. |
-| `ListView` | Vertical list with item rows, selection modes and item click handling; selection is positional. |
-| `GridView` | Wrapping grid of selectable tiles; selection is positional and shares `ListViewSelectionMode` with `ListView`. |
+| `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation and an animated chevron; `initial_selected()`, `selected()` and `set_selected()`. |
+| `ListView` | Vertical list with item rows, animated selection, selection modes and item click handling; selection is positional. |
+| `GridView` | Wrapping grid of selectable tiles with animated selection; selection is positional and shares `ListViewSelectionMode` with `ListView`. |
 | `ItemsRepeater` | Repeated children with a `UniformGridLayout`. |
 | `ScrollViewer` | Smooth scrolling viewport, optionally wrapping an app `ScrollHandle`. |
 | `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; items can be strings or `SelectorBarItem`s; selection uses `Slide` or `Fade` via `indicator_animation`. |
 | `PipsPager` | Compact page dots with an animated active pip. |
-| `BreadcrumbBar` | Trail of links to the current location. |
-| `Expander` | Collapsible section with an animated chevron. |
+| `BreadcrumbBar` | Trail of links to the current location with a short trail transition when it changes. |
+| `Expander` | Collapsible section with an animated chevron and height/opacity reveal. |
 | `Card` | Raised surface with title, description and content. |
 | `InfoBadge` | Neutral, accent, success and danger labels. |
 | `InfoBar` | Informational, success, warning and error banners. |
