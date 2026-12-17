@@ -46,11 +46,11 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
     pub use crate::components::{
-        AutoSuggestBox, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card, CheckBox, ComboBox,
-        ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton, Expander, Flyout,
-        FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton, IconButton,
-        InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater, ItemsStretch,
-        ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
+        AutoSuggestBox, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
+        CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton,
+        Expander, Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton,
+        IconButton, InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater,
+        ItemsStretch, ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
         MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneDisplayMode,
         PaneTogglePlacement, PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton,
         ScrollViewer, SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance,

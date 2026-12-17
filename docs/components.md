@@ -40,6 +40,7 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
 | `IconButton` | 32 px icon-only button; requires an accessible label in `new`. |
+| `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
 opaque window background (`WindowBackgroundAppearance::Opaque`) for ClearType.

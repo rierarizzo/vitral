@@ -1,6 +1,7 @@
 //! The WinUI-style components Vitral provides.
 
 mod auto_suggest_box;
+mod brand_mark;
 mod breadcrumb_bar;
 mod button;
 mod card;
@@ -36,6 +37,7 @@ mod toggle_button;
 mod toggle_switch;
 
 pub use auto_suggest_box::AutoSuggestBox;
+pub use brand_mark::BrandMark;
 pub use breadcrumb_bar::BreadcrumbBar;
 pub use button::{Button, ButtonSize, ButtonVariant};
 pub use card::Card;

@@ -1,8 +1,21 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="branding/logo-dark.svg">
+  <img src="branding/logo.svg" alt="Vitral logo" width="120">
+</picture>
+
 # Vitral
 
 A Windows-first UI toolkit for Rust, built directly on
-[GPUI](https://github.com/zed-industries/gpui). WinUI-inspired surfaces and
-interactions with Vitral's own glass-and-light identity.
+[GPUI](https://github.com/zed-industries/gpui).
+
+WinUI-inspired surfaces and interactions with Vitral's own glass-and-light identity.
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE-MIT)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE-APACHE)
+
+</div>
 
 Only `gpui` and `gpui_platform` are dependencies.
 

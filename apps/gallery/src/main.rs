@@ -2230,7 +2230,7 @@ impl Gallery {
             .border_1()
             .border_color(theme.line)
             .bg(theme.card)
-            .child(app_mark(theme))
+            .child(BrandMark::new())
             .child(
                 div()
                     .text_size(px(13.))
@@ -2824,7 +2824,7 @@ impl Render for Gallery {
                             }),
                         ),
                     )
-                    .icon(app_mark(&theme))
+                    .icon(BrandMark::new())
                     .right_header(self.menu.clone()),
             )
             .child(
@@ -2976,30 +2976,6 @@ impl Render for Gallery {
         root
     }
 }
-fn app_mark(theme: &Theme) -> impl IntoElement {
-    let refracted = theme::refraction(theme);
-    let pane = |color: gpui::Rgba| div().size(px(8.)).rounded(px(2.)).bg(color);
-
-    div()
-        .size(px(18.))
-        .flex_none()
-        .flex()
-        .flex_wrap()
-        .gap(spacing::XXS)
-        .children([
-            pane(theme.accent),
-            pane(gpui::Rgba {
-                a: 0.55,
-                ..refracted
-            }),
-            pane(gpui::Rgba {
-                a: 0.45,
-                ..theme.accent
-            }),
-            pane(refracted),
-        ])
-}
-
 fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
     div()
         .flex()
