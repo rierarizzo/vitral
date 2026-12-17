@@ -6,6 +6,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.11] - 2026-12-17
+
+### Added
+
+- `window::open`, `WindowConfig`, `WindowState`, `ThemePreference`,
+  `BackdropChoice::resolved` and `backdrop::base_color` for shared window,
+  theme and backdrop setup with Mica and Mica Alt fallback.
+- `PopupMotion` (`Fade` and `SlideDown`) and `MenuFlyout::motion`; title-bar
+  menus can slide down from their anchor edge while other popups fade in place.
+- `MenuFlyoutItem::accelerator` and `submenu`; submenus open after WinUI's
+  400 ms `MenuShowDelay` or immediately on click, Enter or Right, and close on
+  Left/Escape or a click outside the whole menu chain.
+- `ContextFlyout::items` and `Styled` layout support.
+- `MotionConfig::menu_fade` (83 ms) and `motion::MENU_FADE`.
+- `windows::mouse_hover_time_ms`, reading Windows' `SPI_GETMOUSEHOVERTIME`.
+- `TitleBar::centered_title`.
+- Photos viewer demo in `apps/photos` with Mica Alt, zoom/pan, title-bar
+  slide-down menu, context menu, file dialog and drag and drop.
+
+### Changed
+
+- Menus opened by pointer start with no highlighted row; keyboard-opened menus
+  highlight the first enabled row.
+- Button tooltips are drawn by Vitral with WinUI's 800 ms mouse delay (2× the
+  Windows hover time), hide on press and hover leave, and paint below popups.
+- `TitleBar` titles use WinUI's Caption style (12 px, normal); centered titles
+  hide the app icon and keep caption buttons balanced on the trailing half.
+- Gallery, GreenChat, Blanket and Photos use the window, theme and backdrop
+  helpers and open with the resolved backdrop from the first frame.
+- `motion::MENU` defaults to 250 ms, matching WinUI's menu unfold duration.
+
+### Fixed
+
+- `vitral_ui::init` is idempotent and preserves a custom `ThemeSet` applied
+  before `window::open`.
+- Popup fades and slides respect configured `MotionConfig` timings and reduced
+  motion.
+- Photos fit mode follows window resizes without a frame lag, and failed opens
+  show an `InfoBar` instead of keeping the previous image.
+
 ## [0.1.0-alpha.10] - 2026-12-17
 
 ### Added
