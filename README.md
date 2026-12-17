@@ -31,6 +31,7 @@ crates/ui              # theme, motion and scroll foundations
 apps/gallery           # Component gallery: previews every control
 apps/greenchat         # Reference demo: WhatsApp-style messaging app
 apps/blanket           # Windows-style ambient sound app replica
+apps/photos            # Windows Photos-style viewer
 ```
 
 ## Quick start
@@ -49,6 +50,7 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 cargo run -p gallery
 cargo run -p greenchat
 cargo run -p blanket
+cargo run -p photos -- path\to\image.png
 cargo test --workspace
 ```
 
