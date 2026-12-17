@@ -9,10 +9,12 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::primitives::{ButtonBase, Popup};
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a menu item runs when chosen.
 pub type MenuHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -261,12 +263,12 @@ impl RenderOnce for MenuFlyout {
                     cx.notify(view_id);
                 }
             })
-            .rounded(px(12.))
+            .rounded(radius::OVERLAY)
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
             .shadow(vec![theme::overlay_shadow(&theme)])
-            .text_size(px(13.))
+            .text_body()
             .text_color(theme.text)
             .track_focus(&focus)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -344,12 +346,12 @@ impl RenderOnce for MenuFlyout {
                 .focusable(false)
                 .tab_stop(false)
                 .when(highlighted == Some(ix), |row| row.bg(hover))
-                .h(px(32.))
+                .h(metrics::CONTROL_HEIGHT)
                 .px(spacing::S)
                 .flex()
                 .items_center()
                 .gap(spacing::S)
-                .rounded(px(6.))
+                .rounded(radius::CONTROL)
                 .text_color(if disabled {
                     theme.text_disabled
                 } else if danger {

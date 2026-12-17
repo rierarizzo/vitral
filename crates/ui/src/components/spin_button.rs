@@ -9,10 +9,12 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 struct SpinPress {
     up: PressState,
@@ -200,11 +202,11 @@ impl RenderOnce for SpinButton {
             .aria_min_numeric_value(min)
             .aria_max_numeric_value(max)
             .w(px(160.))
-            .h(px(32.))
+            .h(metrics::CONTROL_HEIGHT)
             .flex()
             .flex_none()
             .items_center()
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .border_1()
             .border_color(if disabled {
                 theme.line
@@ -245,7 +247,7 @@ impl RenderOnce for SpinButton {
                     .items_center()
                     .h_full()
                     .px(spacing::M_NUDGE)
-                    .text_size(px(14.))
+                    .text_body()
                     .text_color(text_color)
                     .child(format_spin(value)),
             )

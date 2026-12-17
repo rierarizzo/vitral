@@ -807,13 +807,13 @@ impl Gallery {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child("Tema de la aplicación"),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .whitespace_normal()
                                 .child("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante."),
@@ -837,13 +837,13 @@ impl Gallery {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child("Mica"),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .whitespace_normal()
                                 .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
@@ -867,13 +867,13 @@ impl Gallery {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child("Animaciones y transiciones"),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .whitespace_normal()
                                 .child("Activa o reduce las animaciones de controles, menús y navegación."),
@@ -904,7 +904,7 @@ impl Gallery {
             .child(motion)
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_subtle)
                     .child(format!("vitral-ui {}", env!("CARGO_PKG_VERSION"))),
             )
@@ -1097,7 +1097,7 @@ impl Gallery {
                     .gap(spacing::M)
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .child("Los colores semánticos que leen los componentes."),
                     )
@@ -1110,7 +1110,7 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .gap(spacing::M)
-                    .child(div().text_size(px(13.)).text_color(theme.text_muted).child(
+                    .child(div().text_body().text_color(theme.text_muted).child(
                         "El cobre conduce la acción; el turquesa solo aparece como reflejo.",
                     ))
                     .child(light),
@@ -1122,7 +1122,7 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .gap(spacing::M)
-                    .child(div().text_size(px(13.)).text_color(theme.text_muted).child(
+                    .child(div().text_body().text_color(theme.text_muted).child(
                         "De los controles a las superficies: una jerarquía corta y consistente.",
                     ))
                     .child(radii),
@@ -1135,7 +1135,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M)
                     .child(
-                        div().text_size(px(13.)).text_color(theme.text_muted).child(
+                        div().text_body().text_color(theme.text_muted).child(
                             "Segoe UI Variable Display para titulares y Text para la interfaz.",
                         ),
                     )
@@ -1189,8 +1189,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M)
                     .max_w(px(680.))
-                    .text_size(px(14.))
-                    .line_height(px(22.))
+                    .text_body()
                     .text_color(theme.text_muted)
                     .child("Vitral parte de la claridad de Fluent y la reinterpreta con una identidad inspirada en vidrio y luz. Las superficies permanecen opacas y legibles; el color aparece donde ayuda a decidir.")
                     .child("Los tokens semánticos mantienen coherentes los componentes y permiten cambiar de claro a oscuro con una sola llamada. Cada pieza se construye con la misma API fluida de GPUI.")
@@ -1258,33 +1257,16 @@ impl Gallery {
             .child(
                 Button::new("save", "Guardar")
                     .variant(ButtonVariant::Accent)
-                    .size(ButtonSize::Regular)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.clicks += 1;
                         cx.notify();
                     })),
             )
-            .child(Button::new("cancel", "Cancelar").size(ButtonSize::Regular))
-            .child(
-                Button::new("save-icon", "Guardar copia")
-                    .icon("\u{E74E}")
-                    .size(ButtonSize::Regular),
-            )
-            .child(
-                Button::new("more", "Más opciones")
-                    .variant(ButtonVariant::Subtle)
-                    .size(ButtonSize::Regular),
-            )
-            .child(
-                Button::new("delete", "Eliminar")
-                    .variant(ButtonVariant::Danger)
-                    .size(ButtonSize::Regular),
-            )
-            .child(
-                Button::new("reset", "Restablecer")
-                    .variant(ButtonVariant::DangerOutline)
-                    .size(ButtonSize::Regular),
-            );
+            .child(Button::new("cancel", "Cancelar"))
+            .child(Button::new("save-icon", "Guardar copia").icon("\u{E74E}"))
+            .child(Button::new("more", "Más opciones").variant(ButtonVariant::Subtle))
+            .child(Button::new("delete", "Eliminar").variant(ButtonVariant::Danger))
+            .child(Button::new("reset", "Restablecer").variant(ButtonVariant::DangerOutline));
 
         let sizes = div()
             .flex()
@@ -1313,7 +1295,7 @@ impl Gallery {
                 "Estilos",
                 div().flex().flex_col().gap(spacing::M).child(styles).child(
                     div()
-                        .text_size(px(12.))
+                        .text_caption()
                         .text_color(theme.text_subtle)
                         .child(format!("Clics en Guardar: {}", self.clicks)),
                 ),
@@ -1392,7 +1374,7 @@ impl Gallery {
                 div()
                     .flex()
                     .justify_between()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Opacidad del fondo")
                     .child(div().text_color(theme.accent).child(format!("{percent}%"))),
@@ -1431,19 +1413,14 @@ impl Gallery {
             .w(px(360.))
             .h(px(44.))
             .px(spacing::S_NUDGE)
-            .rounded(px(22.))
+            .rounded(radius::PILL)
             .border_1()
             .border_color(theme.line_strong)
             .bg(theme.card)
-            .child(
-                IconButton::new("textbox-attach", "\u{E723}", "Adjuntar")
-                    .rounded(px(16.))
-                    .on_click(|_, _, _| {}),
-            )
+            .child(IconButton::new("textbox-attach", "\u{E723}", "Adjuntar").on_click(|_, _, _| {}))
             .child(div().flex_1().min_w_0().child(self.frameless.clone()))
             .child(
                 IconButton::new("textbox-emoji", "\u{E76E}", "Insertar emoji")
-                    .rounded(px(16.))
                     .on_click(|_, _, _| {}),
             );
 
@@ -1460,7 +1437,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M_NUDGE)
                     .child(fields)
-                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    .child(div().text_caption().text_color(theme.text_muted).child(
                     "Tab mueve el foco, las flechas el cursor y Ctrl+V pega desde el portapapeles.",
                 )),
             ))
@@ -1472,7 +1449,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M_NUDGE)
                     .child(composer)
-                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    .child(div().text_caption().text_color(theme.text_muted).child(
                         "TextBox::frameless().height(…) con IconButton de radio concéntrico.",
                     )),
             ))
@@ -1484,7 +1461,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M_NUDGE)
                     .child(div().w(px(380.)).child(self.multiline.clone()))
-                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    .child(div().text_caption().text_color(theme.text_muted).child(
                         "accepts_return(true) y max_height(…) permiten crecer hasta 120 px.",
                     )),
             ))
@@ -1508,7 +1485,7 @@ impl Gallery {
                     .child(div().w(px(360.)).child(self.auto_suggest.clone()))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(status),
                     ),
@@ -1562,7 +1539,7 @@ impl Gallery {
                     .child(list)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(status),
                     ),
@@ -1605,7 +1582,7 @@ impl Gallery {
                     .child(grid)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(status),
                     ),
@@ -1631,19 +1608,19 @@ impl Gallery {
                     .justify_center()
                     .gap(spacing::XXS)
                     .px(spacing::L)
-                    .rounded(px(10.))
+                    .rounded(radius::OVERLAY)
                     .border_1()
                     .border_color(theme.line)
                     .bg(theme.card)
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(format!("Elemento {n}")),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("UniformGridLayout"),
                     )
@@ -1657,7 +1634,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M_NUDGE)
                     .child(repeater)
-                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    .child(div().text_caption().text_color(theme.text_muted).child(
                         "ItemsRepeater coloca los hijos en filas con MinItemWidth y MinItemHeight.",
                     )),
             ))
@@ -1674,17 +1651,17 @@ impl Gallery {
                     .flex_none()
                     .h(px(30.))
                     .px(spacing::M)
-                    .rounded(px(6.))
+                    .rounded(radius::CONTROL)
                     .bg(theme.wash)
                     .flex()
                     .items_center()
-                    .text_size(px(13.))
+                    .text_body()
                     .child(format!("Fila {n}"))
             }));
         let viewer = ScrollViewer::new("gallery-scroll-demo")
             .w(px(340.))
             .h(px(190.))
-            .rounded(px(10.))
+            .rounded(radius::OVERLAY)
             .border_1()
             .border_color(theme.line)
             .p(spacing::M_NUDGE)
@@ -1700,7 +1677,7 @@ impl Gallery {
                     .child(viewer)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("ScrollViewer conserva el desplazamiento suave global y acepta un ScrollHandle."),
                     ),
@@ -1720,7 +1697,6 @@ impl Gallery {
                     .child(
                         Button::new("open-menu-flyout", "Abrir menú")
                             .variant(ButtonVariant::Accent)
-                            .size(ButtonSize::Regular)
                             .on_click(cx.listener(|this, event, _, cx| {
                                 this.menu_flyout_at = click_point(event);
                                 this.menu_flyout_open = !this.menu_flyout_open;
@@ -1729,7 +1705,7 @@ impl Gallery {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("MenuFlyout se controla con open() y at(); las flechas recorren los elementos y Escape lo cierra."),
                     ),
@@ -1746,11 +1722,11 @@ impl Gallery {
             .justify_center()
             .w(px(300.))
             .h(px(112.))
-            .rounded(px(10.))
+            .rounded(radius::OVERLAY)
             .border_1()
             .border_color(theme.line_strong)
             .bg(theme.card)
-            .text_size(px(13.))
+            .text_body()
             .text_color(theme.text_muted)
             .child("Haz clic derecho aquí");
         let menu = ContextFlyout::new("gallery-context-menu", target)
@@ -1783,7 +1759,7 @@ impl Gallery {
                     .flex_col()
                     .gap(spacing::M_NUDGE)
                     .child(menu)
-                    .child(div().text_size(px(12.)).text_color(theme.text_muted).child(
+                    .child(div().text_caption().text_color(theme.text_muted).child(
                     "ContextFlyout envuelve cualquier elemento y abre su menú con clic derecho.",
                 )),
             ))
@@ -1802,7 +1778,6 @@ impl Gallery {
                     .child(
                         Button::new("open-flyout", "Abrir flyout")
                             .variant(ButtonVariant::Accent)
-                            .size(ButtonSize::Regular)
                             .on_click(cx.listener(|this, event, _, cx| {
                                 this.flyout_at = click_point(event);
                                 this.flyout_open = true;
@@ -1811,7 +1786,7 @@ impl Gallery {
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Flyout coloca contenido arbitrario junto al punto de apertura con FlyoutPlacementMode."),
                     ),
@@ -1826,7 +1801,7 @@ impl Gallery {
             .gap(spacing::M)
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Vista"),
             )
@@ -1858,7 +1833,7 @@ impl Gallery {
             .gap(spacing::M)
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Filtro"),
             )
@@ -1884,7 +1859,7 @@ impl Gallery {
             .gap(spacing::M)
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Animación del indicador"),
             )
@@ -1937,7 +1912,7 @@ impl Gallery {
                     .child(InfoBadge::new("Activo").variant(InfoBadgeVariant::Success))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .child("12 archivos · 4 colaboradores"),
                     ),
@@ -1946,12 +1921,8 @@ impl Gallery {
                 div()
                     .flex()
                     .gap(spacing::S)
-                    .child(
-                        Button::new("card-open", "Abrir")
-                            .variant(ButtonVariant::Accent)
-                            .size(ButtonSize::Regular),
-                    )
-                    .child(Button::new("card-share", "Compartir").size(ButtonSize::Regular)),
+                    .child(Button::new("card-open", "Abrir").variant(ButtonVariant::Accent))
+                    .child(Button::new("card-share", "Compartir")),
             );
 
         div()
@@ -2003,7 +1974,7 @@ impl Gallery {
                 div()
                     .flex()
                     .justify_between()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Sincronizando"),
             )
@@ -2097,13 +2068,13 @@ impl Gallery {
             .p(spacing::XXL)
             .child(
                 div()
-                    .text_size(px(16.))
+                    .text_body_large()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(page_title),
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_body()
                     .text_color(theme.text_muted)
                     .child("El contenido de la sección elegida aparece aquí."),
             );
@@ -2111,7 +2082,7 @@ impl Gallery {
             .flex()
             .flex_col()
             .h(px(330.))
-            .rounded(px(8.))
+            .rounded(radius::OVERLAY)
             .border_1()
             .border_color(theme.line)
             .overflow_hidden()
@@ -2138,7 +2109,7 @@ impl Gallery {
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Vista previa"),
                     ),
@@ -2237,7 +2208,7 @@ impl Gallery {
                     .gap(spacing::S)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Modo"),
                     )
@@ -2250,7 +2221,7 @@ impl Gallery {
                     .gap(spacing::S)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Toggle"),
                     )
@@ -2263,7 +2234,7 @@ impl Gallery {
                     .gap(spacing::S)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Indicador"),
                     )
@@ -2292,20 +2263,20 @@ impl Gallery {
             .gap(spacing::S)
             .h(px(48.))
             .px(spacing::M)
-            .rounded(px(8.))
+            .rounded(radius::OVERLAY)
             .border_1()
             .border_color(theme.line)
             .bg(theme.card)
             .child(BrandMark::new())
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_body()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child("Vitral Gallery"),
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Vista previa"),
             )
@@ -2342,7 +2313,7 @@ impl Gallery {
             .child(self.demo_menu.clone())
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("El menú se ancla al botón y se cierra con Escape o un clic fuera."),
             );
@@ -2364,15 +2335,13 @@ impl Gallery {
                     .child(
                         div()
                             .max_w(px(560.))
-                            .text_size(px(13.))
-                            .line_height(px(20.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .child("El diálogo aparece sobre un scrim, con tarjeta elevada, botón de cierre y animación de entrada. Haz clic fuera de la tarjeta para descartarlo."),
                     )
                     .child(
                         Button::new("open-dialog", "Abrir diálogo")
                             .variant(ButtonVariant::Accent)
-                            .size(ButtonSize::Regular)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.dialog_open = true;
                                 cx.notify();
@@ -2485,7 +2454,7 @@ impl Gallery {
             .child(HyperlinkButton::new("link-disabled", "Enlace deshabilitado").disabled(true))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child(format!("Clics: {clicks}")),
             );
@@ -2511,7 +2480,7 @@ impl Gallery {
             .child(self.combo.clone())
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child(format!("Seleccionado: {selected}")),
             );
@@ -2590,7 +2559,7 @@ impl Gallery {
             .child(ProgressRing::new("ring-large").size(px(48.)))
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child("Cargando contenido…"),
             );
@@ -2618,7 +2587,7 @@ impl Gallery {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child(format!("Página {} de 6", page + 1)),
             );
@@ -2686,7 +2655,7 @@ impl Gallery {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_muted)
                     .child(format!("Valor: {value:.0}")),
             );
@@ -2711,7 +2680,7 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .gap(spacing::S)
-                    .text_size(px(13.))
+                    .text_body()
                     .text_color(theme.text_muted)
                     .child("Opciones secundarias del panel, ocultas hasta que se necesitan.")
                     .child(
@@ -2745,7 +2714,7 @@ impl Gallery {
                 .child(avatar)
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_caption()
                         .text_color(theme.text_muted)
                         .child(name),
                 )
@@ -2954,8 +2923,7 @@ impl Render for Gallery {
                     })
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(20.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .whitespace_normal()
                             .child("ContentDialog comparte el tema global, la tipografía de la app y el movimiento del sistema. El scrim descarta el diálogo al pulsar fuera."),
@@ -3027,14 +2995,14 @@ impl Render for Gallery {
                         .gap(spacing::S_NUDGE)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child("Flyout"),
                         )
                         .child(
                             div()
                                 .max_w(px(240.))
-                                .text_size(px(12.))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .whitespace_normal()
                                 .child(
@@ -3053,7 +3021,7 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
         .flex_col()
         .gap(spacing::L)
         .p(spacing::XXL)
-        .rounded(px(12.))
+        .rounded(radius::OVERLAY)
         .border_1()
         .border_color(theme.line_strong)
         .bg(linear_gradient(
@@ -3064,16 +3032,14 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
         .child(
             div()
                 .display_font()
-                .text_size(px(34.))
-                .line_height(px(42.))
+                .text_title_large()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child("Bienvenido a Vitral Gallery"),
         )
         .child(
             div()
                 .max_w(px(640.))
-                .text_size(px(14.))
-                .line_height(px(21.))
+                .text_body()
                 .text_color(theme.text_muted)
                 .child("Explora los controles de Vitral UI, los tokens que los sostienen y las decisiones de diseño detrás de cada estado. Todo se ejecuta con GPUI sobre Windows."),
         )
@@ -3086,14 +3052,12 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
                 .child(
                     Button::new("welcome-controls", "Explorar controles")
                         .variant(ButtonVariant::Accent)
-                        .size(ButtonSize::Regular)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.show_page(Page::AllControls, cx);
                         })),
                 )
                 .child(
                     Button::new("welcome-design", "Ver fundamentos")
-                        .size(ButtonSize::Regular)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.show_page(Page::Design, cx);
                         })),
@@ -3119,15 +3083,13 @@ fn page_header(theme: &Theme, title: &'static str, description: &'static str) ->
         .child(
             div()
                 .display_font()
-                .text_size(px(28.))
-                .line_height(px(36.))
+                .text_title()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
         .child(
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_body()
                 .text_color(theme.text_muted)
                 .child(description),
         )
@@ -3135,7 +3097,7 @@ fn page_header(theme: &Theme, title: &'static str, description: &'static str) ->
 
 fn section_title(title: &'static str) -> impl IntoElement {
     div()
-        .text_size(px(16.))
+        .text_body_large()
         .font_weight(FontWeight::SEMIBOLD)
         .child(title)
 }
@@ -3148,7 +3110,7 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
         .w_full()
         .child(
             div()
-                .text_size(px(14.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
@@ -3156,7 +3118,7 @@ fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> imp
             div()
                 .w_full()
                 .p(spacing::L)
-                .rounded(px(8.))
+                .rounded(radius::OVERLAY)
                 .border_1()
                 .border_color(theme.line_strong)
                 .bg(theme.card)
@@ -3184,7 +3146,7 @@ fn control_tile(
         .w(px(TILE_WIDTH))
         .h(px(TILE_HEIGHT))
         .p(spacing::L)
-        .rounded(px(8.))
+        .rounded(radius::OVERLAY)
         .border_1()
         .border_color(theme.line)
         .bg(theme.card)
@@ -3205,14 +3167,13 @@ fn control_tile(
                 .gap(spacing::XS)
                 .child(
                     div()
-                        .text_size(px(14.))
+                        .text_body()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(page.title()),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .line_height(px(17.))
+                        .text_caption()
                         .text_color(theme.text_muted)
                         .child(page.summary()),
                 ),
@@ -3232,13 +3193,13 @@ fn icon_tile(theme: &Theme, glyph: &'static str, name: &'static str) -> impl Int
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
+                .rounded(radius::OVERLAY)
                 .bg(theme.wash_strong)
                 .child(FontIcon::new(glyph).size(px(20.))),
         )
         .child(
             div()
-                .text_size(px(10.))
+                .text_caption()
                 .text_color(theme.text_subtle)
                 .child(name),
         )
@@ -3258,24 +3219,18 @@ fn principle(
         .min_w(px(220.))
         .child(
             div()
-                .text_size(px(11.))
+                .text_caption()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.accent)
                 .child(index),
         )
         .child(
             div()
-                .text_size(px(15.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title),
         )
-        .child(
-            div()
-                .text_size(px(13.))
-                .line_height(px(19.))
-                .text_color(theme.text_muted)
-                .child(body),
-        )
+        .child(div().text_body().text_color(theme.text_muted).child(body))
 }
 
 fn progress_row(
@@ -3292,7 +3247,7 @@ fn progress_row(
             div()
                 .flex()
                 .justify_between()
-                .text_size(px(12.))
+                .text_caption()
                 .text_color(theme.text_muted)
                 .child(label)
                 .child(format!("{}%", (value * 100.).round() as i32)),
@@ -3309,12 +3264,12 @@ fn swatch(theme: &Theme, name: &'static str, color: gpui::Rgba) -> impl IntoElem
         .child(
             div()
                 .h(px(48.))
-                .rounded(px(8.))
+                .rounded(radius::OVERLAY)
                 .bg(color)
                 .border_1()
                 .border_color(theme.line),
         )
-        .child(div().text_size(px(12.)).child(name))
+        .child(div().text_caption().child(name))
 }
 
 fn radius_sample(theme: &Theme, label: &'static str, radius: gpui::Pixels) -> impl IntoElement {
@@ -3333,7 +3288,7 @@ fn radius_sample(theme: &Theme, label: &'static str, radius: gpui::Pixels) -> im
         )
         .child(
             div()
-                .text_size(px(12.))
+                .text_caption()
                 .text_color(theme.text_muted)
                 .child(label),
         )
@@ -3361,7 +3316,7 @@ fn type_row(
         })
         .child(
             div()
-                .text_size(px(11.))
+                .text_caption()
                 .text_color(theme.text_subtle)
                 .child(label),
         )
@@ -3376,12 +3331,12 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
         .child(
             div()
                 .h(px(64.))
-                .rounded(px(12.))
+                .rounded(radius::OVERLAY)
                 .bg(color)
                 .border_1()
                 .border_color(theme.line),
         )
-        .child(div().text_size(px(12.)).child(label))
+        .child(div().text_caption().child(label))
 }
 
 fn backdrop_appearance(index: usize) -> WindowBackgroundAppearance {

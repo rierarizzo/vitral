@@ -8,6 +8,7 @@ use gpui::{
 };
 
 use crate::motion;
+use crate::radius;
 use crate::theme::Theme;
 
 const INDETERMINATE_DURATION: Duration = Duration::from_millis(1200);
@@ -87,7 +88,7 @@ impl RenderOnce for ProgressBar {
             .role(Role::ProgressIndicator)
             .w_full()
             .h(px(4.))
-            .rounded(px(999.))
+            .rounded(radius::PILL)
             .bg(theme.wash_strong)
             .overflow_hidden();
         if value.is_some() {
@@ -99,7 +100,7 @@ impl RenderOnce for ProgressBar {
                     div()
                         .h_full()
                         .w(relative(shown))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(theme.accent),
                 );
         } else if m.reduced {
@@ -158,7 +159,7 @@ fn static_segment(color: gpui::Rgba) -> impl IntoElement {
         .top_0()
         .h_full()
         .w(relative(INDETERMINATE_SHARE))
-        .rounded(px(999.))
+        .rounded(radius::PILL)
         .bg(color)
 }
 

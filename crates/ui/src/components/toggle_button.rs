@@ -5,13 +5,15 @@ use std::time::Instant;
 
 use gpui::{
     App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role, SharedString,
-    StyleRefinement, Styled, Window, prelude::*, px,
+    StyleRefinement, Styled, Window, prelude::*,
 };
 
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ToggleButton as ToggleButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a toggle button runs when its state changes.
 pub type ToggleButtonHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
@@ -120,11 +122,11 @@ impl RenderOnce for ToggleButton {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(32.))
+            .h(metrics::CONTROL_HEIGHT)
             .px(spacing::M)
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .border_1()
-            .text_size(px(13.))
+            .text_body()
             .font_weight(FontWeight::MEDIUM)
             .when(!disabled, |el| {
                 el.bg(bg).border_color(border).text_color(text)

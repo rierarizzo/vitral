@@ -523,7 +523,7 @@ impl Render for GreenChat {
                     .icon(
                         div()
                             .size(px(20.))
-                            .rounded(px(4.))
+                            .rounded(radius::CONTROL)
                             .overflow_hidden()
                             .child(img("AppIcon.png").size_full().object_fit(ObjectFit::Cover)),
                     ),
@@ -584,7 +584,7 @@ fn avatar(
                 .right(px(0.))
                 .bottom(px(0.))
                 .size(px(ring))
-                .rounded(px(999.))
+                .rounded(radius::PILL)
                 .bg(colors.avatar_ring)
                 .flex()
                 .items_center()
@@ -592,7 +592,7 @@ fn avatar(
                 .child(
                     div()
                         .size(px(dot))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(colors.presence_online),
                 ),
         );
@@ -619,7 +619,7 @@ fn round_accent_button(
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(999.))
+        .rounded(radius::PILL)
         .text_color(if enabled {
             theme.on_accent
         } else {
@@ -653,7 +653,7 @@ fn pill(text: impl Into<SharedString>, bg: Rgba, fg: Rgba, size: f32) -> Div {
         .h(px(size))
         .min_w(px(size))
         .px(spacing::XS)
-        .rounded(px(999.))
+        .rounded(radius::PILL)
         .bg(bg)
         .text_color(fg)
         .text_size(px((size * 0.58).max(10.)))
@@ -663,7 +663,7 @@ fn pill(text: impl Into<SharedString>, bg: Rgba, fg: Rgba, size: f32) -> Div {
 
 fn section_title(theme: &Theme, text: &str) -> Div {
     div()
-        .text_size(px(15.))
+        .text_body()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.text)
         .child(text.to_string())
@@ -671,7 +671,7 @@ fn section_title(theme: &Theme, text: &str) -> Div {
 
 fn card(theme: &Theme) -> Div {
     div()
-        .rounded(px(12.))
+        .rounded(radius::OVERLAY)
         .border_1()
         .border_color(theme.line_strong)
         .bg(theme.card)
@@ -685,15 +685,13 @@ fn page_heading(theme: &Theme, title: &str, subtitle: &str) -> Div {
         .child(
             div()
                 .display_font()
-                .text_size(px(28.))
-                .line_height(px(36.))
+                .text_title()
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_body()
                 .text_color(theme.text_muted)
                 .child(subtitle.to_string()),
         )
@@ -716,7 +714,7 @@ fn empty_state(
         .child(
             div()
                 .size(px(diameter))
-                .rounded(px(999.))
+                .rounded(radius::PILL)
                 .bg(colors.empty_bg)
                 .flex()
                 .items_center()
@@ -726,15 +724,14 @@ fn empty_state(
         )
         .child(
             div()
-                .text_size(px(15.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(theme.text)
                 .child(title.to_string()),
         )
         .child(
             div()
-                .text_size(px(13.))
-                .line_height(px(18.))
+                .text_body()
                 .text_align(gpui::TextAlign::Center)
                 .text_color(theme.text_muted)
                 .child(body.to_string()),
@@ -853,14 +850,13 @@ impl GreenChat {
                     .child(
                         div()
                             .display_font()
-                            .text_size(px(28.))
-                            .line_height(px(34.))
+                            .text_title()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Chats"),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Conversaciones de ejemplo"),
                     ),
@@ -936,7 +932,7 @@ impl GreenChat {
                 .min_w_0()
                 .px(spacing::M_NUDGE)
                 .py(spacing::M_NUDGE)
-                .rounded(px(10.))
+                .rounded(radius::CONTROL)
                 .bg(if selected {
                     colors.chat_selected
                 } else {
@@ -982,7 +978,7 @@ impl GreenChat {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(14.))
+                                        .text_body()
                                         .font_weight(if unread {
                                             FontWeight::SEMIBOLD
                                         } else {
@@ -1012,8 +1008,7 @@ impl GreenChat {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(12.5))
-                                        .line_height(px(17.))
+                                        .text_caption()
                                         .font_weight(if unread {
                                             FontWeight::SEMIBOLD
                                         } else {
@@ -1029,7 +1024,7 @@ impl GreenChat {
                                 .child(
                                     div()
                                         .flex_none()
-                                        .text_size(px(11.))
+                                        .text_caption()
                                         .text_color(theme.text_muted)
                                         .child(local_time::list_time(
                                             chat.last_activity(),
@@ -1118,14 +1113,14 @@ impl GreenChat {
                     .min_w_0()
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(self.model.user.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(11.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .truncate()
                             .child(self.model.user.about.clone()),
@@ -1204,7 +1199,6 @@ impl GreenChat {
                 .child(
                     Button::new("empty-new-chat", "Nuevo chat")
                         .variant(ButtonVariant::Accent)
-                        .size(ButtonSize::Regular)
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.new_chat_dialog = true;
                             cx.notify();
@@ -1253,7 +1247,7 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .truncate()
                             .child(chat.name.clone()),
@@ -1268,7 +1262,7 @@ impl GreenChat {
                             }))
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .truncate()
                                     .child(chat.header_subtitle()),
@@ -1343,7 +1337,7 @@ impl GreenChat {
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_size(px(12.))
+                        .text_caption()
                         .child(chat.pinned_message_preview.clone().unwrap_or_default()),
                 )
         });
@@ -1374,9 +1368,9 @@ impl GreenChat {
                             div()
                                 .px(spacing::M)
                                 .py(spacing::XS)
-                                .rounded(px(10.))
+                                .rounded(radius::PILL)
                                 .bg(theme.wash_strong)
-                                .text_size(px(12.))
+                                .text_caption()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme.text_muted)
                                 .child(local_time::date_divider(message.timestamp, now)),
@@ -1413,19 +1407,17 @@ impl GreenChat {
             .min_w_0()
             .min_h(px(44.))
             .px(spacing::S_NUDGE)
-            .rounded(px(22.))
+            .rounded(radius::PILL)
             .border_1()
             .border_color(colors.composer_border)
             .bg(colors.composer_bg)
             .child(
                 IconButton::new("composer-attach", "\u{E723}", "Adjuntar")
-                    .rounded(px(16.))
                     .on_click(attach_at_handler),
             )
             .child(div().flex_1().min_w_0().child(self.composer.clone()))
             .child(
                 IconButton::new("composer-emoji", "\u{E76E}", "Insertar emoji")
-                    .rounded(px(16.))
                     .on_click(emoji_handler),
             );
         let composer_row = div()
@@ -1518,7 +1510,7 @@ fn render_message(
         .px(spacing::M)
         .pt(spacing::S)
         .pb(spacing::S)
-        .rounded(px(16.))
+        .rounded(radius::OVERLAY)
         .bg(bubble_bg)
         .border_1()
         .border_color(bubble_border)
@@ -1539,20 +1531,20 @@ fn render_message(
                 .w_full()
                 .px(spacing::M_NUDGE)
                 .py(spacing::S_NUDGE)
-                .rounded(px(8.))
+                .rounded(radius::CONTROL)
                 .bg(quote_bg)
                 .border_l_3()
                 .border_color(colors.quote_bar)
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_caption()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(colors.brand_foreground)
                         .child(message.reply_author.clone().unwrap_or_default()),
                 )
                 .child(
                     div()
-                        .text_size(px(12.))
+                        .text_caption()
                         .text_color(colors.quote_text)
                         .truncate()
                         .child(message.reply_preview.clone().unwrap_or_default()),
@@ -1567,7 +1559,7 @@ fn render_message(
                 .w(px(316.))
                 .h(px(196.))
                 .max_w_full()
-                .rounded(px(12.))
+                .rounded(radius::CONTROL)
                 .overflow_hidden()
                 .bg(colors.image_placeholder)
                 .child(img(path).size_full().object_fit(ObjectFit::Cover)),
@@ -1575,8 +1567,7 @@ fn render_message(
         if message.has_caption() {
             bubble = bubble.child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(18.))
+                    .text_body()
                     .text_color(text_color)
                     .whitespace_normal()
                     .child(message.text.clone()),
@@ -1601,7 +1592,7 @@ fn render_message(
                 div()
                     .w(px(3.))
                     .h(px(height))
-                    .rounded(px(2.))
+                    .rounded(radius::PILL)
                     .bg(waveform_color),
             );
         }
@@ -1615,7 +1606,7 @@ fn render_message(
                     div()
                         .flex_none()
                         .size(px(36.))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(play_bg)
                         .flex()
                         .items_center()
@@ -1625,7 +1616,7 @@ fn render_message(
                 )
                 .child(waveform)
                 .child(
-                    div().text_size(px(11.)).text_color(meta_color).child(
+                    div().text_caption().text_color(meta_color).child(
                         message
                             .voice_duration
                             .clone()
@@ -1638,8 +1629,7 @@ fn render_message(
     if message.is_text_message() {
         bubble = bubble.child(
             div()
-                .text_size(px(14.))
-                .line_height(px(20.))
+                .text_body()
                 .text_color(text_color)
                 .whitespace_normal()
                 .child(message.text.clone()),
@@ -1654,7 +1644,7 @@ fn render_message(
         .w_full()
         .child(
             div()
-                .text_size(px(11.))
+                .text_caption()
                 .text_color(meta_color)
                 .child(local_time::clock(message.timestamp)),
         );
@@ -1701,7 +1691,7 @@ fn render_message(
             div()
                 .ml(spacing::M)
                 .mb(spacing::XS)
-                .text_size(px(12.))
+                .text_caption()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.brand_foreground)
                 .child(message.sender_name.clone()),
@@ -1715,11 +1705,11 @@ fn render_message(
                 .mx(spacing::M_NUDGE)
                 .px(spacing::S)
                 .py(spacing::XXS)
-                .rounded(px(10.))
+                .rounded(radius::PILL)
                 .bg(colors.reaction_bg)
                 .border_1()
                 .border_color(colors.reaction_border)
-                .text_size(px(12.))
+                .text_caption()
                 .text_color(colors.reaction_text)
                 .child(format!(
                     "{} {}",
@@ -1815,14 +1805,14 @@ impl GreenChat {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .truncate()
                                 .child(call.name.clone()),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_caption()
                                 .text_color(if call.direction == CallDirection::Missed {
                                     colors.missed
                                 } else {
@@ -1840,13 +1830,13 @@ impl GreenChat {
                         .items_end()
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .child(local_time::list_time(call.timestamp, local_time::now_minutes())),
                         )
                         .child(
                             div()
-                                .text_size(px(11.))
+                                .text_caption()
                                 .text_color(theme.text_subtle)
                                 .child(call.duration_text()),
                         ),
@@ -1882,7 +1872,6 @@ impl GreenChat {
 
         let new_call_button = Button::new("new-call", "Nueva llamada")
             .variant(ButtonVariant::Accent)
-            .size(ButtonSize::Regular)
             .on_click(cx.listener(|this, event: &ClickEvent, _window, cx| {
                 let at = click_point(event);
                 this.overlay = Some(Overlay::Menu(MenuKind::NewCall, at));
@@ -1935,10 +1924,10 @@ impl GreenChat {
                             .flex()
                             .items_center()
                             .gap(spacing::S_NUDGE)
-                            .child(div().size(px(7.)).rounded(px(999.)).bg(colors.missed))
+                            .child(div().size(px(7.)).rounded(radius::PILL).bg(colors.missed))
                             .child(
                                 div()
-                                    .text_size(px(12.))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .child(missed_summary),
                             ),
@@ -1977,7 +1966,6 @@ impl GreenChat {
             .child(
                 Button::new("new-status", "Nuevo estado")
                     .variant(ButtonVariant::Accent)
-                    .size(ButtonSize::Regular)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.show_notice(
                             "Modo demo",
@@ -1996,7 +1984,7 @@ impl GreenChat {
                 div()
                     .flex_none()
                     .size(px(58.))
-                    .rounded(px(999.))
+                    .rounded(radius::PILL)
                     .border_2()
                     .border_color(theme.accent)
                     .flex()
@@ -2018,13 +2006,13 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(15.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Mis estados"),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .whitespace_normal()
                             .child("Comparte un momento de ejemplo con tus contactos."),
@@ -2067,7 +2055,7 @@ impl GreenChat {
                     .child(section_title(&theme, "Recientes"))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Toca una tarjeta para verla completa"),
                     ),
@@ -2122,7 +2110,7 @@ impl GreenChat {
                     div()
                         .flex_none()
                         .size(px(46.))
-                        .rounded(px(12.))
+                        .rounded(radius::OVERLAY)
                         .bg(colors.brand_soft_bg)
                         .flex()
                         .items_center()
@@ -2139,14 +2127,14 @@ impl GreenChat {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .whitespace_normal()
                                 .child(title),
                         )
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .child(subtitle),
                         ),
@@ -2157,9 +2145,9 @@ impl GreenChat {
                         .flex_none()
                         .px(spacing::S)
                         .py(spacing::XS)
-                        .rounded(px(10.))
+                        .rounded(radius::PILL)
                         .bg(theme.wash_strong)
-                        .text_size(px(11.))
+                        .text_caption()
                         .text_color(theme.text_muted)
                         .child(tag),
                 );
@@ -2188,13 +2176,13 @@ impl GreenChat {
                     .items_center()
                     .gap(spacing::L)
                     .p(spacing::XL)
-                    .rounded(px(14.))
+                    .rounded(radius::OVERLAY)
                     .bg(colors.brand_soft_bg)
                     .child(
                         div()
                             .flex_none()
                             .size(px(42.))
-                            .rounded(px(999.))
+                            .rounded(radius::PILL)
                             .bg(colors.conversation_bg)
                             .flex()
                             .items_center()
@@ -2211,13 +2199,13 @@ impl GreenChat {
                             .text_color(colors.brand_soft_fg)
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_body()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Tu rincón tranquilo"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_body()
                                     .opacity(0.86)
                                     .whitespace_normal()
                                     .child("Aquí reunimos los mensajes que guardas para volver a ellos cuando quieras. Estos son ejemplos de esta sesión."),
@@ -2229,7 +2217,7 @@ impl GreenChat {
             .child(
                 div()
                     .text_align(gpui::TextAlign::Center)
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_subtle)
                     .child("Los elementos guardados son datos de ejemplo y no se sincronizan."),
             );
@@ -2299,24 +2287,21 @@ impl GreenChat {
                                 .gap(spacing::S)
                                 .child(
                                     div()
-                                        .text_size(px(14.))
+                                        .text_body()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .truncate()
                                         .child(chat.name.clone()),
                                 )
-                                .child(
-                                    div()
-                                        .text_size(px(11.))
-                                        .text_color(theme.text_subtle)
-                                        .child(local_time::list_time(
-                                            chat.last_activity(),
-                                            local_time::now_minutes(),
-                                        )),
-                                ),
+                                .child(div().text_caption().text_color(theme.text_subtle).child(
+                                    local_time::list_time(
+                                        chat.last_activity(),
+                                        local_time::now_minutes(),
+                                    ),
+                                )),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .truncate()
                                 .child(chat.last_message_preview()),
@@ -2391,10 +2376,10 @@ impl GreenChat {
                             .gap(spacing::S_NUDGE)
                             .px(spacing::M)
                             .py(spacing::S_NUDGE)
-                            .rounded(px(14.))
+                            .rounded(radius::PILL)
                             .bg(colors.brand_soft_bg)
                             .text_color(colors.brand_soft_fg)
-                            .text_size(px(13.))
+                            .text_body()
                             .child(FontIcon::new("\u{E7B8}").size(px(13.)))
                             .child(
                                 div()
@@ -2442,19 +2427,19 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(17.))
+                            .text_body_large()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(user.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .child(user.about.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_subtle)
                             .child(user.phone.clone()),
                     ),
@@ -2464,9 +2449,9 @@ impl GreenChat {
                     .flex_none()
                     .px(spacing::M_NUDGE)
                     .py(spacing::XS)
-                    .rounded(px(12.))
+                    .rounded(radius::PILL)
                     .bg(colors.brand_soft_bg)
-                    .text_size(px(12.))
+                    .text_caption()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.brand_soft_fg)
                     .child("Cuenta de ejemplo"),
@@ -2488,13 +2473,13 @@ impl GreenChat {
                             .gap(spacing::XXS)
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_body()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Tema de la aplicación"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .whitespace_normal()
                                     .child("Elige entre seguir a Windows, el tema claro o el oscuro. El cambio se aplica al instante."),
@@ -2520,13 +2505,13 @@ impl GreenChat {
                             .gap(spacing::XXS)
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_body()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Fondo de ventana"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .whitespace_normal()
                                     .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
@@ -2547,7 +2532,7 @@ impl GreenChat {
                         div()
                             .flex_none()
                             .size(px(36.))
-                            .rounded(px(999.))
+                            .rounded(radius::PILL)
                             .bg(theme.accent),
                     )
                     .child(
@@ -2558,13 +2543,13 @@ impl GreenChat {
                             .gap(spacing::XXS)
                             .child(
                                 div()
-                                    .text_size(px(14.))
+                                    .text_body()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("Jade de GreenChat"),
                             )
                             .child(
                                 div()
-                                    .text_size(px(12.5))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .whitespace_normal()
                                     .child("El acento de la app: botones, selección, interruptores e insignias comparten este color."),
@@ -2591,13 +2576,13 @@ impl GreenChat {
                         .gap(spacing::XXS)
                         .child(
                             div()
-                                .text_size(px(14.))
+                                .text_body()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(label),
                         )
                         .child(
                             div()
-                                .text_size(px(12.5))
+                                .text_caption()
                                 .text_color(theme.text_muted)
                                 .whitespace_normal()
                                 .child(description),
@@ -2629,7 +2614,7 @@ impl GreenChat {
             .child(
                 div()
                     .mt(spacing::L)
-                    .text_size(px(12.))
+                    .text_caption()
                     .text_color(theme.text_subtle)
                     .whitespace_normal()
                     .child("Las preferencias se aplican solo durante esta sesión de demostración."),
@@ -2649,13 +2634,13 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child("Volver a las conversaciones iniciales"),
                     )
                     .child(
                         div()
-                            .text_size(px(12.5))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .whitespace_normal()
                             .child("Restablece chats, mensajes, filtros y archivados. No cambia el tema ni estas preferencias."),
@@ -2675,7 +2660,7 @@ impl GreenChat {
                 div()
                     .flex_none()
                     .size(px(56.))
-                    .rounded(px(12.))
+                    .rounded(radius::OVERLAY)
                     .overflow_hidden()
                     .child(img("AppIcon.png").size_full().object_fit(ObjectFit::Cover)),
             )
@@ -2693,7 +2678,7 @@ impl GreenChat {
                             .gap(spacing::M_NUDGE)
                             .child(
                                 div()
-                                    .text_size(px(17.))
+                                    .text_body_large()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .child("GreenChat"),
                             )
@@ -2701,17 +2686,16 @@ impl GreenChat {
                                 div()
                                     .px(spacing::S)
                                     .py(spacing::XXS)
-                                    .rounded(px(9.))
+                                    .rounded(radius::PILL)
                                     .bg(theme.wash_strong)
-                                    .text_size(px(11.))
+                                    .text_caption()
                                     .text_color(theme.text_muted)
                                     .child("Versión 1.0.0 · Demo UI"),
                             ),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(19.))
+                            .text_body()
                             .text_color(theme.text_muted)
                             .whitespace_normal()
                             .child("Un cliente de mensajería de demostración con la calma de Fluent Design. Todo lo que ves son datos de ejemplo: no se conecta a WhatsApp ni a ningún servicio externo."),
@@ -2812,9 +2796,9 @@ fn tech_tag(text: &str, colors: &GreenChatColors) -> Div {
     div()
         .px(spacing::S)
         .py(spacing::XXS)
-        .rounded(px(10.))
+        .rounded(radius::PILL)
         .bg(colors.brand_soft_bg)
-        .text_size(px(11.))
+        .text_caption()
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(colors.brand_soft_fg)
         .child(text.to_string())
@@ -2870,7 +2854,7 @@ fn render_status_card(
     let top_avatar = div()
         .flex_none()
         .size(px(45.))
-        .rounded(px(999.))
+        .rounded(radius::PILL)
         .border_2()
         .border_color(ring_color)
         .flex()
@@ -2900,8 +2884,7 @@ fn render_status_card(
                 .gap(spacing::S)
                 .px(spacing::XXS)
                 .pb(spacing::S)
-                .text_size(px(14.))
-                .line_height(px(19.))
+                .text_body()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(0xffffff))
                 .whitespace_normal()
@@ -2921,8 +2904,7 @@ fn render_status_card(
                         .w_full()
                         .min_w_0()
                         .font_family("Georgia")
-                        .text_size(px(22.))
-                        .line_height(px(28.))
+                        .text_subtitle()
                         .text_color(rgb(0xfff7e9))
                         .whitespace_normal()
                         .child(update.text.clone()),
@@ -2937,7 +2919,7 @@ fn render_status_card(
             .px(spacing::XXS)
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_body()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(0xffffff))
                     .truncate()
@@ -2945,7 +2927,7 @@ fn render_status_card(
             )
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .text_caption()
                     .text_color(rgba(0xfff7e9d9))
                     .child(update.time_label.clone()),
             ),
@@ -2961,7 +2943,7 @@ fn render_status_card(
         .relative()
         .w_full()
         .h(px(292.))
-        .rounded(px(18.))
+        .rounded(radius::OVERLAY)
         .overflow_hidden()
         .bg(rgb(0x173b34))
         .cursor_pointer()
@@ -3254,13 +3236,13 @@ impl GreenChat {
                     .child(
                         div()
                             .mt(spacing::S_NUDGE)
-                            .text_size(px(18.))
+                            .text_body_large()
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(chat.name.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(chat.header_subtitle()),
                     ),
@@ -3273,11 +3255,11 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Teléfono"),
                     )
-                    .child(div().text_size(px(14.)).child(chat.phone.clone())),
+                    .child(div().text_body().child(chat.phone.clone())),
             )
             .child(
                 div()
@@ -3286,14 +3268,13 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child("Descripción"),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
-                            .line_height(px(19.))
+                            .text_body()
                             .whitespace_normal()
                             .child(chat.about.clone()),
                     ),
@@ -3311,7 +3292,7 @@ impl GreenChat {
             grid = grid.item(
                 GridViewItem::new()
                     .size(px(42.))
-                    .child(div().text_size(px(20.)).child(emoji)),
+                    .child(div().text_subtitle().child(emoji)),
             );
         }
         div()
@@ -3376,7 +3357,7 @@ impl GreenChat {
             })
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_body()
                     .text_color(theme.text_muted)
                     .whitespace_normal()
                     .child("Elige un contacto para abrir una conversación de ejemplo."),
@@ -3414,7 +3395,7 @@ impl GreenChat {
                 div()
                     .w_full()
                     .h(px(290.))
-                    .rounded(px(12.))
+                    .rounded(radius::CONTROL)
                     .overflow_hidden()
                     .bg(colors.image_placeholder)
                     .child(
@@ -3425,7 +3406,7 @@ impl GreenChat {
             );
             content = content.child(
                 div()
-                    .text_size(px(14.))
+                    .text_body()
                     .whitespace_normal()
                     .child(item.text.clone()),
             );
@@ -3433,7 +3414,7 @@ impl GreenChat {
             content = content.child(
                 div()
                     .w_full()
-                    .rounded(px(12.))
+                    .rounded(radius::CONTROL)
                     .px(spacing::XXL)
                     .py(spacing::XXL)
                     .bg(linear_gradient(
@@ -3442,8 +3423,7 @@ impl GreenChat {
                         linear_color_stop(rgb(0x082f2a), 1.),
                     ))
                     .font_family("Georgia")
-                    .text_size(px(22.))
-                    .line_height(px(30.))
+                    .text_subtitle()
                     .text_color(rgb(0xfff7e9))
                     .whitespace_normal()
                     .child(format!("«{}»", item.text)),
@@ -3451,7 +3431,7 @@ impl GreenChat {
         }
         content = content.child(
             div()
-                .text_size(px(12.))
+                .text_caption()
                 .text_color(theme.text_muted)
                 .child(item.time_label.clone()),
         );

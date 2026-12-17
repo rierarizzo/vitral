@@ -5,14 +5,15 @@
 //! add one more layer. Text, lines and fills are alpha colors so the layers composite cleanly.
 //!
 //! Components never hard-code a color; they read [`Theme`] from GPUI's global state
-//! through [`Theme::global`]. Layout spacing lives in [`crate::spacing`]; control
-//! heights, radii and type sizes remain literals inside each component.
+//! through [`Theme::global`]. Layout spacing lives in [`crate::spacing`], radii in
+//! [`crate::radius`], control heights in [`crate::metrics`], and text styles in
+//! [`TypeScale`].
 
 use std::sync::{Arc, OnceLock};
 
 use gpui::{
-    App, BoxShadow, FontFeatures, Global, Rgba, SharedString, Styled, WindowAppearance, point, px,
-    rgb, rgba,
+    App, BoxShadow, FontFeatures, FontWeight, Global, Pixels, Rgba, SharedString, Styled,
+    TextStyleRefinement, WindowAppearance, point, px, rgb, rgba,
 };
 
 /// Which palette is in use.
@@ -24,7 +25,8 @@ pub enum ThemeMode {
 }
 
 /// The semantic colors every component reads. Spacing is not a theme field; use
-/// [`crate::spacing`]. Radii and type sizes stay with the component that owns them.
+/// [`crate::spacing`]. Radii and type sizes are tokens in [`crate::radius`] and
+/// [`TypeScale`].
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
     pub mode: ThemeMode,
@@ -368,6 +370,77 @@ pub trait DisplayFont: Styled + Sized {
 
 impl<T: Styled> DisplayFont for T {}
 
+fn apply_type_scale(
+    style: &mut TextStyleRefinement,
+    size: Pixels,
+    line_height: Pixels,
+    weight: FontWeight,
+) {
+    style.font_size = Some(size.into());
+    style.line_height = Some(line_height.into());
+    style.font_weight = Some(weight);
+}
+
+/// Applies a style from the Windows 11 type ramp: size, line height and weight.
+///
+/// ```ignore
+/// use vitral_ui::prelude::*;
+///
+/// div().text_body().text_color(theme.text)
+/// ```
+pub trait TypeScale: Styled + Sized {
+    /// Caption: 12 / 16, regular. Secondary labels and annotations.
+    #[must_use]
+    fn text_caption(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(12.), px(16.), FontWeight::NORMAL);
+        self
+    }
+
+    /// Body: 14 / 20, regular. Default UI and content text.
+    #[must_use]
+    fn text_body(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(14.), px(20.), FontWeight::NORMAL);
+        self
+    }
+
+    /// Body strong: 14 / 20, semibold. Emphasized labels and row titles.
+    #[must_use]
+    fn text_body_strong(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(14.), px(20.), FontWeight::SEMIBOLD);
+        self
+    }
+
+    /// Body large: 18 / 24, regular. Lead paragraphs and small headers.
+    #[must_use]
+    fn text_body_large(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(18.), px(24.), FontWeight::NORMAL);
+        self
+    }
+
+    /// Subtitle: 20 / 28, semibold. Section headers.
+    #[must_use]
+    fn text_subtitle(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(20.), px(28.), FontWeight::SEMIBOLD);
+        self
+    }
+
+    /// Title: 28 / 36, semibold. Page titles.
+    #[must_use]
+    fn text_title(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(28.), px(36.), FontWeight::SEMIBOLD);
+        self
+    }
+
+    /// Title large: 40 / 52, semibold. Hero statements.
+    #[must_use]
+    fn text_title_large(mut self) -> Self {
+        apply_type_scale(self.text_style(), px(40.), px(52.), FontWeight::SEMIBOLD);
+        self
+    }
+}
+
+impl<T: Styled> TypeScale for T {}
+
 /// Installs the palette that matches the current Windows appearance.
 pub fn init(cx: &mut App) {
     let appearance = cx.window_appearance();
@@ -417,6 +490,46 @@ pub fn focus_ring(theme: &Theme) -> BoxShadow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_type_scale_matches_the_windows_ramp() {
+        use gpui::div;
+
+        let mut el = div().text_caption();
+        assert_eq!(el.style().text.font_size, Some(px(12.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(16.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::NORMAL));
+
+        let mut el = div().text_body();
+        assert_eq!(el.style().text.font_size, Some(px(14.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(20.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::NORMAL));
+
+        let mut el = div().text_body_strong();
+        assert_eq!(el.style().text.font_size, Some(px(14.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(20.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::SEMIBOLD));
+
+        let mut el = div().text_body_large();
+        assert_eq!(el.style().text.font_size, Some(px(18.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(24.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::NORMAL));
+
+        let mut el = div().text_subtitle();
+        assert_eq!(el.style().text.font_size, Some(px(20.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(28.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::SEMIBOLD));
+
+        let mut el = div().text_title();
+        assert_eq!(el.style().text.font_size, Some(px(28.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(36.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::SEMIBOLD));
+
+        let mut el = div().text_title_large();
+        assert_eq!(el.style().text.font_size, Some(px(40.).into()));
+        assert_eq!(el.style().text.line_height, Some(px(52.).into()));
+        assert_eq!(el.style().text.font_weight, Some(FontWeight::SEMIBOLD));
+    }
 
     #[test]
     fn the_two_palettes_differ_and_are_opaque_where_it_matters() {

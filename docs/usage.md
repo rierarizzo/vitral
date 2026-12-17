@@ -184,13 +184,49 @@ Guidelines:
 - Components own their internal geometry. A control may keep a literal where
   its icon or thumb alignment needs it, but the spacing *around* it belongs to
   the app and uses the ramp.
-- Colors come from `Theme::global`; never hard-code palette colors. Radii and
-  type sizes are currently owned by their components, not theme fields.
+- Colors come from `Theme::global`; never hard-code palette colors.
+
+Corner radii follow Windows 11's two tokens: `radius::CONTROL` (4 px) for
+controls, list rows, expanders and bars, and `radius::OVERLAY` (8 px) for
+flyouts, dialogs, menus and cards. `radius::PILL` rounds circles and pills.
+Use them on app-drawn surfaces so custom chrome matches the controls.
 
 The ramp and its usage follow [Fluent 2 Layout](https://fluent2.microsoft.design/layout/)
 and Windows' [content layout and spacing](https://learn.microsoft.com/en-us/windows/apps/design/basics/content-basics)
 guidance: 16 px from a surface edge to text, 12 px between content areas and
 8 px between a control and its header.
+
+## Typography
+
+`TypeScale`, re-exported by the prelude, applies a style from the Windows 11
+type ramp: size, line height and weight together. `.ui_font()` on the app root
+still sets the family.
+
+| Method | Size / line height | Weight |
+| --- | --- | --- |
+| `text_caption()` | 12 / 16 | Regular |
+| `text_body()` | 14 / 20 | Regular |
+| `text_body_strong()` | 14 / 20 | Semibold |
+| `text_body_large()` | 18 / 24 | Regular |
+| `text_subtitle()` | 20 / 28 | Semibold |
+| `text_title()` | 28 / 36 | Semibold |
+| `text_title_large()` | 40 / 52 | Semibold |
+
+```rust
+use vitral_ui::prelude::*;
+
+div()
+    .flex()
+    .flex_col()
+    .gap(spacing::S)
+    .child(div().text_title().child("Ajustes"))
+    .child(div().text_body().text_color(theme.text_muted).child("Descripción"))
+```
+
+Use the ramp for app text instead of literal `text_size`/`line_height` pairs.
+Controls keep WinUI's 32 px default height (`metrics::CONTROL_HEIGHT`);
+`ButtonSize::Small` uses the 24 px compact height
+(`metrics::COMPACT_CONTROL_HEIGHT`). `Button` defaults to `ButtonSize::Regular`.
 
 ## Motion and scroll
 

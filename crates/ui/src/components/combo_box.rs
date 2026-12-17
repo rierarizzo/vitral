@@ -10,11 +10,13 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::{ButtonBase, Popup};
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a [`ComboBox`] runs when an item is chosen.
 pub type ComboSelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
@@ -195,18 +197,18 @@ impl Render for ComboBox {
             .track_focus(&self.button_focus)
             .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
             .w(width)
-            .h(px(32.))
+            .h(metrics::CONTROL_HEIGHT)
             .flex_none()
             .flex()
             .items_center()
             .justify_between()
             .gap(spacing::S)
             .px(spacing::M_NUDGE)
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .border_1()
             .border_color(theme::blend(theme.line, theme.signal_line, open_t))
             .bg(theme::blend(theme.wash, theme.wash_strong, open_t))
-            .text_size(px(13.))
+            .text_body()
             .text_color(display_color)
             .cursor_pointer()
             .opacity(1. - 0.08 * press)
@@ -326,12 +328,12 @@ impl ComboBox {
                     cx.notify();
                 }
             }))
-            .rounded(px(10.))
+            .rounded(radius::OVERLAY)
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
             .shadow(vec![theme::overlay_shadow(&theme)])
-            .text_size(px(13.))
+            .text_body()
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -395,12 +397,12 @@ impl ComboBox {
                     .tab_stop(false)
                     .aria_selected(is_selected)
                     .when(highlighted == Some(ix), |row| row.bg(hover))
-                    .h(px(32.))
+                    .h(metrics::CONTROL_HEIGHT)
                     .px(spacing::S)
                     .gap(spacing::S)
                     .flex()
                     .items_center()
-                    .rounded(px(6.))
+                    .rounded(radius::CONTROL)
                     .text_color(if is_selected {
                         theme.accent
                     } else {

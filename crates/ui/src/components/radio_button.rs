@@ -8,10 +8,12 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ToggleButton;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a radio button runs when it becomes selected.
 pub type RadioButtonHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
@@ -110,14 +112,14 @@ impl RenderOnce for RadioButton {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(999.))
+            .rounded(radius::PILL)
             .border_1()
             .border_color(theme::blend(off, on, at))
             .when(at > 0.001, |circle| {
                 circle.child(
                     div()
                         .size(px(dot_size))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(dot_color)
                         .opacity(at),
                 )
@@ -131,8 +133,8 @@ impl RenderOnce for RadioButton {
             .flex_none()
             .items_center()
             .gap(spacing::S)
-            .h(px(28.))
-            .text_size(px(14.))
+            .h(metrics::CONTROL_HEIGHT)
+            .text_body()
             .text_color(if disabled {
                 theme.text_disabled
             } else {

@@ -10,6 +10,7 @@ use gpui::{
 
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::theme::{self, Theme};
 
 const SLOT: f32 = 18.;
@@ -152,7 +153,7 @@ impl RenderOnce for PipsPager {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(999.))
+                .rounded(radius::PILL)
                 .when(clickable, |pip| {
                     pip.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                         .cursor_pointer()
@@ -165,7 +166,7 @@ impl RenderOnce for PipsPager {
                     div()
                         .h(px(6.))
                         .w(px(6. + 10. * amount))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(theme::blend(theme.wash_strong, theme.accent, amount)),
                 );
             pager = pager.child(pip);

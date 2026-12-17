@@ -5,8 +5,9 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// How an [`InfoBadge`] reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,9 +68,9 @@ impl RenderOnce for InfoBadge {
             .px(spacing::S)
             .flex()
             .items_center()
-            .rounded(px(999.))
+            .rounded(radius::PILL)
             .bg(fill)
-            .text_size(px(11.))
+            .text_caption()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(text)
             .child(self.label);

@@ -10,8 +10,9 @@ use gpui::{
 
 use crate::motion;
 use crate::primitives::ToggleButton;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// How far the thumb moves between off and on: track width less border, padding and thumb.
 const TRAVEL: f32 = 18.;
@@ -117,7 +118,7 @@ impl RenderOnce for ToggleSwitch {
             .flex()
             .items_center()
             .px(px(3.))
-            .rounded(px(999.))
+            .rounded(radius::PILL)
             .border_1()
             .bg(theme::blend(
                 track_color(false, disabled, &theme),
@@ -133,7 +134,7 @@ impl RenderOnce for ToggleSwitch {
                 div()
                     .flex_none()
                     .size(px(14.))
-                    .rounded(px(999.))
+                    .rounded(radius::PILL)
                     .ml(px(TRAVEL * amount))
                     .bg(theme::blend(
                         thumb_color(false, disabled, &theme),
@@ -149,7 +150,7 @@ impl RenderOnce for ToggleSwitch {
             .flex_none()
             .items_center()
             .gap(spacing::M_NUDGE)
-            .text_size(px(14.))
+            .text_body()
             .text_color(if disabled {
                 theme.text_disabled
             } else {

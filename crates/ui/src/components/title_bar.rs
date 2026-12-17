@@ -16,7 +16,7 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::spacing;
-use crate::theme::Theme;
+use crate::theme::{Theme, TypeScale};
 
 /// A custom title bar. Use it with `TitlebarOptions { appears_transparent: true, .. }`.
 #[derive(IntoElement)]
@@ -119,14 +119,14 @@ impl RenderOnce for TitleBar {
                     .children(icon)
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text)
                             .child(title),
                     )
                     .children(subtitle.map(|subtitle| {
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(subtitle)
                     })),

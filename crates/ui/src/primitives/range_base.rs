@@ -10,6 +10,7 @@ use gpui::{
     point, prelude::*, px, size,
 };
 
+use crate::metrics;
 use crate::motion;
 
 thread_local! {
@@ -160,7 +161,7 @@ impl RenderOnce for RangeBase {
             .aria_max_numeric_value(1.)
             .aria_numeric_value_step(0.01)
             .w_full()
-            .h(px(24.));
+            .h(metrics::CONTROL_HEIGHT);
         if let Some(label) = self.accessibility_label {
             el = el.aria_label(label);
         }

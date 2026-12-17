@@ -5,7 +5,7 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 
 | | |
 | --- | --- |
-| `Button` | Accent, standard, subtle, danger, danger outline; small or regular. |
+| `Button` | Accent, standard, subtle, danger, danger outline; regular (32 px, default) or small (24 px compact). |
 | `CheckBox` | Labeled check box with disabled state. |
 | `RadioButton` | Labeled radio option with animated selection dot. |
 | `ToggleSwitch` | Labeled toggle with disabled state. |

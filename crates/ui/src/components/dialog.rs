@@ -11,8 +11,9 @@ use gpui::{
 
 use crate::components::Button;
 use crate::motion;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// Which button a dialog treats as its default action.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,7 +312,7 @@ impl RenderOnce for ContentDialog {
             .flex_col()
             .gap(spacing::L)
             .p(spacing::XXL)
-            .rounded(px(12.))
+            .rounded(radius::OVERLAY)
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
@@ -384,7 +385,7 @@ impl RenderOnce for ContentDialog {
             })
             .child(
                 div()
-                    .text_size(px(20.))
+                    .text_subtitle()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .child(title),

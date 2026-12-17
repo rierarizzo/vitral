@@ -14,11 +14,13 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::components::menu_flyout::{MenuFlyoutItem, step_highlight};
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::{ButtonBase, Popup};
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
 pub struct DropDownButton {
@@ -117,14 +119,14 @@ impl Render for DropDownButton {
             .aria_expanded(open)
             .track_focus(&self.button_focus)
             .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
-            .h(px(32.))
+            .h(metrics::CONTROL_HEIGHT)
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
             .gap(spacing::S_NUDGE)
-            .rounded(px(8.))
-            .text_size(px(13.))
+            .rounded(radius::CONTROL)
+            .text_body()
             .text_color(theme.text_muted)
             .cursor_pointer()
             .hover(move |button| button.bg(hover).text_color(theme.text))
@@ -237,12 +239,12 @@ impl DropDownButton {
                     cx.notify();
                 }
             }))
-            .rounded(px(12.))
+            .rounded(radius::OVERLAY)
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
             .shadow(vec![theme::overlay_shadow(&theme)])
-            .text_size(px(13.))
+            .text_body()
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
@@ -302,12 +304,12 @@ impl DropDownButton {
             .focusable(false)
             .tab_stop(false)
             .when(highlighted == Some(ix), |row| row.bg(hover))
-            .h(px(32.))
+            .h(metrics::CONTROL_HEIGHT)
             .px(spacing::S)
             .flex()
             .items_center()
             .gap(spacing::S)
-            .rounded(px(6.))
+            .rounded(radius::CONTROL)
             .text_color(if disabled {
                 theme.text_disabled
             } else if danger {

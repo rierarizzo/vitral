@@ -12,7 +12,8 @@ use crate::components::selection_indicator::{
     SelectionIndicatorAnimation, fade_amount, slide_rect,
 };
 use crate::motion;
-use crate::theme::{self, Theme, UiFont};
+use crate::radius;
+use crate::theme::{self, Theme, TypeScale, UiFont};
 
 const TRACK_PADDING: f32 = 2.;
 const TRACK_GAP: f32 = 2.;
@@ -173,17 +174,12 @@ impl RenderOnce for SelectorBar {
         } = self;
         let tabs = appearance == SelectorBarAppearance::Tabs;
         let slide = indicator_animation == SelectionIndicatorAnimation::Slide;
-        let (item_padding, item_gap, track_padding, segment_height, text_size) = if tabs {
-            (12., 4., 0., 36., 14.)
+        let (item_padding, item_gap, track_padding, segment_height) = if tabs {
+            (12., 4., 0., 36.)
         } else {
-            (
-                SEGMENT_PADDING,
-                TRACK_GAP,
-                TRACK_PADDING,
-                SEGMENT_HEIGHT,
-                13.,
-            )
+            (SEGMENT_PADDING, TRACK_GAP, TRACK_PADDING, SEGMENT_HEIGHT)
         };
+        let text_size = 14.;
         let count = items.len();
         let selected = selected.min(count.saturating_sub(1));
         let on_key_select = on_select.clone();
@@ -316,7 +312,7 @@ impl RenderOnce for SelectorBar {
         } else {
             track = track
                 .p(px(track_padding))
-                .rounded(px(10.))
+                .rounded(radius::OVERLAY)
                 .bg(theme.segment_track);
         }
 
@@ -328,7 +324,7 @@ impl RenderOnce for SelectorBar {
                     .bottom(px(0.))
                     .w(px(width))
                     .h(px(3.))
-                    .rounded(px(999.))
+                    .rounded(radius::PILL)
                     .bg(theme.accent)
             } else {
                 div()
@@ -337,7 +333,7 @@ impl RenderOnce for SelectorBar {
                     .top(px(track_padding))
                     .w(px(width))
                     .h(px(segment_height))
-                    .rounded(px(8.))
+                    .rounded(radius::CONTROL)
                     .bg(theme.segment_thumb)
             });
         }
@@ -382,7 +378,7 @@ impl RenderOnce for SelectorBar {
                 .w(px(segment_width))
                 .h(px(segment_height))
                 .rounded(if tabs { px(4.) } else { px(8.) })
-                .text_size(px(text_size))
+                .text_body()
                 .text_color(text_color)
                 .when(!is_selected, |segment| {
                     segment
@@ -401,7 +397,7 @@ impl RenderOnce for SelectorBar {
                         .left(px((segment_width - 16.) / 2.))
                         .w(px(16.))
                         .h(px(3.))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(theme.accent)
                         .opacity(amount)
                 } else {
@@ -410,7 +406,7 @@ impl RenderOnce for SelectorBar {
                         .top_0()
                         .left_0()
                         .size_full()
-                        .rounded(px(8.))
+                        .rounded(radius::CONTROL)
                         .bg(theme.segment_thumb)
                         .opacity(amount)
                 });

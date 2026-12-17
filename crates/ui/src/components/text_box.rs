@@ -19,9 +19,11 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme, UiFont};
+use crate::theme::{self, Theme, TypeScale, UiFont};
 
 /// The field's horizontal padding; text starts at this x.
 const PADDING: f32 = 10.;
@@ -90,7 +92,7 @@ impl TextBox {
             placeholder: placeholder.into(),
             focus: cx.focus_handle().tab_stop(true),
             framed: true,
-            height: px(32.),
+            height: metrics::CONTROL_HEIGHT,
             leading_icon: None,
             accepts_return: false,
             max_height: None,
@@ -573,7 +575,7 @@ impl Render for TextBox {
         };
         let field = if self.framed {
             field
-                .rounded(px(8.))
+                .rounded(radius::CONTROL)
                 .border_1()
                 .bg(theme::blend(theme.wash, theme.wash_strong, focus_t))
                 .border_color(theme::blend(theme.line, theme.signal_line, focus_t))
@@ -581,7 +583,7 @@ impl Render for TextBox {
             field
         };
         let mut field = field
-            .text_size(px(14.))
+            .text_body()
             .text_color(theme.text)
             .ui_font()
             .track_focus(&self.focus)

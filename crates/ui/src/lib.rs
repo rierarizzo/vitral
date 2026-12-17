@@ -7,8 +7,10 @@ pub use gpui;
 
 pub mod backdrop;
 pub mod components;
+pub mod metrics;
 pub mod motion;
 pub mod primitives;
+pub mod radius;
 pub mod scroll;
 pub mod spacing;
 pub mod theme;
@@ -59,10 +61,14 @@ pub mod prelude {
         SelectorBarItem, Slider, SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch,
         UniformGridLayout,
     };
+    pub use crate::metrics;
     pub use crate::motion::MotionConfig;
+    pub use crate::radius;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::spacing;
-    pub use crate::theme::{DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, UiFont};
+    pub use crate::theme::{
+        DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, TypeScale, UiFont,
+    };
     pub use gpui::prelude::*;
 }
 

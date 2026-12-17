@@ -9,8 +9,10 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::theme::{self, Theme};
 
 const PRESSED_SCALE: f32 = 0.96;
@@ -109,12 +111,12 @@ impl RenderOnce for IconButton {
             .disabled(disabled)
             .focusable(clickable)
             .tab_stop(clickable)
-            .size(px(32.))
+            .size(metrics::CONTROL_HEIGHT)
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .text_color(if disabled {
                 theme.text_disabled
             } else {

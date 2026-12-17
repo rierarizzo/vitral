@@ -10,8 +10,9 @@ use gpui::{
 
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a hyperlink button runs when pressed.
 pub type LinkHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -87,8 +88,8 @@ impl RenderOnce for HyperlinkButton {
             .items_center()
             .h(px(24.))
             .px(spacing::XS)
-            .rounded(px(6.))
-            .text_size(px(13.))
+            .rounded(radius::CONTROL)
+            .text_body()
             .font_weight(FontWeight::MEDIUM)
             .text_color(if disabled {
                 theme.text_disabled

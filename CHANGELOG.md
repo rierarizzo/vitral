@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `radius` tokens (`CONTROL` 4 px, `OVERLAY` 8 px, `PILL`) aligned with
+  Windows 11, and `metrics` control heights (`CONTROL_HEIGHT` 32 px,
+  `COMPACT_CONTROL_HEIGHT` 24 px).
+- `TypeScale` trait with the Windows 11 type ramp (`text_caption()` through
+  `text_title_large()`), setting size, line height and weight together.
+
+### Changed
+
+- Components use the WinUI 3 corner radii, control heights and type ramp.
+  `Button` defaults to `Regular` (32 px); `Small` is the 24 px compact height
+  with 14/20 text.
+- `gallery` and `greenchat` use the radius and type tokens instead of literal
+  sizes.
+
 ## [0.1.0-alpha.6] - 2026-12-16
 
 ### Added

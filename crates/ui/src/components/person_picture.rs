@@ -5,6 +5,7 @@ use gpui::{
     Styled, Window, div, prelude::*, px,
 };
 
+use crate::radius;
 use crate::theme::{self, Theme};
 
 /// A circular avatar showing up to two initials.
@@ -78,7 +79,7 @@ impl RenderOnce for PersonPicture {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(999.))
+            .rounded(radius::PILL)
             .border_1()
             .border_color(theme.line)
             .bg(theme::accent_soft(&theme))
@@ -94,7 +95,7 @@ impl RenderOnce for PersonPicture {
                     .right(px(0.))
                     .bottom(px(0.))
                     .size(badge_size)
-                    .rounded(px(999.))
+                    .rounded(radius::PILL)
                     .border_1()
                     .border_color(theme.overlay)
                     .bg(theme.accent)

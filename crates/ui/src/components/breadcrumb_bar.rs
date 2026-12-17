@@ -11,8 +11,9 @@ use gpui::{
 use crate::components::FontIcon;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a [`BreadcrumbBar`] runs when an ancestor crumb is clicked.
 pub type BreadcrumbHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
@@ -109,8 +110,8 @@ impl RenderOnce for BreadcrumbBar {
                 .items_center()
                 .h(px(24.))
                 .px(spacing::S_NUDGE)
-                .rounded(px(6.))
-                .text_size(px(13.))
+                .rounded(radius::CONTROL)
+                .text_body()
                 .font_weight(if is_last {
                     FontWeight::SEMIBOLD
                 } else {

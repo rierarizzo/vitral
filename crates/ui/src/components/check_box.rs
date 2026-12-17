@@ -8,10 +8,12 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::*, px,
 };
 
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ToggleButton;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a check box runs when its state changes.
 pub type CheckBoxHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
@@ -99,7 +101,7 @@ impl RenderOnce for CheckBox {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(radius::CONTROL)
             .border_1()
             .bg(fill_at(at, disabled, &theme))
             .border_color(border_at(at, disabled, &theme))
@@ -113,8 +115,8 @@ impl RenderOnce for CheckBox {
             .flex_none()
             .items_center()
             .gap(spacing::S)
-            .h(px(28.))
-            .text_size(px(14.))
+            .h(metrics::CONTROL_HEIGHT)
+            .text_body()
             .text_color(if disabled {
                 theme.text_disabled
             } else {

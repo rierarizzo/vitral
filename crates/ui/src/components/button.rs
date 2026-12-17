@@ -4,15 +4,17 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, Rgba,
-    SharedString, StyleRefinement, Styled, Window, prelude::*, px,
+    App, ClickEvent, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Rgba, SharedString,
+    StyleRefinement, Styled, Window, prelude::*, px,
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// What a button runs when pressed.
 pub type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -36,10 +38,10 @@ pub enum ButtonVariant {
 /// How big a [`Button`] is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {
-    /// 26 px high, 12 px text.
-    #[default]
+    /// 24 px high: WinUI's compact density.
     Small,
-    /// 32 px high, 14 px text.
+    /// 32 px high: WinUI's default control height.
+    #[default]
     Regular,
 }
 
@@ -147,15 +149,14 @@ impl RenderOnce for Button {
             .justify_center()
             .h(look.height)
             .px(look.padding)
-            .rounded(look.radius)
+            .rounded(radius::CONTROL)
             .whitespace_nowrap()
-            .text_size(look.text_size)
-            .font_weight(FontWeight::MEDIUM)
+            .text_body()
             .text_color(look.text);
         if let Some(icon) = icon {
             el = el
                 .gap(spacing::S_NUDGE)
-                .child(FontIcon::new(icon).size(px(look.text_size.as_f32() + 2.)));
+                .child(FontIcon::new(icon).size(px(16.)));
         }
         el = el.child(label);
 
@@ -215,8 +216,6 @@ impl RenderOnce for Button {
 struct Look {
     height: Pixels,
     padding: Pixels,
-    radius: Pixels,
-    text_size: Pixels,
     text: Rgba,
     hover: Rgba,
     pressed: Rgba,
@@ -224,9 +223,9 @@ struct Look {
 
 impl Look {
     fn new(theme: &Theme, variant: ButtonVariant, size: ButtonSize, disabled: bool) -> Self {
-        let (height, padding, text_size) = match size {
-            ButtonSize::Small => (px(26.), px(12.), px(12.)),
-            ButtonSize::Regular => (px(32.), px(16.), px(14.)),
+        let (height, padding) = match size {
+            ButtonSize::Small => (metrics::COMPACT_CONTROL_HEIGHT, px(12.)),
+            ButtonSize::Regular => (metrics::CONTROL_HEIGHT, px(16.)),
         };
 
         let (text, hover, pressed) = match (variant, disabled) {
@@ -255,8 +254,6 @@ impl Look {
         Self {
             height,
             padding,
-            radius: px(8.),
-            text_size,
             text,
             hover,
             pressed,

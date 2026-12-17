@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollEvent,
-    ScrollHandle, StyleRefinement, Styled, Window, div, prelude::*, px,
+    ScrollHandle, StyleRefinement, Styled, Window, div, prelude::*,
 };
 
 use crate::components::list_view::{
@@ -13,6 +13,7 @@ use crate::components::list_view::{
 };
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
 use crate::theme::{self, Theme};
@@ -244,7 +245,7 @@ impl RenderOnce for GridView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .rounded(px(8.))
+                .rounded(radius::CONTROL)
                 .text_color(if item.disabled {
                     theme.text_disabled
                 } else {
@@ -306,6 +307,7 @@ impl RenderOnce for GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::px;
 
     #[test]
     fn grid_items_keep_their_size() {

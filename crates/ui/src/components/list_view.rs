@@ -10,9 +10,10 @@ use gpui::{
 
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 /// How many rows a list may select. WinUI's `ListViewSelectionMode`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -273,7 +274,7 @@ impl RenderOnce for ListView {
                 .px(spacing::M)
                 .py(spacing::S)
                 .min_h(px(40.))
-                .rounded(px(8.))
+                .rounded(radius::CONTROL)
                 .flex()
                 .items_center()
                 .gap(spacing::M)
@@ -325,7 +326,7 @@ impl RenderOnce for ListView {
                 if let Some(title) = title {
                     text_col = text_col.child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(FontWeight::MEDIUM)
                             .child(title),
                     );
@@ -333,7 +334,7 @@ impl RenderOnce for ListView {
                 if let Some(subtitle) = subtitle {
                     text_col = text_col.child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(subtitle),
                     );

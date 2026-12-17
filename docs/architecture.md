@@ -7,8 +7,10 @@ dependency for layout, styling or state.
 
 ## Boundaries
 
-- `crates/ui/src/theme.rs`: semantic colors and fonts.
+- `crates/ui/src/theme.rs`: semantic colors, fonts and the type scale.
 - `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp.
+- `crates/ui/src/radius.rs`: Windows 11 corner radii.
+- `crates/ui/src/metrics.rs`: WinUI control heights.
 - `crates/ui/src/motion.rs`: timings, easing and internal transition helper.
 - `crates/ui/src/scroll.rs`: smooth scrolling configuration and spring.
 - `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
@@ -42,7 +44,10 @@ attached-property system or VisualStateManager equivalent.
 - **Where to change**: reusable behavior, tokens and styles belong in
   `crates/ui`; screen-specific composition belongs in the app. If an app needs
   to duplicate a control pattern, fix or extend the UI library instead.
-- **Radii and typography**: owned by components, not theme fields. Reuse
+- **Radii, typography and metrics**: use `radius::*` for corners and the
+  `TypeScale` methods (`text_caption()` through `text_title_large()`) for text
+  instead of literal `text_size`/`line_height` pairs. Control heights come from
+  `metrics::CONTROL_HEIGHT` / `metrics::COMPACT_CONTROL_HEIGHT`. Reuse
   components rather than inventing new literal radii or type sizes.
 - **Motion**: GPUI's `cx.set_reduce_motion` / `cx.reduce_motion()` is the only
   motion switch. `MotionConfig` only holds durations. Continuous looping

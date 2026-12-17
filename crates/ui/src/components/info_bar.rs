@@ -10,8 +10,9 @@ use gpui::{
 
 use crate::components::{FontIcon, IconButton};
 use crate::motion;
+use crate::radius;
 use crate::spacing;
-use crate::theme::Theme;
+use crate::theme::{Theme, TypeScale};
 
 /// How an [`InfoBar`] reads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -138,7 +139,7 @@ impl RenderOnce for InfoBar {
             .items_start()
             .gap(spacing::M_NUDGE)
             .p(spacing::M)
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .border_1()
             .border_color(Rgba { a: 0.28, ..color })
             .bg(Rgba { a: 0.12, ..color })
@@ -159,14 +160,13 @@ impl RenderOnce for InfoBar {
                     .gap(spacing::XXS)
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_body()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child(title),
                     )
                     .children(message.map(|message| {
                         div()
-                            .text_size(px(12.))
-                            .line_height(px(17.))
+                            .text_caption()
                             .text_color(theme.text_muted)
                             .child(message)
                     })),

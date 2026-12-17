@@ -19,9 +19,10 @@ use crate::components::selection_indicator::{SelectionIndicatorAnimation, slide_
 use crate::components::selector_bar::measured_width;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 #[derive(Default)]
 struct NavigationScroll {
@@ -105,10 +106,10 @@ fn navigation_badge(label: SharedString, theme: &Theme) -> gpui::Div {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(999.))
+        .rounded(radius::PILL)
         .bg(theme.accent)
         .text_color(theme.on_accent)
-        .text_size(px(10.5))
+        .text_caption()
         .font_weight(FontWeight::SEMIBOLD)
         .child(label)
 }
@@ -383,7 +384,7 @@ impl RenderOnce for NavigationView {
                         .bottom(px(0.))
                         .w(px(width))
                         .h(px(3.))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(theme.accent),
                 );
             }
@@ -524,7 +525,7 @@ impl RenderOnce for NavigationView {
             }
             header = header.children(pane_title.map(|title| {
                 div()
-                    .text_size(px(13.))
+                    .text_body()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme.text)
                     .opacity(f)
@@ -1116,7 +1117,7 @@ impl NavigationViewItem {
             .h_full()
             .w(px(width))
             .px(spacing::M)
-            .text_size(px(14.))
+            .text_body()
             .text_color(text)
             .font_weight(if selection >= 0.5 {
                 FontWeight::MEDIUM
@@ -1131,7 +1132,7 @@ impl NavigationViewItem {
                         .right(px(0.))
                         .bottom(px(0.))
                         .h(px(3.))
-                        .rounded(px(999.))
+                        .rounded(radius::PILL)
                         .bg(theme.accent)
                         .opacity(selection),
                 )
@@ -1199,7 +1200,7 @@ impl RenderOnce for NavigationViewItem {
                 .child(
                     div().size_full().flex().items_end().pt(px(10. * f)).child(
                         div()
-                            .text_size(px(12.))
+                            .text_caption()
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme.text_muted)
                             .opacity(f)
@@ -1230,7 +1231,7 @@ impl RenderOnce for NavigationViewItem {
                 None => {
                     let fallback = label.chars().next().unwrap_or('•').to_string();
                     div()
-                        .text_size(px(13.))
+                        .text_body()
                         .font_weight(FontWeight::SEMIBOLD)
                         .opacity(1. - f)
                         .child(fallback)
@@ -1257,9 +1258,9 @@ impl RenderOnce for NavigationViewItem {
             .pl(px(item_pl))
             .pr(spacing::S)
             .gap(spacing::M_NUDGE)
-            .rounded(px(8.))
+            .rounded(radius::CONTROL)
             .bg(selected_bg)
-            .text_size(px(14.))
+            .text_body()
             .text_color(text)
             .font_weight(if selection >= 0.5 {
                 FontWeight::MEDIUM

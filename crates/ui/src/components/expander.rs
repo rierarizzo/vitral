@@ -11,8 +11,9 @@ use gpui::{
 use crate::components::FontIcon;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme};
+use crate::theme::{self, Theme, TypeScale};
 
 struct ExpanderState {
     transition: motion::Transition,
@@ -137,8 +138,8 @@ impl RenderOnce for Expander {
             .gap(spacing::S)
             .h(px(44.))
             .px(spacing::M)
-            .rounded(px(8.))
-            .text_size(px(14.))
+            .rounded(radius::CONTROL)
+            .text_body()
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme.text)
             .child(header)

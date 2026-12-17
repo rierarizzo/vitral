@@ -8,7 +8,8 @@ use gpui::{
 };
 
 use crate::primitives::Popup;
-use crate::theme::{self, Theme};
+use crate::radius;
+use crate::theme::{self, Theme, TypeScale};
 
 /// Where a flyout sits relative to its anchor point.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -135,13 +136,13 @@ impl RenderOnce for Flyout {
         let (anchor, default_offset) = placement.anchor_and_offset();
         let offset = offset.unwrap_or(default_offset);
         let mut surface = div()
-            .rounded(px(12.))
+            .rounded(radius::OVERLAY)
             .border_1()
             .border_color(theme.line_strong)
             .bg(theme.overlay)
             .shadow(vec![theme::overlay_shadow(&theme)])
             .text_color(theme.text)
-            .text_size(px(13.))
+            .text_body()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         if let Some(width) = width {
             surface = surface.w(width);

@@ -5,8 +5,9 @@ use gpui::{
     StyleRefinement, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
 };
 
+use crate::radius;
 use crate::spacing;
-use crate::theme::Theme;
+use crate::theme::{Theme, TypeScale};
 
 /// A card.
 #[derive(Default, IntoElement)]
@@ -55,13 +56,13 @@ impl RenderOnce for Card {
                 .gap(spacing::XXS)
                 .children(self.title.map(|title| {
                     div()
-                        .text_size(px(16.))
+                        .text_body_large()
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title)
                 }))
                 .children(self.description.map(|description| {
                     div()
-                        .text_size(px(13.))
+                        .text_body()
                         .text_color(theme.text_muted)
                         .child(description)
                 }))
@@ -92,7 +93,7 @@ impl RenderOnce for Card {
             .flex_col()
             .gap(spacing::L)
             .p(spacing::L)
-            .rounded(px(16.))
+            .rounded(radius::OVERLAY)
             .bg(theme.card)
             .border_1()
             .border_color(theme.line_strong)
