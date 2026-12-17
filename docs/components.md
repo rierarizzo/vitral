@@ -15,7 +15,7 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
 | `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
-| `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation and an animated chevron; `initial_selected()`, `selected()` and `set_selected()`. |
+| `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation and an animated chevron; opens over the control with the selected item centered like WinUI 3 and a sliding NavigationView-style selection indicator; `initial_selected()`, `selected()` and `set_selected()`. |
 | `ListView` | Vertical list with item rows, animated selection, selection modes and item click handling; selection is positional. |
 | `GridView` | Wrapping grid of selectable tiles with animated selection; selection is positional and shares `ListViewSelectionMode` with `ListView`. |
 | `ItemsRepeater` | Repeated children with a `UniformGridLayout`; `columns()` uses equal-width columns and `columns_for_width()` / `item_width()` compute the layout from available width. |

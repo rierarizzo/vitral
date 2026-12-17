@@ -7,7 +7,7 @@
 //! (`LeftMinimal`) or a horizontal bar above the content (`Top`).
 
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
@@ -15,7 +15,10 @@ use gpui::{
 };
 
 use crate::components::IconButton;
-use crate::components::selection_indicator::{SelectionIndicatorAnimation, slide_rect};
+use crate::components::selection_indicator::{
+    INDICATOR_LENGTH, INDICATOR_RADIUS, INDICATOR_THICKNESS, IndicatorState as NavIndicatorState,
+    SelectionIndicatorAnimation,
+};
 use crate::components::selector_bar::measured_width;
 use crate::motion;
 use crate::primitives::ButtonBase;
@@ -383,7 +386,7 @@ impl RenderOnce for NavigationView {
                         .left(px(left))
                         .bottom(px(0.))
                         .w(px(width))
-                        .h(px(3.))
+                        .h(px(INDICATOR_THICKNESS))
                         .rounded(radius::PILL)
                         .bg(theme.accent),
                 );
@@ -470,11 +473,9 @@ impl RenderOnce for NavigationView {
         let indicator_axis_len = (cursor + 8.).max(1.);
         let indicator_target = if slide_indicator {
             selected_main.and_then(|ix| {
-                item_tops
-                    .get(ix)
-                    .copied()
-                    .flatten()
-                    .map(|(top, height)| (ix, top + (height - 16.) / 2., 16.))
+                item_tops.get(ix).copied().flatten().map(|(top, height)| {
+                    (ix, top + (height - INDICATOR_LENGTH) / 2., INDICATOR_LENGTH)
+                })
             })
         } else {
             None
@@ -672,14 +673,26 @@ mod tests {
     #[test]
     fn moved_rows_keep_the_indicator_on_the_selected_item() {
         let at = Instant::now();
-        let mut state = NavIndicatorState::new(Some((0, 100., 16.)));
+        let mut state = NavIndicatorState::new(Some((0, 100., INDICATOR_LENGTH)));
         assert_eq!(
-            state.advance(Some((0, 100., 16.)), 300., at, false, motion::BASE),
-            (Some((100., 16.)), false)
+            state.advance(
+                Some((0, 100., INDICATOR_LENGTH)),
+                300.,
+                at,
+                false,
+                motion::BASE
+            ),
+            (Some((100., INDICATOR_LENGTH)), false)
         );
         assert_eq!(
-            state.advance(Some((0, 60., 16.)), 300., at, false, motion::BASE),
-            (Some((60., 16.)), false)
+            state.advance(
+                Some((0, 60., INDICATOR_LENGTH)),
+                300.,
+                at,
+                false,
+                motion::BASE
+            ),
+            (Some((60., INDICATOR_LENGTH)), false)
         );
     }
 
@@ -841,111 +854,6 @@ fn selection_values(
         })
         .collect();
     (values, animating)
-}
-
-/// The single accent bar that slides between main navigation items.
-struct NavIndicatorState {
-    selected: Option<usize>,
-    from_start: f32,
-    from_len: f32,
-    to_start: f32,
-    to_len: f32,
-    transition: motion::Transition,
-}
-
-impl NavIndicatorState {
-    fn new(target: Option<(usize, f32, f32)>) -> Self {
-        let (selected, start, len) = target
-            .map(|(ix, start, len)| (Some(ix), start, len))
-            .unwrap_or((None, 0., 0.));
-        Self {
-            selected,
-            from_start: start,
-            from_len: len,
-            to_start: start,
-            to_len: len,
-            transition: motion::Transition::new(1.),
-        }
-    }
-
-    fn advance(
-        &mut self,
-        target: Option<(usize, f32, f32)>,
-        axis_len: f32,
-        now: Instant,
-        reduce_motion: bool,
-        duration: Duration,
-    ) -> (Option<(f32, f32)>, bool) {
-        let target_idx = target.map(|(ix, _, _)| ix);
-        let selection_changed = self.selected != target_idx;
-        if selection_changed {
-            match target {
-                Some((ix, start, len)) => {
-                    if self.selected.is_some() && self.to_len > 0. {
-                        let t = if self.transition.animating(now, duration) {
-                            self.transition.value_at(now, duration, motion::linear)
-                        } else {
-                            1.
-                        };
-                        let (current_start, current_len) = slide_rect(
-                            self.from_start,
-                            self.from_len,
-                            self.to_start,
-                            self.to_len,
-                            axis_len,
-                            t,
-                        );
-                        self.from_start = current_start;
-                        self.from_len = current_len;
-                    } else {
-                        self.from_start = start;
-                        self.from_len = len;
-                    }
-                    self.selected = Some(ix);
-                    self.to_start = start;
-                    self.to_len = len;
-                    self.transition.restart(0., 1., now);
-                }
-                None => {
-                    self.selected = None;
-                }
-            }
-        } else if let Some((_, start, len)) = target {
-            // Same selection: pane/header geometry moved, so shift the whole
-            // slide path with the row instead of restarting its transition.
-            let delta_start = start - self.to_start;
-            let delta_len = len - self.to_len;
-            if delta_start.abs() > 0.01 || delta_len.abs() > 0.01 {
-                self.from_start += delta_start;
-                self.to_start = start;
-                self.from_len += delta_len;
-                self.to_len = len;
-            }
-        }
-        if self.selected.is_none() {
-            return (None, false);
-        }
-        let moving = (self.from_start - self.to_start).abs() > 0.01
-            || (self.from_len - self.to_len).abs() > 0.01;
-        if !moving {
-            return (Some((self.to_start, self.to_len)), false);
-        }
-        let (t, animating) = self.transition.progress(now, duration, reduce_motion);
-        if !animating {
-            self.from_start = self.to_start;
-            self.from_len = self.to_len;
-            return (Some((self.to_start, self.to_len)), false);
-        }
-        let rect = slide_rect(
-            self.from_start,
-            self.from_len,
-            self.to_start,
-            self.to_len,
-            axis_len,
-            t,
-        );
-        (Some(rect), true)
-    }
 }
 
 /// One row in a [`NavigationView`].
@@ -1131,7 +1039,7 @@ impl NavigationViewItem {
                         .left(px(0.))
                         .right(px(0.))
                         .bottom(px(0.))
-                        .h(px(3.))
+                        .h(px(INDICATOR_THICKNESS))
                         .rounded(radius::PILL)
                         .bg(theme.accent)
                         .opacity(selection),
@@ -1276,11 +1184,17 @@ impl RenderOnce for NavigationViewItem {
                             .left(px(0.))
                             .top_0()
                             .bottom_0()
-                            .w(px(3.))
+                            .w(px(INDICATOR_THICKNESS))
                             .flex()
                             .items_center()
                             .opacity(selection)
-                            .child(div().w(px(3.)).h(px(16.)).rounded(px(2.)).bg(theme.accent)),
+                            .child(
+                                div()
+                                    .w(px(INDICATOR_THICKNESS))
+                                    .h(px(INDICATOR_LENGTH))
+                                    .rounded(px(INDICATOR_RADIUS))
+                                    .bg(theme.accent),
+                            ),
                     )
                 },
             )
@@ -1296,9 +1210,9 @@ impl RenderOnce for NavigationViewItem {
                     .absolute()
                     .left(px(0.))
                     .top(px(top))
-                    .w(px(3.))
+                    .w(px(INDICATOR_THICKNESS))
                     .h(px(length))
-                    .rounded(px(2.))
+                    .rounded(px(INDICATOR_RADIUS))
                     .bg(theme.accent),
             );
         }
