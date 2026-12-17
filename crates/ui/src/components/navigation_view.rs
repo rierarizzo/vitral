@@ -443,7 +443,7 @@ impl RenderOnce for NavigationView {
         let show_header = show_toggle || show_back || (has_header_content && f > 0.001);
         let toggle_pl = ((compact_width.as_f32() - 32.) / 2.).max(0.);
         let slide_indicator = indicator_animation == SelectionIndicatorAnimation::Slide;
-        let list_padding = 4. + 4. * f;
+        let list_padding = spacing::XS.as_f32() * (1. + f);
 
         let items_id = ElementId::Name(format!("{id}-items").into());
         let view_id = window.current_view();
@@ -457,7 +457,7 @@ impl RenderOnce for NavigationView {
         let scroll_handle = scroll_state.read(cx).handle.clone();
         let scroll_wheel_state = scroll_state.clone();
 
-        let mut cursor = 8.;
+        let mut cursor = spacing::S.as_f32();
         let mut item_tops: Vec<Option<(f32, f32)>> = Vec::with_capacity(items.len());
         for item in &items {
             let height = if item.is_header() {
@@ -468,7 +468,7 @@ impl RenderOnce for NavigationView {
                 40.
             };
             item_tops.push(item.is_selectable().then_some((cursor, height)));
-            cursor += height + 2.;
+            cursor += height + spacing::XXS.as_f32();
         }
         let indicator_axis_len = (cursor + 8.).max(1.);
         let indicator_target = if slide_indicator {
@@ -600,7 +600,7 @@ impl RenderOnce for NavigationView {
         if let Some(content) = pane_custom_content.filter(|_| show_items && f > 0.001) {
             pane = pane.child(
                 div()
-                    .px(px(4. + 8. * f))
+                    .px(px(spacing::XS.as_f32() + spacing::S.as_f32() * f))
                     .pb(spacing::S)
                     .opacity(f)
                     .child(content),
@@ -639,7 +639,7 @@ impl RenderOnce for NavigationView {
         {
             pane = pane.child(
                 div()
-                    .px(px(4. + 8. * f))
+                    .px(px(spacing::XS.as_f32() + spacing::S.as_f32() * f))
                     .pb(spacing::S)
                     .opacity(if footer_when_collapsed { 1. } else { f })
                     .child(footer),
@@ -1093,7 +1093,7 @@ impl RenderOnce for NavigationViewItem {
                 .relative()
                 .flex_none()
                 .h(px(height))
-                .px(px(4. + 4. * f))
+                .px(px(spacing::XS.as_f32() * (1. + f)))
                 .overflow_hidden()
                 .child(
                     div()
@@ -1106,14 +1106,19 @@ impl RenderOnce for NavigationViewItem {
                         .opacity(1. - f),
                 )
                 .child(
-                    div().size_full().flex().items_end().pt(px(10. * f)).child(
-                        div()
-                            .text_caption()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.text_muted)
-                            .opacity(f)
-                            .child(self.label),
-                    ),
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_end()
+                        .pt(spacing::M_NUDGE * f)
+                        .child(
+                            div()
+                                .text_caption()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.text_muted)
+                                .opacity(f)
+                                .child(self.label),
+                        ),
                 )
                 .into_any_element();
         }
@@ -1148,7 +1153,7 @@ impl RenderOnce for NavigationViewItem {
             });
 
         let compact_pl = ((self.compact_width.as_f32() - 8. - 16.) / 2.).max(0.);
-        let item_pl = compact_pl + (12. - compact_pl) * f;
+        let item_pl = compact_pl + (spacing::M.as_f32() - compact_pl) * f;
         let selected_bg = theme::blend(rgba(0x00000000), theme.wash_strong, selection);
         let mut item = ButtonBase::new(self.id)
             .accessibility_label(label.clone())

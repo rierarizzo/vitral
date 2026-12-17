@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, App, ClickEvent, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
-    Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, Window, div, point,
-    prelude::*, px,
+    Anchor, App, ClickEvent, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
+    Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, Stateful, Window,
+    div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -91,6 +91,82 @@ impl From<MenuFlyoutSeparator> for MenuFlyoutItem {
             on_click: None,
         }
     }
+}
+
+/// Shared menu surface used by `MenuFlyout` and `DropDownButton`.
+pub(crate) fn menu_surface(
+    id: impl Into<ElementId>,
+    width: Pixels,
+    max_height: Pixels,
+    theme: &Theme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Menu)
+        .w(width)
+        .max_h(max_height)
+        .flex()
+        .flex_col()
+        .px(spacing::XS)
+        .py(spacing::XXS)
+        .overflow_y_scroll()
+        .rounded(radius::OVERLAY)
+        .bg(theme.overlay)
+        .border_1()
+        .border_color(theme.line_strong)
+        .shadow(vec![theme::overlay_shadow(theme)])
+        .text_body()
+        .text_color(theme.text)
+        .on_mouse_down(MouseButton::Left, |_, _, cx| {
+            cx.stop_propagation();
+        })
+}
+
+/// Shared separator row for menu surfaces.
+pub(crate) fn menu_separator(theme: &Theme) -> Div {
+    div().h(px(1.)).mx(-spacing::XS).my(px(1.)).bg(theme.line)
+}
+
+/// Shared menu item row; callers attach their own click handler.
+pub(crate) fn menu_item_row(
+    id: ElementId,
+    item: &MenuFlyoutItem,
+    highlighted: bool,
+    theme: &Theme,
+) -> ButtonBase {
+    let hover = theme.wash;
+    let label = item
+        .label
+        .clone()
+        .unwrap_or_else(|| SharedString::new_static(""));
+    let mut row = ButtonBase::new(id)
+        .role(Role::MenuItem)
+        .accessibility_label(label.clone())
+        .disabled(item.disabled)
+        .focusable(false)
+        .tab_stop(false)
+        .when(highlighted, |row| row.bg(hover))
+        .my(spacing::XXS)
+        .h(metrics::CONTROL_HEIGHT)
+        .px(metrics::MENU_ITEM_PADDING_X)
+        .flex()
+        .items_center()
+        .gap(spacing::M)
+        .rounded(radius::CONTROL)
+        .text_color(if item.disabled {
+            theme.text_disabled
+        } else if item.danger {
+            theme.danger_text
+        } else {
+            theme.text
+        });
+    if !item.disabled {
+        row = row.cursor_pointer().hover(move |row| row.bg(hover));
+    }
+    if let Some(glyph) = item.icon.clone() {
+        row = row.child(FontIcon::new(glyph).size(px(16.)));
+    }
+    row.child(label)
 }
 
 struct MenuState {
@@ -234,24 +310,14 @@ impl RenderOnce for MenuFlyout {
         let scroll = state.read(cx).scroll.clone();
         let highlighted = state.read(cx).highlighted;
 
-        let max_height = window.bounds().size.height - px(16.);
-        let line = theme.line;
-        let hover = theme.wash;
+        let max_height = window.bounds().size.height - spacing::L;
         let state_for_keys = state.clone();
         let state_for_wheel = state.clone();
         let items_for_keys = items.clone();
         let dismiss_for_keys = on_dismiss.clone();
         let view_id = window.current_view();
 
-        let mut menu = div()
-            .id((id.clone(), "surface"))
-            .role(Role::Menu)
-            .w(width)
-            .max_h(max_height)
-            .flex()
-            .flex_col()
-            .p(spacing::XS)
-            .overflow_y_scroll()
+        let mut menu = menu_surface((id.clone(), "surface"), width, max_height, &theme)
             .track_scroll(&scroll)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = state_for_wheel.clone();
@@ -263,13 +329,6 @@ impl RenderOnce for MenuFlyout {
                     cx.notify(view_id);
                 }
             })
-            .rounded(radius::OVERLAY)
-            .bg(theme.overlay)
-            .border_1()
-            .border_color(theme.line_strong)
-            .shadow(vec![theme::overlay_shadow(&theme)])
-            .text_body()
-            .text_color(theme.text)
             .track_focus(&focus)
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let key = event.keystroke.key.as_str();
@@ -323,61 +382,35 @@ impl RenderOnce for MenuFlyout {
                     }
                     _ => {}
                 }
-            })
-            .on_mouse_down(MouseButton::Left, |_, _, cx| {
-                cx.stop_propagation();
             });
 
         for (ix, item) in items.into_iter().enumerate() {
-            let Some(label) = item.label else {
-                menu = menu.child(div().h(px(1.)).mx(spacing::S).my(spacing::XS).bg(line));
+            if item.label.is_none() {
+                menu = menu.child(menu_separator(&theme));
                 continue;
-            };
-            let danger = item.danger;
-            let disabled = item.disabled;
-            let icon = item.icon;
+            }
             let handler = item.on_click.clone();
             let dismiss = on_dismiss.clone();
             let row_state = state.clone();
-            let mut row = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
-                .role(Role::MenuItem)
-                .accessibility_label(label.clone())
-                .disabled(disabled)
-                .focusable(false)
-                .tab_stop(false)
-                .when(highlighted == Some(ix), |row| row.bg(hover))
-                .h(metrics::CONTROL_HEIGHT)
-                .px(spacing::S)
-                .flex()
-                .items_center()
-                .gap(spacing::S)
-                .rounded(radius::CONTROL)
-                .text_color(if disabled {
-                    theme.text_disabled
-                } else if danger {
-                    theme.danger_text
-                } else {
-                    theme.text
-                })
-                .when(!disabled, |row| {
-                    row.cursor_pointer()
-                        .hover(move |row| row.bg(hover))
-                        .on_click(move |event, window, cx| {
-                            if dismiss.is_some() || handler.is_some() {
-                                restore_menu_focus(&row_state, window, cx);
-                            }
-                            if let Some(dismiss) = &dismiss {
-                                dismiss(window, cx);
-                            }
-                            if let Some(handler) = &handler {
-                                handler(event, window, cx);
-                            }
-                        })
+            let mut row = menu_item_row(
+                ElementId::named_usize(format!("{id}-item"), ix),
+                &item,
+                highlighted == Some(ix),
+                &theme,
+            );
+            if !item.disabled {
+                row = row.on_click(move |event, window, cx| {
+                    if dismiss.is_some() || handler.is_some() {
+                        restore_menu_focus(&row_state, window, cx);
+                    }
+                    if let Some(dismiss) = &dismiss {
+                        dismiss(window, cx);
+                    }
+                    if let Some(handler) = &handler {
+                        handler(event, window, cx);
+                    }
                 });
-            if let Some(glyph) = icon {
-                row = row.child(FontIcon::new(glyph).size(px(14.)));
             }
-            row = row.child(label);
             menu = menu.child(row);
         }
 

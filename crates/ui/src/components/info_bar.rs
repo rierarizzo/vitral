@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::components::{FontIcon, IconButton};
+use crate::metrics;
 use crate::motion;
 use crate::radius;
 use crate::spacing;
@@ -137,8 +138,11 @@ impl RenderOnce for InfoBar {
             .w_full()
             .flex()
             .items_start()
-            .gap(spacing::M_NUDGE)
-            .p(spacing::M)
+            .gap(metrics::INFO_BAR_ICON_GAP)
+            .min_h(metrics::INFO_BAR_MIN_HEIGHT)
+            .px(spacing::L)
+            .pt(metrics::INFO_BAR_PADDING_TOP)
+            .pb(metrics::INFO_BAR_PADDING_BOTTOM)
             .rounded(radius::CONTROL)
             .border_1()
             .border_color(Rgba { a: 0.28, ..color })
@@ -147,7 +151,7 @@ impl RenderOnce for InfoBar {
             .child(
                 div()
                     .flex_none()
-                    .mt(px(1.))
+                    .mt(spacing::XXS)
                     .text_color(color)
                     .child(FontIcon::new(glyph).size(px(16.))),
             )

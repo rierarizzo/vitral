@@ -113,7 +113,11 @@ impl RenderOnce for TitleBar {
                     .flex()
                     .items_center()
                     .gap(spacing::S)
-                    .pl(if has_leading { px(6.) } else { px(12.) })
+                    .pl(if has_leading {
+                        spacing::S_NUDGE
+                    } else {
+                        spacing::M
+                    })
                     .pr(spacing::S)
                     .window_control_area(WindowControlArea::Drag)
                     .children(icon)

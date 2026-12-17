@@ -5,9 +5,10 @@ use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
-    ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window, div, prelude::*, px,
+    ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window, div, prelude::*,
 };
 
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
@@ -271,9 +272,9 @@ impl RenderOnce for ListView {
                 .aria_selected(is_selected)
                 .w_full()
                 .flex_none()
-                .px(spacing::M)
-                .py(spacing::S)
-                .min_h(px(40.))
+                .pl(spacing::L)
+                .pr(spacing::M)
+                .min_h(metrics::LIST_VIEW_ITEM_MIN_HEIGHT)
                 .rounded(radius::CONTROL)
                 .flex()
                 .items_center()

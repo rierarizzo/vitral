@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use crate::components::FontIcon;
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
@@ -112,7 +113,7 @@ impl RenderOnce for Expander {
                     .items_center()
                     .justify_center()
                     .opacity((1. - at).clamp(0., 1.))
-                    .child(FontIcon::new("\u{E70D}").size(px(10.))),
+                    .child(FontIcon::new("\u{E70D}").size(metrics::EXPANDER_CHEVRON_GLYPH)),
             )
             .child(
                 div()
@@ -122,7 +123,7 @@ impl RenderOnce for Expander {
                     .items_center()
                     .justify_center()
                     .opacity(at.clamp(0., 1.))
-                    .child(FontIcon::new("\u{E70E}").size(px(10.))),
+                    .child(FontIcon::new("\u{E70E}").size(metrics::EXPANDER_CHEVRON_GLYPH)),
             );
         let clickable = on_toggle.is_some();
         let mut toggle = ButtonBase::new(id.clone())
@@ -136,8 +137,8 @@ impl RenderOnce for Expander {
             .items_center()
             .justify_between()
             .gap(spacing::S)
-            .h(px(44.))
-            .px(spacing::M)
+            .h(metrics::EXPANDER_HEADER_HEIGHT)
+            .px(spacing::L)
             .rounded(radius::CONTROL)
             .text_body()
             .font_weight(FontWeight::SEMIBOLD)
@@ -169,8 +170,8 @@ impl RenderOnce for Expander {
             let height = state.read(cx).content_height * at;
             let measure_state = state.clone();
             let content = div()
-                .px(spacing::M)
-                .pb(spacing::M)
+                .px(spacing::L)
+                .pb(spacing::L)
                 .child(
                     div()
                         .opacity(at)
@@ -182,7 +183,7 @@ impl RenderOnce for Expander {
                     let Some(bounds) = bounds.first() else {
                         return;
                     };
-                    let measured = bounds.size.height.as_f32() + spacing::M.as_f32();
+                    let measured = bounds.size.height.as_f32() + spacing::L.as_f32();
                     let changed = measure_state.update(cx, |state, _| {
                         if (state.content_height - measured).abs() > 0.01 {
                             state.content_height = measured;

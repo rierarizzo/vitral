@@ -10,7 +10,7 @@ dependency for layout, styling or state.
 - `crates/ui/src/theme.rs`: semantic colors, fonts and the type scale.
 - `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp.
 - `crates/ui/src/radius.rs`: Windows 11 corner radii.
-- `crates/ui/src/metrics.rs`: WinUI control heights.
+- `crates/ui/src/metrics.rs`: WinUI 3 control and component metrics.
 - `crates/ui/src/motion.rs`: timings, easing and internal transition helper.
 - `crates/ui/src/scroll.rs`: smooth scrolling configuration and spring.
 - `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
@@ -36,6 +36,15 @@ attached-property system or VisualStateManager equivalent.
   not spacing tokens); negative offsets for overlapping badges are optical
   positioning. Component internals may keep a literal where geometry requires
   it, but new layout spacing goes through the ramp.
+- **WinUI 3 metrics**: component and primitive paddings, margins, gaps, row
+  heights and indicator insets must use WinUI 3's theme resource values as the
+  source of truth (for example `ButtonPadding` `11,5,11,6`,
+  `MenuFlyoutItemMargin` `4,2,4,2` and `MenuFlyoutItemThemePaddingNarrow`). Use
+  `spacing::*` for on-ramp values and named constants in `metrics.rs` for
+  off-ramp WinUI metrics, with the WinUI resource name documented next to each
+  constant. Translate values consistently across sibling controls; keep
+  literals only for one-off intrinsic geometry and never approximate a
+  control's spacing or let it drift from its WinUI metric.
 - **Components**: use an existing control instead of restyling a `div()`.
   Controlled controls take state from the app and report changes through
   callbacks with `cx.notify()`; entity-backed fields (`TextBox`, `ComboBox`,

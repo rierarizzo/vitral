@@ -8,6 +8,7 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::*,
 };
 
+use crate::metrics;
 use crate::radius;
 use crate::spacing;
 use crate::theme::{Theme, TypeScale};
@@ -116,14 +117,15 @@ impl RenderOnce for SettingsCard {
             .items_center()
             .flex_1()
             .min_w_0()
-            .gap(spacing::L)
+            .gap(spacing::XL)
             .children(icon.map(|icon| div().flex_none().child(icon)))
             .child(text);
 
         let mut card = div()
             .id(id)
             .role(Role::Group)
-            .p(spacing::XL)
+            .p(spacing::L)
+            .min_h(metrics::SETTINGS_CARD_MIN_HEIGHT)
             .rounded(radius::OVERLAY)
             .bg(theme.card)
             .border_1()

@@ -12,7 +12,6 @@ use crate::metrics;
 use crate::motion;
 use crate::primitives::ToggleButton as ToggleButtonBase;
 use crate::radius;
-use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
 
 /// What a toggle button runs when its state changes.
@@ -123,7 +122,7 @@ impl RenderOnce for ToggleButton {
             .items_center()
             .justify_center()
             .h(metrics::CONTROL_HEIGHT)
-            .px(spacing::M)
+            .px(metrics::BUTTON_PADDING_X)
             .rounded(radius::CONTROL)
             .border_1()
             .text_body()

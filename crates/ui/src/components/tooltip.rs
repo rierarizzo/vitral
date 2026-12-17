@@ -2,6 +2,7 @@
 
 use gpui::{Context, IntoElement, ParentElement, Render, SharedString, Window, div, prelude::*};
 
+use crate::metrics;
 use crate::radius;
 use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
@@ -22,8 +23,9 @@ impl Render for Tooltip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
         div()
-            .px(spacing::S)
-            .py(spacing::XS)
+            .px(metrics::TOOLTIP_PADDING_X)
+            .pt(spacing::S_NUDGE)
+            .pb(spacing::S)
             .rounded(radius::CONTROL)
             .bg(theme.overlay)
             .border_1()

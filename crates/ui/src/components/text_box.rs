@@ -26,11 +26,15 @@ use crate::spacing;
 use crate::theme::{self, Theme, TypeScale, UiFont};
 
 /// The field's horizontal padding; text starts at this x.
-const PADDING: f32 = 10.;
+const PADDING: Pixels = spacing::M_NUDGE;
+/// The leading icon glyph size.
+const ICON_SIZE: Pixels = px(16.);
+/// The gap between the leading icon and the text.
+const ICON_GAP: Pixels = spacing::S_NUDGE;
 /// The line height used by multiline fields.
 const LINE_HEIGHT: f32 = 20.;
 /// The top and bottom padding used by multiline fields.
-const MULTILINE_PAD: f32 = 8.;
+const MULTILINE_PAD: Pixels = spacing::S;
 /// How long the caret stays visible or hidden before switching.
 const CARET_BLINK_INTERVAL: Duration = Duration::from_millis(530);
 
@@ -175,7 +179,12 @@ impl TextBox {
     }
 
     fn content_left(&self) -> f32 {
-        PADDING + if self.leading_icon.is_some() { 22. } else { 0. }
+        PADDING.as_f32()
+            + if self.leading_icon.is_some() {
+                ICON_SIZE.as_f32() + ICON_GAP.as_f32()
+            } else {
+                0.
+            }
     }
 
     fn wrap_width(&self, _window: &Window) -> Pixels {
@@ -184,7 +193,7 @@ impl TextBox {
             .get()
             .map(|bounds| bounds.size.width)
             .unwrap_or(px(320.));
-        (width - px(self.content_left() + PADDING)).max(px(24.))
+        (width - px(self.content_left()) - PADDING).max(px(24.))
     }
 
     /// The caret position, which is the start of the range while reversed.
@@ -426,7 +435,7 @@ impl TextBox {
         let lines = self.wrapped_lines(window);
         let local_text = point(
             local.x - px(self.content_left()),
-            local.y - px(MULTILINE_PAD) + self.scroll_y,
+            local.y - MULTILINE_PAD + self.scroll_y,
         );
         Some(index_for_hard_point(&lines, local_text, px(LINE_HEIGHT)))
     }
@@ -491,13 +500,13 @@ impl Render for TextBox {
         if multiline {
             let lines = shape_hard_lines(&self.text, window, wrap_width, theme.text);
             let rows = total_rows(&lines);
-            let content_height = px(rows as f32 * LINE_HEIGHT + MULTILINE_PAD * 2.);
+            let content_height = px(rows as f32 * LINE_HEIGHT) + MULTILINE_PAD * 2.;
             field_height = match self.max_height {
                 Some(max) => self.height.max(content_height.min(max.max(self.height))),
                 None => self.height.max(content_height),
             };
             let (_, caret_y) = caret_in_lines(&lines, self.caret(), px(LINE_HEIGHT));
-            let viewport_height = (field_height - px(MULTILINE_PAD * 2.)).max(px(LINE_HEIGHT));
+            let viewport_height = (field_height - MULTILINE_PAD * 2.).max(px(LINE_HEIGHT));
             let max_scroll = (content_height - field_height).max(px(0.));
             self.scroll_y = vertical_scroll_offset(
                 caret_y,
@@ -525,7 +534,7 @@ impl Render for TextBox {
             .map(|line| line.x_for_index(self.text.len()))
             .unwrap_or(px(0.));
         if let Some(bounds) = self.bounds.get() {
-            let available = bounds.size.width - px(content_left + PADDING);
+            let available = bounds.size.width - px(content_left) - PADDING;
             self.scroll_x = scroll_offset(caret_x, line_width, available, self.scroll_x);
         }
         let scroll = self.scroll_x;
@@ -563,13 +572,13 @@ impl Render for TextBox {
             field
                 .h(field_height)
                 .pl(px(content_left))
-                .pr(px(PADDING))
-                .py(px(MULTILINE_PAD))
+                .pr(PADDING)
+                .py(MULTILINE_PAD)
         } else {
             field
                 .h(self.height)
                 .pl(px(content_left))
-                .pr(px(PADDING))
+                .pr(PADDING)
                 .flex()
                 .items_center()
         };
@@ -755,13 +764,13 @@ impl Render for TextBox {
             field = field.child(
                 div()
                     .absolute()
-                    .left(px(PADDING))
+                    .left(PADDING)
                     .top(px(0.))
                     .h(field_height)
                     .flex()
                     .items_center()
                     .text_color(theme.text_muted)
-                    .child(FontIcon::new(glyph).size(px(15.))),
+                    .child(FontIcon::new(glyph).size(ICON_SIZE)),
             );
         }
 
@@ -795,7 +804,7 @@ impl Render for TextBox {
                         let lines =
                             shape_hard_lines(&text_for_paint, window, wrap_width, text_color);
                         let origin_x = bounds.origin.x + px(content_left);
-                        let origin_y = bounds.origin.y + px(MULTILINE_PAD) - scroll_y;
+                        let origin_y = bounds.origin.y + MULTILINE_PAD - scroll_y;
                         if text_for_paint.is_empty() {
                             let placeholder_lines =
                                 shape_hard_lines(&placeholder, window, wrap_width, subtle_color);
@@ -882,9 +891,7 @@ impl Render for TextBox {
                         .flex_none()
                         .whitespace_nowrap()
                         .ml(px(-scroll.as_f32()))
-                        .when(empty, |text| {
-                            text.text_color(theme.text_subtle).ml(spacing::XXS)
-                        })
+                        .when(empty, |text| text.text_color(theme.text_subtle))
                         .child(text),
                 )
                 .when(show_caret, |row| {
@@ -1013,7 +1020,7 @@ impl EntityInputHandler for TextBox {
             let (x, y) = caret_in_lines(&lines, range_utf16.start, px(LINE_HEIGHT));
             let origin = point(
                 element_bounds.origin.x + px(self.content_left()) + x,
-                element_bounds.origin.y + px(MULTILINE_PAD) + y - self.scroll_y,
+                element_bounds.origin.y + MULTILINE_PAD + y - self.scroll_y,
             );
             return Some(Bounds::new(origin, size(px(1.), px(LINE_HEIGHT))));
         }

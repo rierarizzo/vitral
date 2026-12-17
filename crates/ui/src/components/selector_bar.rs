@@ -9,16 +9,13 @@ use gpui::{
 };
 
 use crate::components::selection_indicator::{
-    SelectionIndicatorAnimation, fade_amount, slide_rect,
+    INDICATOR_LENGTH, INDICATOR_THICKNESS, SelectionIndicatorAnimation, fade_amount, slide_rect,
 };
+use crate::metrics;
 use crate::motion;
 use crate::radius;
+use crate::spacing;
 use crate::theme::{self, Theme, TypeScale, UiFont};
-
-const TRACK_PADDING: f32 = 2.;
-const TRACK_GAP: f32 = 2.;
-const SEGMENT_PADDING: f32 = 12.;
-const SEGMENT_HEIGHT: f32 = 28.;
 
 /// What a segmented control runs when another segment is picked.
 pub type SelectorBarHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
@@ -174,10 +171,14 @@ impl RenderOnce for SelectorBar {
         } = self;
         let tabs = appearance == SelectorBarAppearance::Tabs;
         let slide = indicator_animation == SelectionIndicatorAnimation::Slide;
+        let track_padding = spacing::XXS.as_f32();
+        let track_gap = spacing::XXS.as_f32();
+        let segment_padding = spacing::M.as_f32();
+        let segment_height = metrics::CONTROL_HEIGHT.as_f32() - 2. * track_padding;
         let (item_padding, item_gap, track_padding, segment_height) = if tabs {
-            (12., 4., 0., 36.)
+            (spacing::M.as_f32(), spacing::XS.as_f32(), 0., 36.)
         } else {
-            (SEGMENT_PADDING, TRACK_GAP, TRACK_PADDING, SEGMENT_HEIGHT)
+            (segment_padding, track_gap, track_padding, segment_height)
         };
         let text_size = 14.;
         let count = items.len();
@@ -323,7 +324,7 @@ impl RenderOnce for SelectorBar {
                     .left(px(left))
                     .bottom(px(0.))
                     .w(px(width))
-                    .h(px(3.))
+                    .h(px(INDICATOR_THICKNESS))
                     .rounded(radius::PILL)
                     .bg(theme.accent)
             } else {
@@ -377,7 +378,11 @@ impl RenderOnce for SelectorBar {
                 .flex_none()
                 .w(px(segment_width))
                 .h(px(segment_height))
-                .rounded(if tabs { px(4.) } else { px(8.) })
+                .rounded(if tabs {
+                    radius::CONTROL
+                } else {
+                    radius::OVERLAY
+                })
                 .text_body()
                 .text_color(text_color)
                 .when(!is_selected, |segment| {
@@ -394,9 +399,9 @@ impl RenderOnce for SelectorBar {
                     div()
                         .absolute()
                         .bottom(px(0.))
-                        .left(px((segment_width - 16.) / 2.))
-                        .w(px(16.))
-                        .h(px(3.))
+                        .left(px((segment_width - INDICATOR_LENGTH) / 2.))
+                        .w(px(INDICATOR_LENGTH))
+                        .h(px(INDICATOR_THICKNESS))
                         .rounded(radius::PILL)
                         .bg(theme.accent)
                         .opacity(amount)
@@ -421,10 +426,9 @@ impl RenderOnce for SelectorBar {
     }
 }
 
-/// The underline under a tab: 16 px wide, centered in the item.
+/// The underline under a tab: as wide as the shared indicator, centered in the item.
 fn tab_indicator_rect(left: f32, width: f32) -> (f32, f32) {
-    let indicator = 16.;
-    (left + (width - indicator) / 2., indicator)
+    (left + (width - INDICATOR_LENGTH) / 2., INDICATOR_LENGTH)
 }
 
 /// The width of `text` at the selector's type scale and `weight`.

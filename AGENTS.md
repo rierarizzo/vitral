@@ -33,6 +33,16 @@ cargo run -p greenchat
   `vitral_ui::prelude::*`; build layout with GPUI flex primitives.
 - Read colors from `Theme::global(cx)`; use `spacing::*` tokens for layout
   spacing; never hard-code palette colors in apps.
+- Component and primitive spacing must match WinUI 3's theme metrics (paddings,
+  margins, gaps, row heights and indicator insets). Use the WinUI 3 XAML resource
+  values as the source of truth: `spacing::*` for values on the Fluent 2 ramp
+  (`NONE` through `XXXL`), and shared named constants in `metrics.rs` for
+  off-ramp WinUI component metrics (citing the WinUI resource name). Translate
+  values consistently across sibling controls
+  (Button/ToggleButton/HyperlinkButton/DropDownButton, ComboBox/MenuFlyout,
+  NavigationView indicators, etc.). Never approximate component spacing or leave
+  one control inconsistent with its shared metric; keep literals only for
+  one-off intrinsic geometry and check related controls when changing spacing.
 - Reuse existing components and primitives. Reusable behavior belongs in
   `crates/ui`; screen-specific composition belongs in the app.
 - Keep keyboard focus, Tab order, Enter/Space activation and accessible labels

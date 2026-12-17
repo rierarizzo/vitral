@@ -136,9 +136,9 @@ impl RenderOnce for Button {
             on_click,
             refine,
         } = self;
-        let (height, padding) = match size {
-            ButtonSize::Small => (metrics::COMPACT_CONTROL_HEIGHT, px(12.)),
-            ButtonSize::Regular => (metrics::CONTROL_HEIGHT, px(16.)),
+        let height = match size {
+            ButtonSize::Small => metrics::COMPACT_CONTROL_HEIGHT,
+            ButtonSize::Regular => metrics::CONTROL_HEIGHT,
         };
         let palette = ButtonPalette::new(&theme, variant, disabled);
         let m = Motion::from_app(cx);
@@ -161,7 +161,7 @@ impl RenderOnce for Button {
             .items_center()
             .justify_center()
             .h(height)
-            .px(padding)
+            .px(metrics::BUTTON_PADDING_X)
             .rounded(radius::CONTROL)
             .whitespace_nowrap()
             .text_body()

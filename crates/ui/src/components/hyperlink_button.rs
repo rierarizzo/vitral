@@ -5,13 +5,13 @@ use std::time::Instant;
 
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
-    SharedString, StyleRefinement, Styled, Window, prelude::*, px,
+    SharedString, StyleRefinement, Styled, Window, prelude::*,
 };
 
+use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
 use crate::radius;
-use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
 
 /// What a hyperlink button runs when pressed.
@@ -86,8 +86,8 @@ impl RenderOnce for HyperlinkButton {
             .flex()
             .flex_none()
             .items_center()
-            .h(px(24.))
-            .px(spacing::XS)
+            .h(metrics::CONTROL_HEIGHT)
+            .px(metrics::BUTTON_PADDING_X)
             .rounded(radius::CONTROL)
             .text_body()
             .font_weight(FontWeight::MEDIUM)

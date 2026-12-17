@@ -5,10 +5,11 @@ use std::time::Instant;
 
 use gpui::{
     Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
-    Window, anchored, deferred, div, point, prelude::*, px,
+    Window, anchored, deferred, div, point, prelude::*,
 };
 
 use crate::motion;
+use crate::spacing;
 
 /// A fading-out popup must not keep catching clicks after it closes.
 fn captures_pointer(open: bool) -> bool {
@@ -113,7 +114,7 @@ impl RenderOnce for Popup {
         let content = content.unwrap_or_else(|| div().into_any_element());
         let mut positioned = anchored()
             .anchor(anchor)
-            .offset(point(offset.x, offset.y + px((1. - opacity) * 4.)));
+            .offset(point(offset.x, offset.y + spacing::XS * (1. - opacity)));
         if let Some(at) = at {
             positioned = positioned.position(at);
         }
@@ -128,8 +129,13 @@ impl RenderOnce for Popup {
                 });
         }
         deferred(
-            anchored()
-                .child(overlay.child(positioned.snap_to_window_with_margin(px(8.)).child(content))),
+            anchored().child(
+                overlay.child(
+                    positioned
+                        .snap_to_window_with_margin(spacing::S)
+                        .child(content),
+                ),
+            ),
         )
         .with_priority(100)
         .into_any_element()

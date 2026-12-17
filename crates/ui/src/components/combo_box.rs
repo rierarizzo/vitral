@@ -33,7 +33,6 @@ const ROW_CENTER_INSET: Pixels = px(23.);
 const LIST_INSETS: Pixels = px(10.);
 const MAX_LIST_HEIGHT: Pixels = px(504.);
 const MAX_ROWS_ABOVE: usize = 7;
-const WINDOW_MARGIN: Pixels = px(8.);
 
 /// A button that opens a single-choice list.
 ///
@@ -498,14 +497,12 @@ fn dropdown_geometry(
     let max_rows = ((MAX_LIST_HEIGHT - LIST_INSETS).as_f32() / ROW_PITCH.as_f32()).floor() as usize;
     let combo_center = px(combo.origin.y.as_f32() + combo.size.height.as_f32() / 2.);
     let rows_above = center
-        .min(rows_that_fit(
-            combo_center - WINDOW_MARGIN - ROW_CENTER_INSET,
-        ))
+        .min(rows_that_fit(combo_center - spacing::S - ROW_CENTER_INSET))
         .min(MAX_ROWS_ABOVE)
         .min(max_rows.saturating_sub(1));
     let rows_below = (item_count - 1 - center)
         .min(rows_that_fit(
-            viewport_height - WINDOW_MARGIN - combo_center - ROW_CENTER_INSET,
+            viewport_height - spacing::S - combo_center - ROW_CENTER_INSET,
         ))
         .min(max_rows.saturating_sub(rows_above + 1));
     let first = center - rows_above;
