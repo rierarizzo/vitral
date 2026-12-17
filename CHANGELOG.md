@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.10] - 2026-12-17
+
+### Added
+
+- `Popup::attach`, `Flyout::target` and `MenuFlyout::target` for anchoring
+  overlays to element bounds instead of window points, with automatic side
+  flipping when the preferred side overflows.
+
+### Changed
+
+- `DropDownButton` menus anchor to the button bounds, like WinUI 3.
+- GreenChat and Gallery anchor info, emoji, menu and flyout triggers to their
+  trigger buttons; right-click context menus keep opening at the pointer.
+- GreenChat keeps dialogs, overlays and notices mounted so enter and exit
+  transitions animate; closed `InfoBar` instances no longer occupy layout.
+- `ContentDialog` matches WinUI 3 padding, title spacing and button width
+  metrics; `ListView` rows include vertical padding.
+- README documents the Blanket app and its run command.
+
 ## [0.1.0-alpha.9] - 2026-12-17
 
 ### Added
