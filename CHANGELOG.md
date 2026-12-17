@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.9] - 2026-12-17
+
+### Added
+
+- Shared sliding selection indicator for `NavigationView`, `ComboBox` and
+  `SelectorBar`, with reduced-motion support.
+- WinUI 3 component metric constants in `metrics` and a shared menu renderer
+  used by `MenuFlyout` and `DropDownButton`.
+
+### Changed
+
+- `ComboBox` opens over the control centered on the selected item with rows
+  above and below, freezes its position while closing, and keeps the selected
+  row aligned when the list scrolls.
+- Component and primitive spacing now matches WinUI 3 theme metrics across
+  buttons, menus, lists, `Tooltip`, `InfoBar`, `Expander`, `TextBox`,
+  `SettingsCard`, `SelectorBar`, `NavigationView` and `Popup`.
+- `Button`, `HyperlinkButton`, `ToggleButton` and `DropDownButton` share the
+  WinUI `ButtonPadding` horizontal inset; `HyperlinkButton` uses the 32 px
+  control height.
+- Added the WinUI 3 spacing rule to `AGENTS.md` and `docs/architecture.md`.
+
+### Removed
+
+- `ComboBox::anchor`; the popup always aligns with the control like WinUI 3.
+
 ## [0.1.0-alpha.8] - 2026-12-17
 
 ### Added
