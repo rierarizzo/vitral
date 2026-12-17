@@ -273,7 +273,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             selected_theme_index: 0,
-            selected_backdrop_index: 0,
+            selected_backdrop_index: 1,
             read_receipts_enabled: true,
         }
     }

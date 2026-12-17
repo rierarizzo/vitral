@@ -488,6 +488,7 @@ struct Gallery {
     controls_grid: Entity<ControlGrid>,
     theme_combo: Entity<ComboBox>,
     backdrop_combo: Entity<ComboBox>,
+    system_backdrop: WindowBackgroundAppearance,
     nav_open: bool,
     window_width: Pixels,
     theme_choice: usize,
@@ -509,6 +510,7 @@ struct Gallery {
     spin_value: f64,
     expander_open: bool,
     opacity: f32,
+    gain: f32,
     view: usize,
     name: Entity<TextBox>,
     search: Entity<TextBox>,
@@ -645,8 +647,8 @@ impl Gallery {
         let backdrop_combo = cx.new(|cx| {
             ComboBox::new(cx)
                 .label("Fondo de ventana")
-                .items(["Sólido", "Mica", "Mica Alt"])
-                .initial_selected(Some(0))
+                .items(["Usar ajuste del sistema", "Sólido", "Mica", "Mica Alt"])
+                .initial_selected(Some(1))
                 .width(px(236.))
                 .on_select(move |index, window, cx| {
                     let _ = backdrop_gallery.update(cx, |this, cx| {
@@ -688,6 +690,7 @@ impl Gallery {
         #[cfg(not(feature = "profiler"))]
         let initial_page = Page::Home;
 
+        let system_backdrop = backdrop::system_backdrop();
         let gallery = Self {
             page: initial_page,
             nav,
@@ -697,7 +700,8 @@ impl Gallery {
             window_width,
             theme_choice: 0,
             backdrop_combo,
-            backdrop_choice: 0,
+            backdrop_choice: 1,
+            system_backdrop,
             _window_bounds: window_bounds,
             _window_appearance: window_appearance,
             menu,
@@ -715,6 +719,7 @@ impl Gallery {
             spin_value: 12.,
             expander_open: true,
             opacity: 0.72,
+            gain: 0.35,
             view: 0,
             name,
             search,
@@ -782,107 +787,41 @@ impl Gallery {
         cx.notify();
     }
 
+    fn resolved_backdrop(&self) -> WindowBackgroundAppearance {
+        backdrop::BackdropChoice::from_index(self.backdrop_choice).appearance(self.system_backdrop)
+    }
+
     fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        backdrop::apply(
-            window,
-            backdrop_appearance(self.backdrop_choice),
-            Theme::global(cx).mode,
-        );
+        if backdrop::BackdropChoice::from_index(self.backdrop_choice).follows_system() {
+            self.system_backdrop = backdrop::system_backdrop();
+        }
+        backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
     fn settings_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let appearance = example(
-            theme,
+        let appearance = settings_section(
             "Apariencia",
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(spacing::L)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .gap(spacing::XXS)
-                        .child(
-                            div()
-                                .text_body()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Tema de la aplicación"),
-                        )
-                        .child(
-                            div()
-                                .text_caption()
-                                .text_color(theme.text_muted)
-                                .whitespace_normal()
-                                .child("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante."),
-                        ),
-                )
-                .child(self.theme_combo.clone()),
+            SettingsCard::new("settings-theme")
+                .title("Tema de la aplicación")
+                .description("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante.")
+                .control(self.theme_combo.clone()),
         );
-        let backdrop = example(
-            theme,
+        let backdrop = settings_section(
             "Fondo de ventana",
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(spacing::L)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .gap(spacing::XXS)
-                        .child(
-                            div()
-                                .text_body()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Mica"),
-                        )
-                        .child(
-                            div()
-                                .text_caption()
-                                .text_color(theme.text_muted)
-                                .whitespace_normal()
-                                .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
-                        ),
-                )
-                .child(self.backdrop_combo.clone()),
+            SettingsCard::new("settings-backdrop")
+                .title("Mica")
+                .description("«Usar ajuste del sistema» sigue la transparencia de Windows; Mica y Mica Alt requieren Windows 11 22H2 o posterior y desactivan ClearType.")
+                .control(self.backdrop_combo.clone()),
         );
-        let motion = example(
-            theme,
+        let motion = settings_section(
             "Movimiento",
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(spacing::L)
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .gap(spacing::XXS)
-                        .child(
-                            div()
-                                .text_body()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Animaciones y transiciones"),
-                        )
-                        .child(
-                            div()
-                                .text_caption()
-                                .text_color(theme.text_muted)
-                                .whitespace_normal()
-                                .child("Activa o reduce las animaciones de controles, menús y navegación."),
-                        ),
-                )
-                .child(
+            SettingsCard::new("settings-motion")
+                .title("Animaciones y transiciones")
+                .description("Activa o reduce las animaciones de controles, menús y navegación.")
+                .control(
                     ToggleSwitch::new("settings-animations")
                         .on(!cx.reduce_motion())
-                        .label("Animaciones y transiciones")
+                        .accessibility_label("Animaciones y transiciones")
                         .on_change(move |on, _, cx| {
                             cx.set_reduce_motion(!on);
                         }),
@@ -1257,6 +1196,7 @@ impl Gallery {
             .child(
                 Button::new("save", "Guardar")
                     .variant(ButtonVariant::Accent)
+                    .tooltip("Guardar cambios")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.clicks += 1;
                         cx.notify();
@@ -1393,8 +1333,56 @@ impl Gallery {
                     }),
             );
 
+        let gain_percent = (self.gain * 100.).round() as i32;
+        let styled_slider = div()
+            .flex()
+            .flex_col()
+            .gap(spacing::S_NUDGE)
+            .w_full()
+            .max_w(px(420.))
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .text_caption()
+                    .text_color(theme.text_muted)
+                    .child("Ganancia (paso 0.1)")
+                    .child(
+                        div()
+                            .text_color(theme.success)
+                            .child(format!("{gain_percent}%")),
+                    ),
+            )
+            .child(
+                Slider::new("gain", self.gain)
+                    .label("Ganancia")
+                    .step(0.1)
+                    .track_color(theme.line_strong)
+                    .fill_color(theme.success)
+                    .thumb_color(theme.overlay)
+                    .thumb_border_color(theme.success)
+                    .dot_color(theme.success)
+                    .on_change({
+                        let gallery = cx.entity();
+                        move |value, _, cx| {
+                            gallery.update(cx, |this, cx| {
+                                this.gain = value;
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
+
         div()
+            .flex()
+            .flex_col()
+            .gap(spacing::XXL)
             .child(example(theme, "Deslizador", slider))
+            .child(example(
+                theme,
+                "Colores y paso personalizados",
+                styled_slider,
+            ))
             .into_any_element()
     }
 
@@ -1417,10 +1405,15 @@ impl Gallery {
             .border_1()
             .border_color(theme.line_strong)
             .bg(theme.card)
-            .child(IconButton::new("textbox-attach", "\u{E723}", "Adjuntar").on_click(|_, _, _| {}))
+            .child(
+                IconButton::new("textbox-attach", "\u{E723}", "Adjuntar")
+                    .rounded(radius::PILL)
+                    .on_click(|_, _, _| {}),
+            )
             .child(div().flex_1().min_w_0().child(self.frameless.clone()))
             .child(
                 IconButton::new("textbox-emoji", "\u{E76E}", "Insertar emoji")
+                    .rounded(radius::PILL)
                     .on_click(|_, _, _| {}),
             );
 
@@ -1592,15 +1585,16 @@ impl Gallery {
 
     fn items_repeater_samples(&mut self, theme: &Theme) -> AnyElement {
         let layout = UniformGridLayout::new()
-            .min_item_width(px(128.))
+            .min_item_width(px(170.))
             .min_item_height(px(80.))
             .min_column_spacing(px(12.))
-            .min_row_spacing(px(12.))
-            .items_stretch(ItemsStretch::Fill);
+            .min_row_spacing(px(12.));
+        let columns = layout.columns_for_width(px(560.));
         let repeater = ItemsRepeater::new("gallery-repeater")
             .w(px(560.))
             .layout(layout)
-            .items((1..=4).map(|n| {
+            .columns(columns)
+            .items((1..=5).map(|n| {
                 div()
                     .size_full()
                     .flex()
@@ -1622,7 +1616,7 @@ impl Gallery {
                         div()
                             .text_caption()
                             .text_color(theme.text_muted)
-                            .child("UniformGridLayout"),
+                            .child(format!("{columns} columnas")),
                     )
             }));
         div()
@@ -1635,7 +1629,7 @@ impl Gallery {
                     .gap(spacing::M_NUDGE)
                     .child(repeater)
                     .child(div().text_caption().text_color(theme.text_muted).child(
-                        "ItemsRepeater coloca los hijos en filas con MinItemWidth y MinItemHeight.",
+                        "columns_for_width() calcula las columnas y columns() mantiene alineada la última fila.",
                     )),
             ))
             .into_any_element()
@@ -2294,11 +2288,31 @@ impl Gallery {
             .flex_wrap()
             .items_center()
             .gap(spacing::S)
-            .child(IconButton::new("icon-nav", "\u{E700}", "Navegación"))
-            .child(IconButton::new("icon-more", "\u{E712}", "Más opciones"))
-            .child(IconButton::new("icon-save", "\u{E74E}", "Guardar"))
-            .child(IconButton::new("icon-download", "\u{E896}", "Descargar"))
-            .child(IconButton::new("icon-disabled", "\u{E74E}", "Guardar").disabled(true));
+            .child(IconButton::new("icon-nav", "\u{E700}", "Navegación").tooltip("Navegación"))
+            .child(IconButton::new("icon-more", "\u{E712}", "Más opciones").tooltip("Más opciones"))
+            .child(
+                IconButton::new("icon-save", "\u{E74E}", "Guardar")
+                    .variant(ButtonVariant::Accent)
+                    .size(px(40.))
+                    .tooltip("Guardar"),
+            )
+            .child(
+                IconButton::new("icon-download", "\u{E896}", "Descargar")
+                    .variant(ButtonVariant::Standard)
+                    .size(px(40.))
+                    .tooltip("Descargar"),
+            )
+            .child(
+                IconButton::new("icon-delete", "\u{E74D}", "Eliminar")
+                    .variant(ButtonVariant::Danger)
+                    .size(px(40.))
+                    .tooltip("Eliminar"),
+            )
+            .child(
+                IconButton::new("icon-disabled", "\u{E74E}", "Guardar")
+                    .variant(ButtonVariant::Accent)
+                    .disabled(true),
+            );
 
         div()
             .child(example(theme, "Botones de icono", buttons))
@@ -2841,10 +2855,10 @@ impl Render for Gallery {
         #[cfg(feature = "profiler")]
         self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
-        let base = if self.backdrop_choice == 0 {
-            theme.background
-        } else {
-            theme.backdrop_base
+        let base = match self.resolved_backdrop() {
+            WindowBackgroundAppearance::MicaBackdrop
+            | WindowBackgroundAppearance::MicaAltBackdrop => theme.backdrop_base,
+            _ => theme.background,
         };
         let mut root = div()
             .relative()
@@ -3102,6 +3116,21 @@ fn section_title(title: &'static str) -> impl IntoElement {
         .child(title)
 }
 
+fn settings_section(title: &'static str, card: SettingsCard) -> impl IntoElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(spacing::S)
+        .w_full()
+        .child(
+            div()
+                .text_body()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .child(card)
+}
+
 fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> impl IntoElement {
     div()
         .flex()
@@ -3337,14 +3366,6 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
                 .border_color(theme.line),
         )
         .child(div().text_caption().child(label))
-}
-
-fn backdrop_appearance(index: usize) -> WindowBackgroundAppearance {
-    match index {
-        1 => WindowBackgroundAppearance::MicaBackdrop,
-        2 => WindowBackgroundAppearance::MicaAltBackdrop,
-        _ => WindowBackgroundAppearance::Opaque,
-    }
 }
 
 fn click_point(event: &ClickEvent) -> Point<Pixels> {

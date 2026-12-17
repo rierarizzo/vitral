@@ -272,6 +272,24 @@ impl ThemeBuilder {
         self
     }
 
+    /// Replaces the accent tokens from one color, deriving hover, pressed,
+    /// on-accent contrast and the signal line for both modes.
+    pub fn accent_color(mut self, accent: Rgba) -> Self {
+        apply_accent(&mut self.light, accent);
+        apply_accent(&mut self.dark, accent);
+        self
+    }
+
+    /// Uses the Windows accent color when available, deriving the rest of the
+    /// accent tokens. Leaves Vitral's defaults on other platforms or when the
+    /// system color cannot be read.
+    pub fn system_accent(self) -> Self {
+        match system_accent() {
+            Some(accent) => self.accent_color(accent),
+            None => self,
+        }
+    }
+
     pub fn build(self) -> ThemeSet {
         ThemeSet {
             light: self.light,
@@ -282,6 +300,48 @@ impl ThemeBuilder {
     /// Installs the pair and activates the mode matching Windows.
     pub fn apply(self, cx: &mut App) -> ThemeMode {
         self.build().apply(cx)
+    }
+}
+
+/// The Windows accent color, when the platform exposes it.
+///
+/// Reads `HKCU\Software\Microsoft\Windows\DWM\AccentColor`; returns `None`
+/// outside Windows or when the value is missing. Use [`ThemeBuilder::system_accent`]
+/// to opt a theme into it without changing Vitral's default copper accent.
+pub fn system_accent() -> Option<Rgba> {
+    read_system_accent()
+}
+
+fn read_system_accent() -> Option<Rgba> {
+    let data = crate::windows::read_dword("Software\\Microsoft\\Windows\\DWM", "AccentColor")?;
+    // The DWM value is 0xAABBGGRR (alpha, blue, green, red).
+    Some(Rgba {
+        r: (data & 0xff) as f32 / 255.,
+        g: ((data >> 8) & 0xff) as f32 / 255.,
+        b: ((data >> 16) & 0xff) as f32 / 255.,
+        a: 1.,
+    })
+}
+
+fn apply_accent(theme: &mut Theme, accent: Rgba) {
+    let accent = Rgba { a: 1., ..accent };
+    let base = match theme.mode {
+        ThemeMode::Light => accent,
+        ThemeMode::Dark => blend(accent, rgb(0xffffff), 0.28),
+    };
+    theme.accent = base;
+    theme.accent_hover = blend(base, rgb(0xffffff), 0.15);
+    theme.accent_pressed = blend(base, rgb(0x000000), 0.15);
+    theme.on_accent = readable_on(base);
+    theme.signal_line = Rgba { a: 0.6, ..base };
+}
+
+fn readable_on(accent: Rgba) -> Rgba {
+    let luminance = 0.2126 * accent.r + 0.7152 * accent.g + 0.0722 * accent.b;
+    if luminance > 0.55 {
+        rgb(0x1c2026)
+    } else {
+        rgb(0xffffff)
     }
 }
 
@@ -629,5 +689,33 @@ mod tests {
             ui_font_features().tag_value_list(),
             &[("tnum".to_owned(), 1)]
         );
+    }
+
+    #[test]
+    fn accent_color_derives_both_modes_and_contrast() {
+        let set = ThemeBuilder::new().accent_color(rgb(0x0078d4)).build();
+        assert_eq!(set.light().accent, rgb(0x0078d4));
+        assert_ne!(set.dark().accent, set.light().accent);
+        assert_ne!(set.light().accent_hover, set.light().accent);
+        assert_ne!(set.light().accent_pressed, set.light().accent);
+        assert_eq!(set.light().on_accent, rgb(0xffffff));
+        assert!((set.light().signal_line.a - 0.6).abs() < 1e-5);
+
+        let light_accent = ThemeBuilder::new().accent_color(rgb(0xffeb99)).build();
+        assert_eq!(light_accent.light().on_accent, rgb(0x1c2026));
+        assert_eq!(light_accent.dark().on_accent, rgb(0x1c2026));
+    }
+
+    #[test]
+    fn system_accent_is_opaque_when_available() {
+        let accent = system_accent();
+        #[cfg(target_os = "windows")]
+        let accent = Some(accent.expect("Windows exposes the DWM accent color"));
+        if let Some(accent) = accent {
+            assert_eq!(accent.a, 1.0);
+            for channel in [accent.r, accent.g, accent.b] {
+                assert!((0.0..=1.0).contains(&channel));
+            }
+        }
     }
 }

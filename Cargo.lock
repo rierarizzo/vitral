@@ -428,6 +428,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "blanket"
+version = "0.1.0-alpha.7"
+dependencies = [
+ "gpui",
+ "gpui_platform",
+ "vitral-ui",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

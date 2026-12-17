@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    App, ClickEvent, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Rgba, SharedString,
+    App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, SharedString,
     StyleRefinement, Styled, Window, prelude::*, px,
 };
 
@@ -60,6 +60,7 @@ pub struct Button {
     variant: ButtonVariant,
     size: ButtonSize,
     disabled: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
     refine: StyleRefinement,
 }
@@ -73,6 +74,7 @@ impl Button {
             variant: ButtonVariant::default(),
             size: ButtonSize::default(),
             disabled: false,
+            tooltip: None,
             on_click: None,
             refine: StyleRefinement::default(),
         }
@@ -96,6 +98,12 @@ impl Button {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Shows a text tooltip when the button is hovered.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -124,10 +132,15 @@ impl RenderOnce for Button {
             variant,
             size,
             disabled,
+            tooltip,
             on_click,
             refine,
         } = self;
-        let look = Look::new(&theme, variant, size, disabled);
+        let (height, padding) = match size {
+            ButtonSize::Small => (metrics::COMPACT_CONTROL_HEIGHT, px(12.)),
+            ButtonSize::Regular => (metrics::CONTROL_HEIGHT, px(16.)),
+        };
+        let palette = ButtonPalette::new(&theme, variant, disabled);
         let m = Motion::from_app(cx);
         let press_state =
             window.use_keyed_state((id.clone(), "button-press"), cx, |_, _| PressState::new());
@@ -147,41 +160,35 @@ impl RenderOnce for Button {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(look.height)
-            .px(look.padding)
+            .h(height)
+            .px(padding)
             .rounded(radius::CONTROL)
             .whitespace_nowrap()
             .text_body()
-            .text_color(look.text);
+            .text_color(palette.text);
         if let Some(icon) = icon {
             el = el
                 .gap(spacing::S_NUDGE)
                 .child(FontIcon::new(icon).size(px(16.)));
         }
+        if let Some(tooltip) = tooltip {
+            el = el.tooltip(tooltip);
+        }
         el = el.child(label);
 
-        el = match (variant, disabled) {
-            (ButtonVariant::Accent, false) => el.bg(theme.accent),
-            (ButtonVariant::Danger, false) => el.bg(theme.danger),
-            (ButtonVariant::Accent | ButtonVariant::Danger, true) => el.bg(theme.fill_disabled),
-            (ButtonVariant::Standard, true) => el
-                .bg(theme.fill_disabled)
-                .border_1()
-                .border_color(theme.line),
-            (ButtonVariant::Standard, false) => {
-                el.bg(theme.wash).border_1().border_color(theme.line_strong)
-            }
-            (ButtonVariant::DangerOutline, true) => el.border_1().border_color(theme.line),
-            (ButtonVariant::DangerOutline, false) => el.border_1().border_color(theme.danger_text),
-            (ButtonVariant::Subtle, _) => el,
-        };
+        if let Some(background) = palette.background {
+            el = el.bg(background);
+        }
+        if let Some(border) = palette.border {
+            el = el.border_1().border_color(border);
+        }
 
         if !disabled {
             el = el
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
-                .hover(move |style| style.bg(look.hover))
-                .active(move |style| style.bg(look.pressed))
+                .hover(move |style| style.bg(palette.hover_background))
+                .active(move |style| style.bg(palette.pressed_background))
                 .on_press_change(move |down, _window, cx| {
                     press_events.update(cx, |state, cx| {
                         let now = Instant::now();
@@ -213,50 +220,95 @@ impl RenderOnce for Button {
 }
 
 #[derive(Clone, Copy)]
-struct Look {
-    height: Pixels,
-    padding: Pixels,
-    text: Rgba,
-    hover: Rgba,
-    pressed: Rgba,
+pub(crate) struct ButtonPalette {
+    pub(crate) text: Rgba,
+    pub(crate) background: Option<Rgba>,
+    pub(crate) border: Option<Rgba>,
+    pub(crate) hover_background: Rgba,
+    pub(crate) pressed_background: Rgba,
 }
 
-impl Look {
-    fn new(theme: &Theme, variant: ButtonVariant, size: ButtonSize, disabled: bool) -> Self {
-        let (height, padding) = match size {
-            ButtonSize::Small => (metrics::COMPACT_CONTROL_HEIGHT, px(12.)),
-            ButtonSize::Regular => (metrics::CONTROL_HEIGHT, px(16.)),
-        };
+impl ButtonPalette {
+    pub(crate) fn new(theme: &Theme, variant: ButtonVariant, disabled: bool) -> Self {
+        if disabled {
+            let (background, border) = match variant {
+                ButtonVariant::Accent | ButtonVariant::Danger => (Some(theme.fill_disabled), None),
+                ButtonVariant::Standard => (Some(theme.fill_disabled), Some(theme.line)),
+                ButtonVariant::Subtle => (None, None),
+                ButtonVariant::DangerOutline => (None, Some(theme.line)),
+            };
+            return Self {
+                text: theme.text_disabled,
+                background,
+                border,
+                hover_background: theme.wash,
+                pressed_background: theme.wash,
+            };
+        }
 
-        let (text, hover, pressed) = match (variant, disabled) {
-            (_, true) => (theme.text_disabled, theme.wash, theme.wash),
-            (ButtonVariant::Accent, false) => {
-                (theme.on_accent, theme.accent_hover, theme.accent_pressed)
-            }
-            (ButtonVariant::Danger, false) => {
-                (theme.on_danger, theme.danger_hover, theme.danger_pressed)
-            }
-            (ButtonVariant::Standard, false) => (theme.text, theme.wash, theme.wash_strong),
-            (ButtonVariant::Subtle, false) => (theme.text_muted, theme.wash, theme.wash_strong),
-            (ButtonVariant::DangerOutline, false) => (
-                theme.danger_text,
-                Rgba {
+        match variant {
+            ButtonVariant::Accent => Self {
+                text: theme.on_accent,
+                background: Some(theme.accent),
+                border: None,
+                hover_background: theme.accent_hover,
+                pressed_background: theme.accent_pressed,
+            },
+            ButtonVariant::Danger => Self {
+                text: theme.on_danger,
+                background: Some(theme.danger),
+                border: None,
+                hover_background: theme.danger_hover,
+                pressed_background: theme.danger_pressed,
+            },
+            ButtonVariant::Standard => Self {
+                text: theme.text,
+                background: Some(theme.wash),
+                border: Some(theme.line_strong),
+                hover_background: theme.wash,
+                pressed_background: theme.wash_strong,
+            },
+            ButtonVariant::Subtle => Self {
+                text: theme.text_muted,
+                background: None,
+                border: None,
+                hover_background: theme.wash,
+                pressed_background: theme.wash_strong,
+            },
+            ButtonVariant::DangerOutline => Self {
+                text: theme.danger_text,
+                background: None,
+                border: Some(theme.danger_text),
+                hover_background: Rgba {
                     a: 0.10,
                     ..theme.danger_text
                 },
-                Rgba {
+                pressed_background: Rgba {
                     a: 0.16,
                     ..theme.danger_text
                 },
-            ),
-        };
-
-        Self {
-            height,
-            padding,
-            text,
-            hover,
-            pressed,
+            },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn button_keeps_its_tooltip() {
+        let button = Button::new("save", "Save").tooltip("Save file");
+        assert_eq!(button.tooltip, Some(SharedString::new_static("Save file")));
+    }
+
+    #[test]
+    fn standard_palette_matches_across_button_types() {
+        let theme = Theme::light();
+        let standard = ButtonPalette::new(&theme, ButtonVariant::Standard, false);
+        assert_eq!(standard.background, Some(theme.wash));
+        assert_eq!(standard.hover_background, theme.wash);
+        assert_eq!(standard.pressed_background, theme.wash_strong);
+        assert_eq!(standard.border, Some(theme.line_strong));
     }
 }

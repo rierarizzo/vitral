@@ -37,6 +37,7 @@ pub struct ToggleSwitch {
     id: ElementId,
     on: bool,
     label: Option<SharedString>,
+    accessibility_label: Option<SharedString>,
     disabled: bool,
     on_change: Option<ToggleSwitchHandler>,
     refine: StyleRefinement,
@@ -49,6 +50,7 @@ impl ToggleSwitch {
             id: id.into(),
             on: false,
             label: None,
+            accessibility_label: None,
             disabled: false,
             on_change: None,
             refine: StyleRefinement::default(),
@@ -63,6 +65,13 @@ impl ToggleSwitch {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// Sets the accessible name without drawing visible text. When omitted, the
+    /// accessible name falls back to the visible [`label`](Self::label).
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -90,6 +99,7 @@ impl RenderOnce for ToggleSwitch {
             id,
             on,
             label,
+            accessibility_label,
             disabled,
             on_change,
             refine,
@@ -156,8 +166,8 @@ impl RenderOnce for ToggleSwitch {
             } else {
                 theme.text
             });
-        if let Some(label) = label.clone() {
-            row = row.accessibility_label(label);
+        if let Some(name) = accessible_name(label.as_ref(), accessibility_label) {
+            row = row.accessibility_label(name);
         }
         row = row.children(label).child(track);
 
@@ -175,6 +185,13 @@ impl RenderOnce for ToggleSwitch {
         row.style().refine(&refine);
         row
     }
+}
+
+fn accessible_name(
+    label: Option<&SharedString>,
+    accessibility_label: Option<SharedString>,
+) -> Option<SharedString> {
+    accessibility_label.or_else(|| label.cloned())
 }
 
 /// The track's fill for a state.
@@ -213,6 +230,27 @@ mod tests {
     fn new_switch_is_off_and_on_sets_the_state() {
         assert!(!ToggleSwitch::new("switch").on);
         assert!(ToggleSwitch::new("switch").on(true).on);
+    }
+
+    #[test]
+    fn an_explicit_accessibility_label_wins_over_the_visible_label() {
+        let label = SharedString::new_static("Animations");
+        let explicit = SharedString::new_static("Toggle animations");
+        assert_eq!(
+            accessible_name(Some(&label), Some(explicit)),
+            Some(SharedString::new_static("Toggle animations"))
+        );
+        assert_eq!(
+            accessible_name(Some(&label), None),
+            Some(SharedString::new_static("Animations"))
+        );
+        assert_eq!(accessible_name(None, None), None);
+
+        let switch = ToggleSwitch::new("animations").accessibility_label("Toggle animations");
+        assert_eq!(
+            switch.accessibility_label,
+            Some(SharedString::new_static("Toggle animations"))
+        );
     }
 
     #[test]

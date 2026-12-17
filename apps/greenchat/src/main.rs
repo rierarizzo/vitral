@@ -116,6 +116,7 @@ struct GreenChat {
     composer: Entity<TextBox>,
     theme_combo: Entity<ComboBox>,
     backdrop_combo: Entity<ComboBox>,
+    system_backdrop: WindowBackgroundAppearance,
     composer_text: String,
     notice: Option<Notice>,
     notice_token: u64,
@@ -187,7 +188,7 @@ impl GreenChat {
             let greenchat = greenchat.clone();
             ComboBox::new(cx)
                 .label("Fondo de ventana")
-                .items(["Sólido", "Mica", "Mica Alt"])
+                .items(["Usar ajuste del sistema", "Sólido", "Mica", "Mica Alt"])
                 .initial_selected(Some(model.settings.selected_backdrop_index))
                 .width(px(236.))
                 .on_select(move |index, window, cx| {
@@ -206,6 +207,7 @@ impl GreenChat {
                     this.sync_backdrop(window, cx);
                 }
             });
+        let system_backdrop = backdrop::system_backdrop();
         Self {
             model,
             page: Page::Chats,
@@ -214,6 +216,7 @@ impl GreenChat {
             composer,
             theme_combo,
             backdrop_combo,
+            system_backdrop,
             composer_text: String::new(),
             notice: None,
             notice_token: 0,
@@ -249,12 +252,18 @@ impl GreenChat {
         cx.notify();
     }
 
+    fn resolved_backdrop(&self) -> WindowBackgroundAppearance {
+        backdrop::BackdropChoice::from_index(self.model.settings.selected_backdrop_index)
+            .appearance(self.system_backdrop)
+    }
+
     fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        backdrop::apply(
-            window,
-            backdrop_appearance(self.model.settings.selected_backdrop_index),
-            Theme::global(cx).mode,
-        );
+        if backdrop::BackdropChoice::from_index(self.model.settings.selected_backdrop_index)
+            .follows_system()
+        {
+            self.system_backdrop = backdrop::system_backdrop();
+        }
+        backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
     fn go_page(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -475,10 +484,10 @@ impl Render for GreenChat {
             Page::Archived => self.render_archived(&theme, &colors, cx),
             Page::Settings => self.render_settings(&theme, &colors, cx),
         };
-        let base = if self.model.settings.selected_backdrop_index == 0 {
-            theme.background
-        } else {
-            theme.backdrop_base
+        let base = match self.resolved_backdrop() {
+            WindowBackgroundAppearance::MicaBackdrop
+            | WindowBackgroundAppearance::MicaAltBackdrop => theme.backdrop_base,
+            _ => theme.background,
         };
         let main_bg = match self.page {
             Page::Chats => colors.conversation_bg,
@@ -1128,6 +1137,7 @@ impl GreenChat {
             )
             .child(
                 IconButton::new("open-settings", "\u{E713}", "Abrir ajustes")
+                    .tooltip("Abrir ajustes")
                     .on_click(cx.listener(|this, _, _, cx| this.go_page(Page::Settings, cx))),
             );
 
@@ -1276,6 +1286,7 @@ impl GreenChat {
                     .gap(spacing::XXS)
                     .child(
                         IconButton::new("chat-voice-call", "\u{E717}", "Llamada de voz")
+                            .tooltip("Llamada de voz")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let name = this
                                     .model
@@ -1291,6 +1302,7 @@ impl GreenChat {
                     )
                     .child(
                         IconButton::new("chat-video-call", "\u{E714}", "Videollamada")
+                            .tooltip("Videollamada")
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let name = this
                                     .model
@@ -1306,6 +1318,7 @@ impl GreenChat {
                     )
                     .child(
                         IconButton::new("chat-info", "\u{E946}", "Información del chat")
+                            .tooltip("Información del chat")
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 let at = click_point(event);
                                 this.overlay = Some(Overlay::Info(at));
@@ -1314,6 +1327,7 @@ impl GreenChat {
                     )
                     .child(
                         IconButton::new("chat-more", "\u{E712}", "Más opciones")
+                            .tooltip("Más opciones")
                             .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
                                 let at = click_point(event);
                                 this.overlay = Some(Overlay::Menu(MenuKind::Conversation, at));
@@ -1413,11 +1427,15 @@ impl GreenChat {
             .bg(colors.composer_bg)
             .child(
                 IconButton::new("composer-attach", "\u{E723}", "Adjuntar")
+                    .tooltip("Adjuntar")
+                    .rounded(radius::PILL)
                     .on_click(attach_at_handler),
             )
             .child(div().flex_1().min_w_0().child(self.composer.clone()))
             .child(
                 IconButton::new("composer-emoji", "\u{E76E}", "Insertar emoji")
+                    .tooltip("Insertar emoji")
+                    .rounded(radius::PILL)
                     .on_click(emoji_handler),
             );
         let composer_row = div()
@@ -1848,6 +1866,7 @@ impl GreenChat {
                         .gap(spacing::XXS)
                         .child(
                             IconButton::new(ElementId::Name(format!("{row_id}-voice").into()), "\u{E717}", format!("Llamar a {}", call.name))
+                                .tooltip(format!("Llamar a {}", call.name))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.show_notice(
                                         "Modo demo",
@@ -1858,6 +1877,7 @@ impl GreenChat {
                         )
                         .child(
                             IconButton::new(ElementId::Name(format!("{row_id}-video").into()), "\u{E714}", format!("Videollamar a {}", call.name))
+                                .tooltip(format!("Videollamar a {}", call.name))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.show_notice(
                                         "Modo demo",
@@ -2457,103 +2477,31 @@ impl GreenChat {
                     .child("Cuenta de ejemplo"),
             );
 
-        let appearance = card(&theme)
-            .p(spacing::XL)
+        let appearance = div()
+            .flex()
+            .flex_col()
+            .gap(spacing::S)
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(spacing::L)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap(spacing::XXS)
-                            .child(
-                                div()
-                                    .text_body()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Tema de la aplicación"),
-                            )
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .text_color(theme.text_muted)
-                                    .whitespace_normal()
-                                    .child("Elige entre seguir a Windows, el tema claro o el oscuro. El cambio se aplica al instante."),
-                            ),
-                    )
-                    .child(self.theme_combo.clone()),
+                SettingsCard::new("setting-theme")
+                    .title("Tema de la aplicación")
+                    .description("Elige entre seguir a Windows, el tema claro o el oscuro. El cambio se aplica al instante.")
+                    .control(self.theme_combo.clone()),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(spacing::L)
-                    .mt(spacing::L)
-                    .pt(spacing::L)
-                    .border_t_1()
-                    .border_color(theme.line)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap(spacing::XXS)
-                            .child(
-                                div()
-                                    .text_body()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Fondo de ventana"),
-                            )
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .text_color(theme.text_muted)
-                                    .whitespace_normal()
-                                    .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
-                            ),
-                    )
-                    .child(self.backdrop_combo.clone()),
+                SettingsCard::new("setting-backdrop")
+                    .title("Fondo de ventana")
+                    .description("Sigue la transparencia de Windows; Mica requiere Windows 11 22H2+.")
+                    .control(self.backdrop_combo.clone()),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(spacing::L)
-                    .mt(spacing::L)
-                    .pt(spacing::L)
-                    .border_t_1()
-                    .border_color(theme.line)
-                    .child(
+                SettingsCard::new("setting-accent")
+                    .title("Jade de GreenChat")
+                    .description("El acento de la app: botones, selección, interruptores e insignias comparten este color.")
+                    .icon(
                         div()
-                            .flex_none()
                             .size(px(36.))
                             .rounded(radius::PILL)
                             .bg(theme.accent),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap(spacing::XXS)
-                            .child(
-                                div()
-                                    .text_body()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Jade de GreenChat"),
-                            )
-                            .child(
-                                div()
-                                    .text_caption()
-                                    .text_color(theme.text_muted)
-                                    .whitespace_normal()
-                                    .child("El acento de la app: botones, selección, interruptores e insignias comparten este color."),
-                            ),
                     ),
             );
 
@@ -2573,6 +2521,7 @@ impl GreenChat {
                         .flex()
                         .flex_col()
                         .flex_1()
+                        .min_w_0()
                         .gap(spacing::XXS)
                         .child(
                             div()
@@ -2620,33 +2569,10 @@ impl GreenChat {
                     .child("Las preferencias se aplican solo durante esta sesión de demostración."),
             );
 
-        let demo_data = card(&theme)
-            .p(spacing::XL)
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(spacing::L)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .gap(spacing::XXS)
-                    .child(
-                        div()
-                            .text_body()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Volver a las conversaciones iniciales"),
-                    )
-                    .child(
-                        div()
-                            .text_caption()
-                            .text_color(theme.text_muted)
-                            .whitespace_normal()
-                            .child("Restablece chats, mensajes, filtros y archivados. No cambia el tema ni estas preferencias."),
-                    ),
-            )
-            .child(
+        let demo_data = SettingsCard::new("setting-reset")
+            .title("Volver a las conversaciones iniciales")
+            .description("Restablece chats, mensajes, filtros y archivados. No cambia el tema ni estas preferencias.")
+            .control(
                 Button::new("reset-demo", "Restablecer chats de ejemplo")
                     .on_click(cx.listener(|this, _, _, cx| this.reset_demo(cx))),
             );
@@ -2781,14 +2707,6 @@ impl GreenChat {
                     .child(about),
             );
         self.render_page_scroll(&theme, cx, content)
-    }
-}
-
-fn backdrop_appearance(index: usize) -> WindowBackgroundAppearance {
-    match index {
-        1 => WindowBackgroundAppearance::MicaBackdrop,
-        2 => WindowBackgroundAppearance::MicaAltBackdrop,
-        _ => WindowBackgroundAppearance::Opaque,
     }
 }
 

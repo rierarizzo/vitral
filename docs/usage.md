@@ -43,7 +43,21 @@ combo.update(cx, |combo, cx| combo.set_selected(Some(0), cx));
 
 Builder order relative to `.items(...)` does not matter. The items list is fixed
 after the view is built. `IconButton` requires its accessible label in the
-constructor: `IconButton::new("save", glyph, "Save")`.
+constructor: `IconButton::new("save", glyph, "Save")`. It accepts the same
+variants as `Button`, an explicit square `size()`, and a text `tooltip()`;
+`Button` also accepts `tooltip()`:
+
+```rust
+IconButton::new("play", "\u{E768}", "Play")
+    .variant(ButtonVariant::Accent)
+    .size(px(40.))
+    .tooltip("Play")
+```
+
+When a control has no visible label, set its accessible name separately instead
+of drawing one: `ToggleSwitch::new("sound").accessibility_label("Turn sound on or off")`.
+`Slider` color overrides and `step()` are optional; the Vitral theme and 0.01
+step are the defaults.
 
 ## Selection
 
@@ -81,6 +95,22 @@ Reusable behavior primitives live in `vitral_ui::primitives` (`ButtonBase`,
 `ToggleButton`, `RangeBase`, `Popup`) and back the controls in
 `vitral_ui::components`. Theme tokens live in `crates/ui/src/theme.rs`.
 
+## Settings cards
+
+`SettingsCard` packages Vitral's settings-row pattern: a card with a title,
+description, optional leading icon and a trailing control. It keeps the text
+column flexible and wrapped while the control keeps its width, matching the
+Windows Community Toolkit `SettingsCard` pattern without copying it. Use
+`stacked(true)` when the app's own breakpoint switches to a narrow layout:
+
+```rust
+SettingsCard::new("window-backdrop")
+    .title("Window background")
+    .description("Follow Windows transparency settings, or choose a material.")
+    .control(self.backdrop_combo.clone())
+    .stacked(compact);
+```
+
 ## Themes
 
 Customize light and dark together from Vitral's defaults; any token you leave
@@ -101,10 +131,33 @@ them without discarding them. Changes refresh open windows. If the app offers a
 System option, observe window appearance (`cx.observe_window_appearance`) and
 call `theme::set_mode` with the matching mode while System is selected.
 
+Two opt-in accent helpers derive hover, pressed, on-accent contrast and the
+signal line from one color. `accent_color()` uses an explicit color in both
+modes (lightening it in dark mode); `system_accent()` reads the Windows accent
+from `HKCU\Software\Microsoft\Windows\DWM\AccentColor` and leaves Vitral's
+default copper palette when the value is unavailable or off Windows:
+
+```rust
+use vitral_ui::gpui::rgb;
+use vitral_ui::theme::ThemeBuilder;
+
+ThemeBuilder::new().system_accent().apply(cx);
+ThemeBuilder::new().accent_color(rgb(0x0078d4)).apply(cx);
+```
+
+`theme::system_accent()` returns the raw `Option<Rgba>` when an app wants to
+apply its own contrast or persistence rules. The accent is read when the theme
+is built or reapplied; an app that follows the system accent should reapply the
+theme when the setting changes or when it starts, rather than polling Windows.
+
 ## Window backdrop (Mica)
 
 Mica and Mica Alt are opt-in. Leave the default opaque window unless you want
-the system backdrop:
+the system backdrop. `backdrop::system_backdrop()` picks Mica when Windows 11
+22H2 or later has transparency effects enabled and opaque otherwise;
+`backdrop::supports_mica()` exposes the same check for custom fallbacks.
+`backdrop::BackdropChoice` centralizes the `System / Solid / Mica / Mica Alt`
+settings options and maps a ComboBox index to a `WindowBackgroundAppearance`:
 
 - Paint the root with `theme.backdrop_base` instead of `theme.background` while a
   Mica backdrop is active. `surface` is transparent and `layer`/`card` are alpha,
@@ -195,6 +248,22 @@ The ramp and its usage follow [Fluent 2 Layout](https://fluent2.microsoft.design
 and Windows' [content layout and spacing](https://learn.microsoft.com/en-us/windows/apps/design/basics/content-basics)
 guidance: 16 px from a surface edge to text, 12 px between content areas and
 8 px between a control and its header.
+
+`ItemsRepeater` wraps items with `UniformGridLayout`. For equal columns, compute
+the count from the available content width and opt into the grid path; the last
+row keeps the same column width:
+
+```rust
+let layout = UniformGridLayout::new()
+    .min_item_width(px(260.))
+    .min_row_spacing(px(16.))
+    .min_column_spacing(px(16.));
+let columns = layout.columns_for_width(available_width);
+ItemsRepeater::new("sound-grid")
+    .layout(layout)
+    .columns(columns)
+    .items(cards);
+```
 
 ## Typography
 
@@ -290,3 +359,58 @@ vitral_ui::scroll::set_config(cx, vitral_ui::scroll::ScrollConfig {
     duration: std::time::Duration::from_millis(240),
 });
 ```
+
+## Known limitations
+
+These limits were found while replicating WinUI apps (especially Blanket) and
+are intentional trade-offs of the GPUI implementation:
+
+- **System theme**: Vitral has `ThemeMode::Light` and `ThemeMode::Dark`, not a
+  `System` mode. Apps offer a System choice, observe
+  `cx.observe_window_appearance`, and call `theme::set_mode`. High contrast
+  themes are not implemented.
+- **System accent**: `theme::system_accent()` is Windows-only and reads the
+  base `HKCU\Software\Microsoft\Windows\DWM\AccentColor` value. It is read
+  when a theme is built or reapplied, not watched live; an app that follows the
+  system accent should reapply on its setting change or on startup. Light/dark
+  and hover/pressed variants are derived by blending rather than read from
+  WinUI's full `AccentPalette`. Off Windows it returns `None`, and the fallback
+  is the app's choice.
+- **Backdrop**: `backdrop::system_backdrop()` checks Windows 11 22H2+ and the
+  `EnableTransparency` registry value at call time and falls back to opaque;
+  it does not react live if transparency is toggled while the app is open.
+  GPUI exposes Mica and Mica Alt but not `DesktopAcrylicBackdrop`, and Mica
+  requires Windows 11 22H2+. The ClearType trade-off and the requirement to
+  paint the root with `theme.backdrop_base` remain. Non-Windows platforms ignore
+  backdrops.
+- **System integration scope**: the Windows helpers use raw FFI and do not
+  listen to `WM_SETTINGCHANGE`, `WM_DWMCOLORIZATIONCOLORCHANGED` or
+  `UISettings.ColorValuesChanged`. Window/taskbar icons are not exposed by
+  GPUI.
+- **ItemsRepeater / UniformGridLayout**: GPUI grid templates have no
+  `auto-fit`/`minmax` equivalent, so `.columns(n)` needs an explicit column
+  count from `UniformGridLayout::columns_for_width(available)`. The legacy flex
+  path with `ItemsStretch::Fill` can widen cells in a partial last row; use
+  `.columns(...)` for equal columns. `ItemsJustification`,
+  `MaximumRowsOrColumns` and `Orientation` are not implemented.
+- **Slider**: horizontal only; no tick marks, orientation or thumb tooltip.
+  `step()` sets keyboard movement and pointer snapping. Color overrides cover
+  track/fill/thumb/border/dot only.
+- **ToggleSwitch**: only a visible `label()` and a separate
+  `accessibility_label()`; WinUI's `Header`, `OnContent` and `OffContent` are
+  not implemented.
+- **Tooltip**: text-only through GPUI's tooltip hook; no custom placement or
+  delay API, and buttons accept one tooltip text.
+- **Buttons and cards**: `IconButton` keeps a fixed 16 px glyph and requires a
+  FontIcon glyph; arbitrary content buttons use GPUI composition. WinUI has no
+  `Card` control; Vitral's `Card` includes its own surface styling and top
+  shine, while raw WinUI-style border cards are composed with `div()`.
+- **Access keys**: `AccessKey`/mnemonics are not implemented; use app-level key
+  handlers for shortcuts.
+- **Settings**: option lists, labels, persistence and workspace defaults are
+  app-owned. Vitral only supplies system helpers and controls.
+- **SettingsCard**: inspired by the Windows Community Toolkit pattern, not a
+  WinUI core control. It supports title, description, icon, trailing control and
+  explicit `stacked()`; automatic container-width stacking needs an app
+  breakpoint because GPUI does not expose container measurement here.
+  `SettingsExpander` and clickable cards are not implemented.

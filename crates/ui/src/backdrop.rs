@@ -7,6 +7,68 @@ use gpui::{Window, WindowBackgroundAppearance};
 
 use crate::theme::ThemeMode;
 
+/// Whether Windows can show Mica: Windows 11 22H2 or later with transparency
+/// effects enabled.
+pub fn supports_mica() -> bool {
+    crate::windows::build_number() >= 22621
+        && crate::windows::read_dword(
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+            "EnableTransparency",
+        )
+        .unwrap_or(1)
+            != 0
+}
+
+/// The backdrop Windows itself would choose: Mica when available, otherwise
+/// opaque.
+pub fn system_backdrop() -> WindowBackgroundAppearance {
+    choose_system_backdrop(supports_mica())
+}
+
+fn choose_system_backdrop(supported: bool) -> WindowBackgroundAppearance {
+    if supported {
+        WindowBackgroundAppearance::MicaBackdrop
+    } else {
+        WindowBackgroundAppearance::Opaque
+    }
+}
+
+/// A window-backdrop option apps can expose in their settings UI.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BackdropChoice {
+    /// Let Windows choose: Mica when available, otherwise opaque.
+    #[default]
+    System,
+    Solid,
+    Mica,
+    MicaAlt,
+}
+
+impl BackdropChoice {
+    /// The fixed option order used by settings combos.
+    pub const ALL: [Self; 4] = [Self::System, Self::Solid, Self::Mica, Self::MicaAlt];
+
+    /// Maps a settings ComboBox index to a choice; invalid indices use System.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL.get(index).copied().unwrap_or_default()
+    }
+
+    /// Resolves this choice against the system fallback.
+    pub fn appearance(self, system: WindowBackgroundAppearance) -> WindowBackgroundAppearance {
+        match self {
+            Self::System => system,
+            Self::Solid => WindowBackgroundAppearance::Opaque,
+            Self::Mica => WindowBackgroundAppearance::MicaBackdrop,
+            Self::MicaAlt => WindowBackgroundAppearance::MicaAltBackdrop,
+        }
+    }
+
+    /// Whether this choice should be re-evaluated from Windows settings.
+    pub fn follows_system(self) -> bool {
+        matches!(self, Self::System)
+    }
+}
+
 /// Applies the window backdrop and, on Windows, tells DWM whether the window frame
 /// and Mica tint are light or dark. Call it when the window opens and again after
 /// changing the theme or the backdrop, so a forced Light/Dark theme does not clash
@@ -50,5 +112,46 @@ fn set_dark_frame(window: &Window, dark: bool) {
             (&raw const dark).cast(),
             std::mem::size_of::<i32>() as u32,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_backdrop_uses_mica_only_when_supported() {
+        assert_eq!(
+            choose_system_backdrop(true),
+            WindowBackgroundAppearance::MicaBackdrop
+        );
+        assert_eq!(
+            choose_system_backdrop(false),
+            WindowBackgroundAppearance::Opaque
+        );
+    }
+
+    #[test]
+    fn backdrop_choices_map_indices_and_appearances() {
+        let system = WindowBackgroundAppearance::MicaBackdrop;
+        assert_eq!(BackdropChoice::from_index(0), BackdropChoice::System);
+        assert_eq!(
+            BackdropChoice::from_index(1).appearance(system),
+            WindowBackgroundAppearance::Opaque
+        );
+        assert_eq!(
+            BackdropChoice::from_index(2).appearance(system),
+            WindowBackgroundAppearance::MicaBackdrop
+        );
+        assert_eq!(
+            BackdropChoice::from_index(3).appearance(system),
+            WindowBackgroundAppearance::MicaAltBackdrop
+        );
+        assert_eq!(
+            BackdropChoice::from_index(99).appearance(system),
+            WindowBackgroundAppearance::MicaBackdrop
+        );
+        assert!(BackdropChoice::System.follows_system());
+        assert!(!BackdropChoice::Solid.follows_system());
     }
 }

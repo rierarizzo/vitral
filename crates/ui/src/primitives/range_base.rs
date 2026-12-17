@@ -20,6 +20,7 @@ thread_local! {
 const KNOB: f32 = 18.;
 const TRACK: f32 = 4.;
 const DOT: f32 = 10.;
+const DEFAULT_STEP: f32 = 0.01;
 
 struct RangeState {
     transition: motion::Transition,
@@ -36,6 +37,7 @@ pub struct RangeBase {
     disabled: bool,
     accessibility_label: Option<gpui::SharedString>,
     on_change: Option<RangeBaseHandler>,
+    step: f32,
     track_color: Rgba,
     fill_color: Rgba,
     thumb_color: Rgba,
@@ -53,6 +55,7 @@ impl RangeBase {
             disabled: false,
             accessibility_label: None,
             on_change: None,
+            step: DEFAULT_STEP,
             track_color: Rgba::default(),
             fill_color: Rgba::default(),
             thumb_color: Rgba::default(),
@@ -75,6 +78,15 @@ impl RangeBase {
 
     pub fn on_change(mut self, handler: impl Fn(f32, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(handler));
+        self
+    }
+
+    /// Sets the keyboard increment and the pointer snapping interval. Ignored when not
+    /// finite or not positive.
+    pub fn step(mut self, step: f32) -> Self {
+        if step.is_finite() && step > 0. {
+            self.step = step;
+        }
         self
     }
 
@@ -147,6 +159,7 @@ impl RenderOnce for RangeBase {
         let disabled = self.disabled;
         let on_change = self.on_change;
         let key_handler = on_change.clone();
+        let step = self.step;
         let track_color = self.track_color;
         let fill_color = self.fill_color;
         let thumb_color = self.thumb_color;
@@ -159,7 +172,7 @@ impl RenderOnce for RangeBase {
             .aria_numeric_value(value as f64)
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(1.)
-            .aria_numeric_value_step(0.01)
+            .aria_numeric_value_step(step as f64)
             .w_full()
             .h(metrics::CONTROL_HEIGHT);
         if let Some(label) = self.accessibility_label {
@@ -173,7 +186,7 @@ impl RenderOnce for RangeBase {
                 .focusable()
                 .tab_stop(true)
                 .on_key_down(move |event, window, cx| {
-                    let Some(next) = slide_value(&event.keystroke.key, value) else {
+                    let Some(next) = slide_value(&event.keystroke.key, value, step) else {
                         return;
                     };
                     cx.stop_propagation();
@@ -228,7 +241,7 @@ impl RenderOnce for RangeBase {
                         return;
                     }
 
-                    let at = move |x: Pixels| ((x - left) / width).clamp(0., 1.);
+                    let at = move |x: Pixels| snap(((x - left) / width).clamp(0., 1.), step);
 
                     let drag_id = id.clone();
                     let down = on_change.clone();
@@ -299,14 +312,19 @@ impl RenderOnce for RangeBase {
 }
 
 /// The value a range key moves to, or None for other keys.
-fn slide_value(key: &str, value: f32) -> Option<f32> {
+fn slide_value(key: &str, value: f32, step: f32) -> Option<f32> {
     Some(match key {
-        "left" | "down" => (value - 0.01).clamp(0., 1.),
-        "right" | "up" => (value + 0.01).clamp(0., 1.),
+        "left" | "down" => (value - step).clamp(0., 1.),
+        "right" | "up" => (value + step).clamp(0., 1.),
         "home" => 0.,
         "end" => 1.,
         _ => return None,
     })
+}
+
+/// Snaps a normalized value to the nearest step.
+fn snap(value: f32, step: f32) -> f32 {
+    ((value / step).round() * step).clamp(0., 1.)
 }
 
 #[cfg(test)]
@@ -315,12 +333,27 @@ mod tests {
 
     #[test]
     fn keys_move_the_range_and_stop_at_the_ends() {
-        assert!((slide_value("right", 0.5).unwrap() - 0.51).abs() < 1e-5);
-        assert_eq!(slide_value("left", 0.0), Some(0.0));
-        assert_eq!(slide_value("right", 0.995), Some(1.0));
-        assert_eq!(slide_value("home", 0.7), Some(0.0));
-        assert_eq!(slide_value("end", 0.2), Some(1.0));
-        assert_eq!(slide_value("a", 0.5), None);
+        assert!((slide_value("right", 0.5, 0.01).unwrap() - 0.51).abs() < 1e-5);
+        assert_eq!(slide_value("left", 0.0, 0.01), Some(0.0));
+        assert_eq!(slide_value("right", 0.995, 0.01), Some(1.0));
+        assert_eq!(slide_value("home", 0.7, 0.01), Some(0.0));
+        assert_eq!(slide_value("end", 0.2, 0.01), Some(1.0));
+        assert_eq!(slide_value("a", 0.5, 0.01), None);
+        assert!((slide_value("right", 0.5, 0.1).unwrap() - 0.6).abs() < 1e-5);
+        assert!((slide_value("right", 0.35, 0.1).unwrap() - 0.45).abs() < 1e-5);
+        assert!((slide_value("left", 0.35, 0.1).unwrap() - 0.25).abs() < 1e-5);
+    }
+
+    #[test]
+    fn values_snap_to_the_step_and_invalid_steps_are_ignored() {
+        assert!((snap(0.54, 0.1) - 0.5).abs() < 1e-5);
+        assert!((snap(0.56, 0.1) - 0.6).abs() < 1e-5);
+        assert_eq!(RangeBase::new("step", 0.5).step(0.25).step, 0.25);
+        assert_eq!(RangeBase::new("step", 0.5).step(0.).step, DEFAULT_STEP);
+        assert_eq!(
+            RangeBase::new("step", 0.5).step(f32::NAN).step,
+            DEFAULT_STEP
+        );
     }
 
     #[test]

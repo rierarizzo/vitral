@@ -18,6 +18,7 @@ pub struct ButtonBase {
     role: Role,
     disabled: bool,
     accessibility_label: Option<SharedString>,
+    tooltip: Option<SharedString>,
     selected: Option<bool>,
     toggled: Option<bool>,
     expanded: Option<bool>,
@@ -40,6 +41,7 @@ impl ButtonBase {
             role: Role::Button,
             disabled: false,
             accessibility_label: None,
+            tooltip: None,
             selected: None,
             toggled: None,
             expanded: None,
@@ -68,6 +70,12 @@ impl ButtonBase {
 
     pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
         self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Shows a text tooltip when the control is hovered.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -154,6 +162,12 @@ impl RenderOnce for ButtonBase {
         let mut el = div().id(self.id).role(self.role);
         if let Some(label) = self.accessibility_label {
             el = el.aria_label(label);
+        }
+        if let Some(text) = self.tooltip {
+            el = el.tooltip(move |_, cx| {
+                cx.new(|_| crate::components::Tooltip::new(text.clone()))
+                    .into()
+            });
         }
         if let Some(selected) = self.selected {
             el = el.aria_selected(selected);

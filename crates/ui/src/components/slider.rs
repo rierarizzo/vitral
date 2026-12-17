@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ElementId, IntoElement, RenderOnce, SharedString, StyleRefinement, Styled, Window,
+    App, ElementId, IntoElement, RenderOnce, Rgba, SharedString, StyleRefinement, Styled, Window,
     prelude::*,
 };
 
@@ -20,6 +20,12 @@ pub struct Slider {
     value: f32,
     label: Option<SharedString>,
     on_change: Option<SlideHandler>,
+    track_color: Option<Rgba>,
+    fill_color: Option<Rgba>,
+    thumb_color: Option<Rgba>,
+    thumb_border_color: Option<Rgba>,
+    dot_color: Option<Rgba>,
+    step: Option<f32>,
     refine: StyleRefinement,
 }
 
@@ -30,6 +36,12 @@ impl Slider {
             value,
             label: None,
             on_change: None,
+            track_color: None,
+            fill_color: None,
+            thumb_color: None,
+            thumb_border_color: None,
+            dot_color: None,
+            step: None,
             refine: StyleRefinement::default(),
         }
     }
@@ -44,6 +56,42 @@ impl Slider {
         self.on_change = Some(Rc::new(handler));
         self
     }
+
+    /// Overrides the unfilled track color.
+    pub fn track_color(mut self, color: Rgba) -> Self {
+        self.track_color = Some(color);
+        self
+    }
+
+    /// Overrides the filled part of the track.
+    pub fn fill_color(mut self, color: Rgba) -> Self {
+        self.fill_color = Some(color);
+        self
+    }
+
+    /// Overrides the thumb fill.
+    pub fn thumb_color(mut self, color: Rgba) -> Self {
+        self.thumb_color = Some(color);
+        self
+    }
+
+    /// Overrides the thumb border.
+    pub fn thumb_border_color(mut self, color: Rgba) -> Self {
+        self.thumb_border_color = Some(color);
+        self
+    }
+
+    /// Overrides the dot drawn in the middle of the thumb.
+    pub fn dot_color(mut self, color: Rgba) -> Self {
+        self.dot_color = Some(color);
+        self
+    }
+
+    /// Sets the keyboard increment and pointer snapping interval (default 0.01).
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = Some(step);
+        self
+    }
 }
 
 impl Styled for Slider {
@@ -56,19 +104,49 @@ impl RenderOnce for Slider {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
         let mut el = RangeBase::new(self.id, self.value)
-            .track_color(theme.wash_strong)
-            .fill_color(theme.accent)
-            .thumb_color(theme.overlay)
-            .thumb_border_color(theme.line_strong)
-            .dot_color(theme.accent)
+            .track_color(self.track_color.unwrap_or(theme.wash_strong))
+            .fill_color(self.fill_color.unwrap_or(theme.accent))
+            .thumb_color(self.thumb_color.unwrap_or(theme.overlay))
+            .thumb_border_color(self.thumb_border_color.unwrap_or(theme.line_strong))
+            .dot_color(self.dot_color.unwrap_or(theme.accent))
             .focus_ring(theme::focus_ring(&theme));
         if let Some(label) = self.label {
             el = el.accessibility_label(label);
+        }
+        if let Some(step) = self.step {
+            el = el.step(step);
         }
         if let Some(handler) = self.on_change {
             el = el.on_change(move |value, window, cx| handler(value, window, cx));
         }
         el.style().refine(&self.refine);
         el
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::rgb;
+
+    #[test]
+    fn slider_overrides_keep_their_values_and_default_to_the_theme() {
+        let slider = Slider::new("volume", 0.5);
+        assert!(slider.track_color.is_none());
+        assert!(slider.step.is_none());
+
+        let slider = Slider::new("volume", 0.5)
+            .track_color(rgb(0x111111))
+            .fill_color(rgb(0x222222))
+            .thumb_color(rgb(0x333333))
+            .thumb_border_color(rgb(0x444444))
+            .dot_color(rgb(0x555555))
+            .step(0.1);
+        assert_eq!(slider.track_color, Some(rgb(0x111111)));
+        assert_eq!(slider.fill_color, Some(rgb(0x222222)));
+        assert_eq!(slider.thumb_color, Some(rgb(0x333333)));
+        assert_eq!(slider.thumb_border_color, Some(rgb(0x444444)));
+        assert_eq!(slider.dot_color, Some(rgb(0x555555)));
+        assert_eq!(slider.step, Some(0.1));
     }
 }

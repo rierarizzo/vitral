@@ -15,6 +15,8 @@ pub mod scroll;
 pub mod spacing;
 pub mod theme;
 
+mod windows;
+
 /// Installs Vitral's global theme and wires Tab / Shift-Tab to focus traversal.
 /// Call once, before opening a window.
 pub fn init(cx: &mut gpui::App) {
@@ -58,8 +60,8 @@ pub mod prelude {
         MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneDisplayMode,
         PaneTogglePlacement, PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton,
         ScrollViewer, SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance,
-        SelectorBarItem, Slider, SpinButton, TextBox, TitleBar, ToggleButton, ToggleSwitch,
-        UniformGridLayout,
+        SelectorBarItem, SettingsCard, Slider, SpinButton, TextBox, TitleBar, ToggleButton,
+        ToggleSwitch, Tooltip, UniformGridLayout,
     };
     pub use crate::metrics;
     pub use crate::motion::MotionConfig;

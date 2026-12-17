@@ -4,11 +4,12 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    App, ClickEvent, ElementId, IntoElement, ParentElement, RenderOnce, SharedString,
+    App, ClickEvent, ElementId, IntoElement, Length, ParentElement, RenderOnce, SharedString,
     StyleRefinement, Styled, Window, prelude::*, px,
 };
 
-use crate::components::FontIcon;
+use crate::components::button::ButtonPalette;
+use crate::components::{ButtonVariant, FontIcon};
 use crate::metrics;
 use crate::motion::{self, Motion, PressState};
 use crate::primitives::ButtonBase;
@@ -20,10 +21,14 @@ const PRESSED_SCALE: f32 = 0.96;
 /// What an icon button runs when pressed.
 pub type IconHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
-/// A 32 px square icon button.
+/// A square icon button, 32 px by default. `label` is the accessible name read by
+/// screen readers.
 ///
 /// ```ignore
 /// IconButton::new("save", "\u{E74E}", "Save")
+///     .variant(ButtonVariant::Accent)
+///     .size(px(40.))
+///     .tooltip("Save")
 ///     .on_click(cx.listener(|this, _, _, cx| { ... }));
 /// ```
 #[derive(IntoElement)]
@@ -31,7 +36,10 @@ pub struct IconButton {
     id: ElementId,
     glyph: SharedString,
     label: SharedString,
+    variant: ButtonVariant,
+    size: Length,
     disabled: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<IconHandler>,
     refine: StyleRefinement,
 }
@@ -48,14 +56,35 @@ impl IconButton {
             id: id.into(),
             glyph: glyph.into(),
             label: label.into(),
+            variant: ButtonVariant::Subtle,
+            size: metrics::CONTROL_HEIGHT.into(),
             disabled: false,
+            tooltip: None,
             on_click: None,
             refine: StyleRefinement::default(),
         }
     }
 
+    /// Uses the same fill and foreground palette as [`crate::components::Button`].
+    pub fn variant(mut self, variant: ButtonVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Sets the square button size. The glyph stays 16 px.
+    pub fn size(mut self, size: impl Into<Length>) -> Self {
+        self.size = size.into();
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Shows a text tooltip when the button is hovered.
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
         self
     }
 
@@ -81,7 +110,10 @@ impl RenderOnce for IconButton {
             id,
             glyph,
             label,
+            variant,
+            size,
             disabled,
+            tooltip,
             on_click,
             refine,
         } = self;
@@ -98,9 +130,8 @@ impl RenderOnce for IconButton {
         let scale = 1. - (1. - PRESSED_SCALE) * amount;
         let press_events = press_state.clone();
         let press_keyboard = press_state;
-        let hover = theme.wash;
-        let pressed = theme.wash_strong;
-        // Squeeze the glyph, not the button: the button keeps its 32 px so
+        let palette = ButtonPalette::new(&theme, variant, disabled);
+        // Squeeze the glyph, not the button: the button keeps its footprint so
         // the title beside it never moves and the focus handle stays put.
         let icon = FontIcon::new(glyph)
             .size(px(16. * scale))
@@ -111,25 +142,30 @@ impl RenderOnce for IconButton {
             .disabled(disabled)
             .focusable(clickable)
             .tab_stop(clickable)
-            .size(metrics::CONTROL_HEIGHT)
+            .size(size)
             .flex_none()
             .flex()
             .items_center()
             .justify_center()
             .rounded(radius::CONTROL)
-            .text_color(if disabled {
-                theme.text_disabled
-            } else {
-                theme.text_muted
-            });
+            .text_color(palette.text);
+        if let Some(background) = palette.background {
+            button = button.bg(background);
+        }
+        if let Some(border) = palette.border {
+            button = button.border_1().border_color(border);
+        }
+        if let Some(tooltip) = tooltip {
+            button = button.tooltip(tooltip);
+        }
         button = button.child(icon);
 
         if clickable {
             button = button
                 .focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                 .cursor_pointer()
-                .hover(move |button| button.bg(hover).text_color(theme.text))
-                .active(move |button| button.bg(pressed))
+                .hover(move |style| style.bg(palette.hover_background))
+                .active(move |style| style.bg(palette.pressed_background))
                 .on_press_change(move |down, _window, cx| {
                     press_events.update(cx, |state, cx| {
                         let now = Instant::now();
@@ -171,6 +207,28 @@ mod tests {
     fn icon_button_keeps_its_accessible_label() {
         let button = IconButton::new("save", "\u{E74E}", "Guardar");
         assert_eq!(button.label, SharedString::new_static("Guardar"));
+    }
+
+    #[test]
+    fn icon_button_defaults_to_subtle_and_accepts_variants_size_and_tooltip() {
+        let default = IconButton::new("save", "\u{E74E}", "Save");
+        assert_eq!(default.variant, ButtonVariant::Subtle);
+        assert_eq!(default.size, Length::from(metrics::CONTROL_HEIGHT));
+
+        let button = IconButton::new("play", "\u{E768}", "Play")
+            .variant(ButtonVariant::Accent)
+            .size(px(40.))
+            .tooltip("Play");
+        assert_eq!(button.variant, ButtonVariant::Accent);
+        assert_eq!(button.size, Length::from(px(40.)));
+        assert_eq!(button.tooltip, Some(SharedString::new_static("Play")));
+
+        let theme = Theme::light();
+        let accent = ButtonPalette::new(&theme, ButtonVariant::Accent, false);
+        assert_eq!(accent.background, Some(theme.accent));
+        assert_eq!(accent.text, theme.on_accent);
+        let disabled = ButtonPalette::new(&theme, ButtonVariant::Accent, true);
+        assert_eq!(disabled.background, Some(theme.fill_disabled));
     }
 
     #[test]

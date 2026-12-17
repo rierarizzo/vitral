@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `SettingsCard`, a Vitral settings-row component inspired by the Windows
+  Community Toolkit pattern, with title, description, icon, trailing control
+  and explicit `stacked()` layout.
+- `Tooltip` and `.tooltip()` on `ButtonBase`, `Button` and `IconButton`.
+- `Slider` color overrides and `step()` / `RangeBase::step()` keyboard and
+  pointer snapping; `ToggleSwitch::accessibility_label()`.
+- `IconButton` variants (`ButtonVariant`) and `Length`-based sizing.
+- `ItemsRepeater::columns()` with equal-width GPUI grid columns, plus
+  `UniformGridLayout::columns_for_width()` and `item_width()`.
+- `theme::system_accent()`, `ThemeBuilder::accent_color()` and
+  `ThemeBuilder::system_accent()` for opt-in Windows accent colors.
+- `backdrop::supports_mica()`, `backdrop::system_backdrop()` and
+  `backdrop::BackdropChoice` for system-aware Mica settings.
+- Blanket UI replica in `apps/blanket` with sounds grid, system theme, Mica and
+  accent settings.
+- `docs/usage.md` known limitations and Windows FFI helpers in `windows.rs`.
+
+### Changed
+
+- `Button` and `IconButton` share one `ButtonVariant` palette.
+- Gallery and GreenChat use `SettingsCard`, tooltips, system backdrop options
+  and the new Slider/IconButton APIs; Blanket uses `SettingsCard` throughout.
+
 ## [0.1.0-alpha.7] - 2026-12-17
 
 ### Added

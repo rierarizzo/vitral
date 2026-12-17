@@ -1,0 +1,16 @@
+[package]
+name = "blanket"
+description = "Blanket UI replica built with Vitral UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+vitral-ui.workspace = true
+
+[lints]
+workspace = true

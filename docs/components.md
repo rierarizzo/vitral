@@ -5,26 +5,27 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 
 | | |
 | --- | --- |
-| `Button` | Accent, standard, subtle, danger, danger outline; regular (32 px, default) or small (24 px compact). |
+| `Button` | Accent, standard, subtle, danger, danger outline; regular (32 px, default) or small (24 px compact); `tooltip()` shows a text tooltip. |
 | `CheckBox` | Labeled check box with disabled state. |
 | `RadioButton` | Labeled radio option with animated selection dot. |
-| `ToggleSwitch` | Labeled toggle with disabled state. |
+| `ToggleSwitch` | Labeled toggle with disabled state; `accessibility_label()` sets a separate accessible name for an icon-only or unlabeled switch. |
 | `ToggleButton` | Button that keeps a checked state. |
 | `HyperlinkButton` | Inline text link with focus and press feedback. |
-| `Slider` | Horizontal slider; `label()` sets its accessible name. |
+| `Slider` | Horizontal slider; `label()` sets its accessible name, `track_color()` / `fill_color()` / `thumb_color()` / `thumb_border_color()` / `dot_color()` override the theme, and `step()` sets the keyboard increment and pointer snapping (default 0.01). |
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
 | `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
 | `ComboBox` | Entity-backed drop-down single-choice list with keyboard navigation and an animated chevron; `initial_selected()`, `selected()` and `set_selected()`. |
 | `ListView` | Vertical list with item rows, animated selection, selection modes and item click handling; selection is positional. |
 | `GridView` | Wrapping grid of selectable tiles with animated selection; selection is positional and shares `ListViewSelectionMode` with `ListView`. |
-| `ItemsRepeater` | Repeated children with a `UniformGridLayout`. |
+| `ItemsRepeater` | Repeated children with a `UniformGridLayout`; `columns()` uses equal-width columns and `columns_for_width()` / `item_width()` compute the layout from available width. |
 | `ScrollViewer` | Smooth scrolling viewport, optionally wrapping an app `ScrollHandle`. |
 | `SelectorBar` | Segmented selector with a sliding liquid thumb, or WinUI tabs via `appearance(SelectorBarAppearance::Tabs)`; items can be strings or `SelectorBarItem`s; selection uses `Slide` or `Fade` via `indicator_animation`. |
 | `PipsPager` | Compact page dots with an animated active pip. |
 | `BreadcrumbBar` | Trail of links to the current location with a short trail transition when it changes. |
 | `Expander` | Collapsible section with an animated chevron and height/opacity reveal. |
 | `Card` | Raised surface with title, description and content. |
+| `SettingsCard` | Vitral settings row inspired by the Windows Community Toolkit pattern: title, description, optional `icon()` and trailing `control()`, with `stacked()` for narrow layouts; wraps text inside the card and keeps the control fixed. |
 | `InfoBadge` | Neutral, accent, success and danger labels. |
 | `InfoBar` | Informational, success, warning and error banners. |
 | `ProgressBar` | Determinate or indeterminate accent progress bar. |
@@ -39,7 +40,8 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`. |
 | `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
-| `IconButton` | 32 px icon-only button; requires an accessible label in `new`. |
+| `Tooltip` | Text bubble for custom GPUI tooltip builders; buttons use `.tooltip("...")` directly. |
+| `IconButton` | Icon-only button, 32 px by default; `variant()`, `size()` and `tooltip()` configure it; requires an accessible label in `new`. |
 | `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }`. It uses

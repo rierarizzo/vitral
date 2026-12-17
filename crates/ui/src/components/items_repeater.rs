@@ -65,6 +65,24 @@ impl UniformGridLayout {
         self.items_stretch = stretch;
         self
     }
+
+    /// The number of columns that fit in `available` without going below
+    /// [`min_item_width`](Self::min_item_width), including column spacing.
+    pub fn columns_for_width(self, available: Pixels) -> usize {
+        let width = available.as_f32().max(0.);
+        let gap = self.min_column_spacing.as_f32();
+        let minimum = self.min_item_width.as_f32().max(1.);
+        (((width + gap) / (minimum + gap)).floor() as usize).max(1)
+    }
+
+    /// The uniform cell width for `columns` in `available`, including gaps. The
+    /// result is never narrower than [`min_item_width`](Self::min_item_width).
+    pub fn item_width(self, available: Pixels, columns: usize) -> Pixels {
+        let columns = columns.max(1) as f32;
+        let gap = self.min_column_spacing.as_f32();
+        let width = (available.as_f32() - gap * (columns - 1.)).max(0.) / columns;
+        px(width.max(self.min_item_width.as_f32()))
+    }
 }
 
 /// Repeats arbitrary children in a wrapping layout.
@@ -72,6 +90,7 @@ impl UniformGridLayout {
 pub struct ItemsRepeater {
     id: ElementId,
     layout: UniformGridLayout,
+    columns: Option<usize>,
     items: Vec<AnyElement>,
     refine: StyleRefinement,
 }
@@ -81,6 +100,7 @@ impl ItemsRepeater {
         Self {
             id: id.into(),
             layout: UniformGridLayout::default(),
+            columns: None,
             items: Vec::new(),
             refine: StyleRefinement::default(),
         }
@@ -88,6 +108,14 @@ impl ItemsRepeater {
 
     pub fn layout(mut self, layout: UniformGridLayout) -> Self {
         self.layout = layout;
+        self
+    }
+
+    /// Uses a CSS-style grid with this many equal columns. Cells stretch to fill
+    /// their column and the last row stays aligned; when omitted, the repeater
+    /// keeps its wrapping flex layout.
+    pub fn columns(mut self, columns: usize) -> Self {
+        self.columns = Some(columns.max(1));
         self
     }
 
@@ -114,30 +142,43 @@ impl RenderOnce for ItemsRepeater {
         let Self {
             id,
             layout,
+            columns,
             items,
             refine,
         } = self;
         let mut root = div()
             .id(id)
-            .flex()
-            .flex_wrap()
             .gap_x(layout.min_column_spacing)
             .gap_y(layout.min_row_spacing);
+        if let Some(columns) = columns {
+            root = root.grid().grid_cols(columns.min(u16::MAX as usize) as u16);
+        } else {
+            root = root.flex().flex_wrap();
+        }
         for item in items {
-            let mut cell = div()
-                .flex_none()
-                .w(layout.min_item_width)
-                .h(layout.min_item_height)
-                .child(item);
-            match layout.items_stretch {
-                ItemsStretch::None => {}
-                ItemsStretch::Fill => {
-                    cell = cell.flex_grow(1.);
+            let cell = if columns.is_some() {
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .h(layout.min_item_height)
+                    .child(item)
+            } else {
+                let mut cell = div()
+                    .flex_none()
+                    .w(layout.min_item_width)
+                    .h(layout.min_item_height)
+                    .child(item);
+                match layout.items_stretch {
+                    ItemsStretch::None => {}
+                    ItemsStretch::Fill => {
+                        cell = cell.flex_grow(1.);
+                    }
+                    ItemsStretch::Uniform => {
+                        cell = cell.flex_grow(1.).flex_basis(layout.min_item_width);
+                    }
                 }
-                ItemsStretch::Uniform => {
-                    cell = cell.flex_grow(1.).flex_basis(layout.min_item_width);
-                }
-            }
+                cell
+            };
             root = root.child(cell);
         }
         root.style().refine(&refine);
@@ -161,5 +202,24 @@ mod tests {
         assert_eq!(layout.min_item_height, px(292.));
         assert_eq!(layout.min_column_spacing, px(16.));
         assert_eq!(layout.items_stretch, ItemsStretch::Fill);
+    }
+    #[test]
+    fn columns_follow_the_available_width() {
+        let layout = UniformGridLayout::new()
+            .min_item_width(px(260.))
+            .min_column_spacing(px(16.));
+        assert_eq!(layout.columns_for_width(px(879.)), 3);
+        assert_eq!(layout.columns_for_width(px(688.)), 2);
+        assert_eq!(layout.columns_for_width(px(250.)), 1);
+        assert!((layout.item_width(px(879.), 3).as_f32() - 282.33).abs() < 0.1);
+        assert_eq!(layout.item_width(px(688.), 2), px(336.));
+        assert_eq!(layout.item_width(px(200.), 1), px(260.));
+    }
+
+    #[test]
+    fn explicit_columns_are_kept() {
+        let repeater = ItemsRepeater::new("grid").columns(3);
+        assert_eq!(repeater.columns, Some(3));
+        assert_eq!(ItemsRepeater::new("grid").columns(0).columns, Some(1));
     }
 }
