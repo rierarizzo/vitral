@@ -32,6 +32,7 @@ pub struct Popup {
     anchor: Anchor,
     offset: Point<Pixels>,
     on_dismiss: Option<DismissHandler>,
+    passthrough: bool,
     content: Option<AnyElement>,
 }
 
@@ -45,8 +46,16 @@ impl Popup {
             anchor: Anchor::TopLeft,
             offset: Point::default(),
             on_dismiss: None,
+            passthrough: false,
             content: None,
         }
+    }
+
+    /// Draws without a click-catching backdrop, so elements below stay hoverable and
+    /// clickable (a submenu leaves its parent menu interactive).
+    pub fn passthrough(mut self, passthrough: bool) -> Self {
+        self.passthrough = passthrough;
+        self
     }
 
     pub fn open(mut self, open: bool) -> Self {
@@ -96,6 +105,7 @@ impl RenderOnce for Popup {
             anchor,
             offset,
             on_dismiss,
+            passthrough,
             content,
         } = self;
         let m = motion::Motion::from_app(cx);
@@ -130,7 +140,7 @@ impl RenderOnce for Popup {
             positioned = positioned.position(at);
         }
         let mut overlay = div().id(id).w(size.width).h(size.height).opacity(opacity);
-        if captures_pointer(open) {
+        if captures_pointer(open) && !passthrough {
             overlay = overlay
                 .occlude()
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -161,6 +171,13 @@ mod tests {
     fn a_closed_popup_does_not_capture_pointer_input() {
         assert!(!captures_pointer(false));
         assert!(captures_pointer(true));
+    }
+
+    #[test]
+    fn a_passthrough_popup_leaves_the_pointer_to_the_elements_below() {
+        let popup = Popup::new("p").passthrough(true);
+        assert!(popup.passthrough);
+        assert!(!Popup::new("p").passthrough);
     }
 
     #[test]

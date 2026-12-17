@@ -581,28 +581,37 @@ impl Gallery {
             let about = gallery;
             DropDownButton::new(cx)
                 .item(
-                    MenuFlyoutItem::new("Alternar navegación").on_click(move |_, _, cx| {
-                        let _ = toggle_nav.update(cx, |this, cx| {
-                            this.toggle_nav(cx);
-                        });
-                    }),
+                    MenuFlyoutItem::new("Alternar navegación")
+                        .accelerator("Ctrl+B")
+                        .on_click(move |_, _, cx| {
+                            let _ = toggle_nav.update(cx, |this, cx| {
+                                this.toggle_nav(cx);
+                            });
+                        }),
                 )
-                .item(MenuFlyoutItem::new("Ajustes").on_click(move |_, _, cx| {
-                    let _ = settings.update(cx, |this, cx| {
-                        this.show_page(Page::Settings, cx);
-                    });
-                }))
+                .item(
+                    MenuFlyoutItem::new("Ajustes")
+                        .accelerator("Ctrl+,")
+                        .on_click(move |_, _, cx| {
+                            let _ = settings.update(cx, |this, cx| {
+                                this.show_page(Page::Settings, cx);
+                            });
+                        }),
+                )
                 .item(MenuFlyoutSeparator)
                 .item(
-                    MenuFlyoutItem::new("Acerca de Vitral").on_click(move |_, _, cx| {
-                        let _ = about.update(cx, |this, cx| {
-                            this.show_page(Page::About, cx);
-                        });
-                    }),
+                    MenuFlyoutItem::new("Acerca de Vitral")
+                        .accelerator("F1")
+                        .on_click(move |_, _, cx| {
+                            let _ = about.update(cx, |this, cx| {
+                                this.show_page(Page::About, cx);
+                            });
+                        }),
                 )
                 .item(MenuFlyoutSeparator)
                 .item(
                     MenuFlyoutItem::new("Salir")
+                        .accelerator("Alt+F4")
                         .danger(true)
                         .on_click(|_, window, _| window.remove_window()),
                 )
@@ -611,10 +620,10 @@ impl Gallery {
         let demo_menu = cx.new(|cx| {
             DropDownButton::new(cx)
                 .label("Abrir menú")
-                .item(MenuFlyoutItem::new("Nueva ventana"))
-                .item(MenuFlyoutItem::new("Abrir carpeta"))
+                .item(MenuFlyoutItem::new("Nueva ventana").accelerator("Ctrl+N"))
+                .item(MenuFlyoutItem::new("Abrir carpeta").accelerator("Ctrl+O"))
                 .item(MenuFlyoutSeparator)
-                .item(MenuFlyoutItem::new("Propiedades"))
+                .item(MenuFlyoutItem::new("Propiedades").accelerator("Alt+Enter"))
         });
 
         let combo_gallery = cx.entity().downgrade();
@@ -1708,7 +1717,7 @@ impl Gallery {
                         div()
                             .text_caption()
                             .text_color(theme.text_muted)
-                            .child("MenuFlyout se controla con open() y target(); las flechas recorren los elementos y Escape lo cierra."),
+                            .child("MenuFlyout se controla con open() y target(); las flechas recorren los elementos. El submenú abre al pasar el cursor tras 400 ms como WinUI, o al instante con clic/Enter/Derecha; Izquierda/Escape cierran solo el submenú. accelerator() solo muestra el atajo."),
                     ),
             ))
             .into_any_element()
@@ -1734,6 +1743,7 @@ impl Gallery {
             .item(
                 MenuFlyoutItem::new("Abrir ajustes")
                     .icon("\u{E713}")
+                    .accelerator("Ctrl+,")
                     .on_click(move |_, _, cx| {
                         let _ = settings.update(cx, |this, cx| {
                             this.show_page(Page::Settings, cx);
@@ -1743,6 +1753,7 @@ impl Gallery {
             .item(
                 MenuFlyoutItem::new("Acerca de Vitral")
                     .icon("\u{E946}")
+                    .accelerator("F1")
                     .on_click(move |_, _, cx| {
                         let _ = about.update(cx, |this, cx| {
                             this.show_page(Page::About, cx);
@@ -2291,8 +2302,49 @@ impl Gallery {
             .child(div().flex_1())
             .child(IconButton::new("preview-menu", "\u{E712}", "Más opciones"));
 
+        let centered_preview = div()
+            .relative()
+            .flex()
+            .items_center()
+            .h(px(48.))
+            .px(spacing::M)
+            .rounded(radius::OVERLAY)
+            .border_1()
+            .border_color(theme.line)
+            .bg(theme.card)
+            .child(IconButton::new("preview-back", "\u{E72B}", "Volver"))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .text_body()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Vitral Gallery"),
+                    ),
+            )
+            .child(div().flex_1())
+            .child(IconButton::new("preview-more", "\u{E712}", "Más opciones"));
+
         div()
-            .child(example(theme, "Barra de título", preview))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::L)
+                    .child(example(theme, "Barra de título", preview))
+                    .child(example(theme, "Título centrado", centered_preview))
+                    .child(
+                        div()
+                            .text_caption()
+                            .text_color(theme.text_muted)
+                            .child("TitleBar::centered_title(true) centra el título entre los controles izquierdos y los de la derecha."),
+                    ),
+            )
             .into_any_element()
     }
 
@@ -2976,6 +3028,7 @@ impl Render for Gallery {
                 .item(
                     MenuFlyoutItem::new("Abrir ajustes")
                         .icon("\u{E713}")
+                        .accelerator("Ctrl+,")
                         .on_click(move |_, _, cx| {
                             let _ = settings.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
@@ -2984,8 +3037,21 @@ impl Render for Gallery {
                         }),
                 )
                 .item(
+                    MenuFlyoutItem::new("Establecer como")
+                        .icon("\u{E91B}")
+                        .submenu([
+                            MenuFlyoutItem::new("Fondo de escritorio"),
+                            MenuFlyoutItem::new("Pantalla de bloqueo"),
+                        ]),
+                )
+                .item(MenuFlyoutItem::new("Compartir").icon("\u{E72D}").submenu([
+                    MenuFlyoutItem::new("Chat"),
+                    MenuFlyoutItem::new("Correo electrónico"),
+                ]))
+                .item(
                     MenuFlyoutItem::new("Acerca de Vitral")
                         .icon("\u{E946}")
+                        .accelerator("F1")
                         .on_click(move |_, _, cx| {
                             let _ = about.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
@@ -2994,7 +3060,11 @@ impl Render for Gallery {
                         }),
                 )
                 .separator()
-                .item(MenuFlyoutItem::new("Cerrar menú").icon("\u{E711}"))
+                .item(
+                    MenuFlyoutItem::new("Cerrar menú")
+                        .icon("\u{E711}")
+                        .accelerator("Esc"),
+                )
                 .on_dismiss(move |_, cx| {
                     let _ = close.update(cx, |this, cx| {
                         this.menu_flyout_open = false;

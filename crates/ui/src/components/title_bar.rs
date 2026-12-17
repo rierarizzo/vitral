@@ -28,6 +28,7 @@ pub struct TitleBar {
     icon: Option<AnyElement>,
     content: Option<AnyElement>,
     right_header: Option<AnyElement>,
+    centered_title: bool,
 }
 
 impl TitleBar {
@@ -40,6 +41,7 @@ impl TitleBar {
             icon: None,
             content: None,
             right_header: None,
+            centered_title: false,
         }
     }
 
@@ -72,6 +74,13 @@ impl TitleBar {
         self.right_header = Some(right_header.into_any_element());
         self
     }
+
+    /// Centers the title between the leading and trailing controls, as some Windows apps do.
+    /// When centered, the `content` slot moves next to the right header.
+    pub fn centered_title(mut self, centered: bool) -> Self {
+        self.centered_title = centered;
+        self
+    }
 }
 
 impl RenderOnce for TitleBar {
@@ -85,8 +94,64 @@ impl RenderOnce for TitleBar {
             icon,
             content,
             right_header,
+            centered_title,
         } = self;
         let has_leading = leading.is_some();
+
+        if centered_title {
+            let mut left = div().h_full().flex_1().min_w_0().flex().items_center();
+            left = left.children(leading.map(|leading| {
+                div()
+                    .h_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .pl(spacing::S)
+                    .child(leading)
+            }));
+            left = left.child(drag_area("title-bar-drag-leading"));
+            let mut right = div().h_full().flex_1().min_w_0().flex().items_center();
+            right = right.child(drag_area("title-bar-drag-trailing"));
+            right = right.children(content.map(|content| {
+                div()
+                    .h_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(spacing::S)
+                    .child(content)
+            }));
+            right = right.children(right_header.map(|right_header| {
+                div()
+                    .h_full()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .px(spacing::XS)
+                    .child(right_header)
+            }));
+            return div()
+                .id(id)
+                .w_full()
+                .h(px(48.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .bg(theme.surface)
+                .child(left)
+                .child(
+                    div()
+                        .h_full()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .px(spacing::S)
+                        .window_control_area(WindowControlArea::Drag)
+                        .child(title_group(icon, title, subtitle, &theme)),
+                )
+                .child(right)
+                .child(caption_controls(window, &theme));
+        }
 
         let mut bar = div()
             .id(id)
@@ -112,7 +177,6 @@ impl RenderOnce for TitleBar {
                     .flex_none()
                     .flex()
                     .items_center()
-                    .gap(spacing::S)
                     .pl(if has_leading {
                         spacing::S_NUDGE
                     } else {
@@ -120,20 +184,7 @@ impl RenderOnce for TitleBar {
                     })
                     .pr(spacing::S)
                     .window_control_area(WindowControlArea::Drag)
-                    .children(icon)
-                    .child(
-                        div()
-                            .text_body()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.text)
-                            .child(title),
-                    )
-                    .children(subtitle.map(|subtitle| {
-                        div()
-                            .text_caption()
-                            .text_color(theme.text_muted)
-                            .child(subtitle)
-                    })),
+                    .child(title_group(icon, title, subtitle, &theme)),
             );
 
         bar = match content {
@@ -163,6 +214,32 @@ impl RenderOnce for TitleBar {
         }))
         .child(caption_controls(window, &theme))
     }
+}
+
+fn title_group(
+    icon: Option<AnyElement>,
+    title: SharedString,
+    subtitle: Option<SharedString>,
+    theme: &Theme,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(spacing::S)
+        .children(icon)
+        .child(
+            div()
+                .text_body()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(theme.text)
+                .child(title),
+        )
+        .children(subtitle.map(|subtitle| {
+            div()
+                .text_caption()
+                .text_color(theme.text_muted)
+                .child(subtitle)
+        }))
 }
 
 fn drag_area(id: &'static str) -> Stateful<Div> {
@@ -243,4 +320,19 @@ fn control(
         .active(move |this| this.bg(pressed).text_color(hover_text))
         .window_control_area(area)
         .child(FontIcon::new(glyph).size(px(glyph_size)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn centered_title_is_opt_in() {
+        assert!(!TitleBar::new("bar", "Title").centered_title);
+        let bar = TitleBar::new("bar", "Title")
+            .subtitle("sub")
+            .centered_title(true);
+        assert!(bar.centered_title);
+        assert_eq!(bar.subtitle.as_deref(), Some("sub"));
+    }
 }

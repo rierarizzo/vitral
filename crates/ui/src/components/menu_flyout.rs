@@ -1,11 +1,12 @@
 //! A menu flyout, WinUI's `MenuFlyout` and menu item types.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     Anchor, App, Axis, Bounds, ClickEvent, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent,
     MouseButton, Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
-    Stateful, Window, div, point, prelude::*, px,
+    Stateful, Task, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -26,9 +27,11 @@ pub type MenuDismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 pub struct MenuFlyoutItem {
     pub(crate) label: Option<SharedString>,
     pub(crate) icon: Option<SharedString>,
+    pub(crate) accelerator: Option<SharedString>,
     pub(crate) danger: bool,
     pub(crate) disabled: bool,
     pub(crate) on_click: Option<MenuHandler>,
+    pub(crate) children: Option<Vec<MenuFlyoutItem>>,
 }
 
 impl MenuFlyoutItem {
@@ -36,14 +39,29 @@ impl MenuFlyoutItem {
         Self {
             label: Some(label.into()),
             icon: None,
+            accelerator: None,
             danger: false,
             disabled: false,
             on_click: None,
+            children: None,
         }
     }
 
     pub fn icon(mut self, glyph: impl Into<SharedString>) -> Self {
         self.icon = Some(glyph.into());
+        self
+    }
+
+    /// Shows a keyboard shortcut on the right of the row, WinUI's
+    /// `KeyboardAcceleratorTextOverride`. The app still owns the key binding.
+    pub fn accelerator(mut self, text: impl Into<SharedString>) -> Self {
+        self.accelerator = Some(text.into());
+        self
+    }
+
+    /// Turns the row into a submenu opener with `items` in a child flyout.
+    pub fn submenu(mut self, items: impl IntoIterator<Item = impl Into<MenuFlyoutItem>>) -> Self {
+        self.children = Some(items.into_iter().map(Into::into).collect());
         self
     }
 
@@ -86,9 +104,11 @@ impl From<MenuFlyoutSeparator> for MenuFlyoutItem {
         Self {
             label: None,
             icon: None,
+            accelerator: None,
             danger: false,
             disabled: false,
             on_click: None,
+            children: None,
         }
     }
 }
@@ -120,6 +140,85 @@ pub(crate) fn menu_surface(
         .on_mouse_down(MouseButton::Left, |_, _, cx| {
             cx.stop_propagation();
         })
+}
+
+/// WinUI `DefaultMenuShowDelay`: hovering a submenu row waits 400 ms before opening.
+/// Windows reads this from the `MenuShowDelay` registry value; 400 ms is its default.
+pub(crate) const SUBMENU_SHOW_DELAY: Duration = Duration::from_millis(400);
+
+/// Corner of a submenu row the child flyout meets.
+fn submenu_corner() -> Anchor {
+    Anchor::TopRight
+}
+
+/// Whether entering `ix` should arm the delayed submenu open.
+fn hover_opens_submenu(
+    ix: usize,
+    open: Option<usize>,
+    suppressed: Option<usize>,
+    disabled: bool,
+) -> bool {
+    !disabled && open != Some(ix) && suppressed != Some(ix)
+}
+
+/// Arms the delayed submenu open for row `ix`; a later hover cancels it by replacing the task.
+fn schedule_open_submenu(
+    state: &gpui::Entity<MenuState>,
+    ix: usize,
+    view_id: gpui::EntityId,
+    cx: &mut App,
+) {
+    let pending = state.clone();
+    let task = cx.spawn(async move |cx| {
+        cx.background_executor().timer(SUBMENU_SHOW_DELAY).await;
+        let opened = pending.update(cx, |state, _| {
+            if state.hover_row == Some(ix) && state.was_open {
+                state.submenu = Some(ix);
+                state.hover_task = None;
+                state.suppressed_hover = None;
+                true
+            } else {
+                false
+            }
+        });
+        if opened {
+            cx.update(|cx| cx.notify(view_id));
+        }
+    });
+    state.update(cx, |state, _| {
+        state.hover_row = Some(ix);
+        state.hover_task = Some(task);
+    });
+}
+
+/// Arms the delayed close when the pointer rests on a non-submenu row.
+fn schedule_close_submenu(
+    state: &gpui::Entity<MenuState>,
+    ix: usize,
+    view_id: gpui::EntityId,
+    cx: &mut App,
+) {
+    let pending = state.clone();
+    let task = cx.spawn(async move |cx| {
+        cx.background_executor().timer(SUBMENU_SHOW_DELAY).await;
+        let closed = pending.update(cx, |state, _| {
+            if state.hover_row == Some(ix) && state.was_open && state.submenu.is_some() {
+                state.submenu = None;
+                state.hover_row = None;
+                state.hover_task = None;
+                true
+            } else {
+                false
+            }
+        });
+        if closed {
+            cx.update(|cx| cx.notify(view_id));
+        }
+    });
+    state.update(cx, |state, _| {
+        state.hover_row = Some(ix);
+        state.hover_task = Some(task);
+    });
 }
 
 /// Shared separator row for menu surfaces.
@@ -175,7 +274,21 @@ pub(crate) fn menu_item_row(
     if let Some(glyph) = item.icon.clone() {
         row = row.child(FontIcon::new(glyph).size(px(16.)));
     }
-    row.child(label)
+    row = row.child(div().flex_1().min_w_0().child(label));
+    if let Some(accelerator) = item.accelerator.clone() {
+        row = row.child(
+            div()
+                .flex_none()
+                .text_caption()
+                .text_color(if item.disabled {
+                    theme.text_disabled
+                } else {
+                    theme.text_muted
+                })
+                .child(accelerator),
+        );
+    }
+    row
 }
 
 struct MenuState {
@@ -185,6 +298,11 @@ struct MenuState {
     scroll: ScrollHandle,
     smooth: SmoothScroll,
     was_open: bool,
+    submenu: Option<usize>,
+    row_bounds: Vec<Bounds<Pixels>>,
+    hover_row: Option<usize>,
+    hover_task: Option<Task<()>>,
+    suppressed_hover: Option<usize>,
 }
 
 fn restore_menu_focus(state: &gpui::Entity<MenuState>, window: &mut Window, cx: &mut App) {
@@ -206,6 +324,8 @@ pub struct MenuFlyout {
     width: Pixels,
     items: Vec<MenuFlyoutItem>,
     on_dismiss: Option<MenuDismissHandler>,
+    ancestor_dismiss: Option<MenuDismissHandler>,
+    nested: bool,
 }
 
 impl MenuFlyout {
@@ -220,7 +340,21 @@ impl MenuFlyout {
             width: px(220.),
             items: Vec::new(),
             on_dismiss: None,
+            ancestor_dismiss: None,
+            nested: false,
         }
+    }
+
+    /// Child flyout opened from a row: attaches beside the row and closes on Left.
+    pub(crate) fn nested(mut self) -> Self {
+        self.nested = true;
+        self
+    }
+
+    /// Runs when a leaf item is chosen so the whole menu chain closes.
+    pub(crate) fn ancestor_dismiss(mut self, handler: MenuDismissHandler) -> Self {
+        self.ancestor_dismiss = Some(handler);
+        self
     }
 
     pub fn open(mut self, open: bool) -> Self {
@@ -288,6 +422,8 @@ impl RenderOnce for MenuFlyout {
             width,
             items,
             on_dismiss,
+            ancestor_dismiss,
+            nested,
         } = self;
         let theme = *Theme::global(cx);
         let state = window.use_keyed_state((id.clone(), "menu-state"), cx, |_, cx| MenuState {
@@ -297,6 +433,11 @@ impl RenderOnce for MenuFlyout {
             scroll: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
             was_open: false,
+            submenu: None,
+            row_bounds: Vec::new(),
+            hover_row: None,
+            hover_task: None,
+            suppressed_hover: None,
         });
         state.update(cx, |state, cx| {
             let MenuState { scroll, smooth, .. } = state;
@@ -315,16 +456,31 @@ impl RenderOnce for MenuFlyout {
                 state.previous_focus = previous_focus;
                 state.highlighted = first;
                 state.scroll.scroll_to_item(0);
+                state.submenu = None;
+                state.row_bounds = vec![Bounds::default(); items.len()];
+                state.hover_row = None;
+                state.hover_task = None;
+                state.suppressed_hover = None;
             });
             window.focus(&focus, cx);
         } else if closing {
             state.update(cx, |state, _| {
                 state.was_open = false;
                 state.highlighted = None;
+                state.submenu = None;
+                state.hover_row = None;
+                state.hover_task = None;
+                state.suppressed_hover = None;
             });
             restore_menu_focus(&state, window, cx);
         } else if !open {
-            state.update(cx, |state, _| state.highlighted = None);
+            state.update(cx, |state, _| {
+                state.highlighted = None;
+                state.submenu = None;
+                state.hover_row = None;
+                state.hover_task = None;
+                state.suppressed_hover = None;
+            });
         }
         let scroll = state.read(cx).scroll.clone();
         let highlighted = state.read(cx).highlighted;
@@ -334,7 +490,15 @@ impl RenderOnce for MenuFlyout {
         let state_for_wheel = state.clone();
         let items_for_keys = items.clone();
         let dismiss_for_keys = on_dismiss.clone();
+        let ancestor_for_keys = ancestor_dismiss.clone();
         let view_id = window.current_view();
+        let base_id = id.clone();
+        let submenu_request = state.read(cx).submenu.and_then(|ix| {
+            let item = items.get(ix)?;
+            let children = item.children.clone()?;
+            let bounds = state.read(cx).row_bounds.get(ix).copied()?;
+            Some((ix, children, bounds))
+        });
 
         let mut menu = menu_surface((id.clone(), "surface"), width, max_height, &theme)
             .track_scroll(&scroll)
@@ -356,12 +520,25 @@ impl RenderOnce for MenuFlyout {
                     .map(MenuFlyoutItem::is_enabled)
                     .collect();
                 match key {
-                    "escape" => {
+                    key @ ("escape" | "left") if key == "escape" || nested => {
                         cx.stop_propagation();
                         if let Some(handler) = &dismiss_for_keys {
                             restore_menu_focus(&state_for_keys, window, cx);
                             handler(window, cx);
                         }
+                    }
+                    "right" => {
+                        let current = state_for_keys.read(cx).highlighted;
+                        let opens_submenu = current.is_some_and(|ix| {
+                            items_for_keys
+                                .get(ix)
+                                .is_some_and(|item| item.is_enabled() && item.children.is_some())
+                        });
+                        if opens_submenu {
+                            state_for_keys.update(cx, |state, _| state.submenu = current);
+                            cx.notify(view_id);
+                        }
+                        cx.stop_propagation();
                     }
                     "up" | "down" => {
                         let current = state_for_keys.read(cx).highlighted;
@@ -377,11 +554,21 @@ impl RenderOnce for MenuFlyout {
                     }
                     "enter" => {
                         let current = state_for_keys.read(cx).highlighted;
+                        cx.stop_propagation();
+                        let opens_submenu = current.is_some_and(|ix| {
+                            items_for_keys
+                                .get(ix)
+                                .is_some_and(|item| item.is_enabled() && item.children.is_some())
+                        });
+                        if opens_submenu {
+                            state_for_keys.update(cx, |state, _| state.submenu = current);
+                            cx.notify(view_id);
+                            return;
+                        }
                         let handler = current
                             .and_then(|ix| items_for_keys.get(ix))
                             .filter(|item| item.is_enabled())
                             .and_then(|item| item.on_click.clone());
-                        cx.stop_propagation();
                         if dismiss_for_keys.is_some() || handler.is_some() {
                             restore_menu_focus(&state_for_keys, window, cx);
                         }
@@ -390,6 +577,9 @@ impl RenderOnce for MenuFlyout {
                         }
                         if let Some(handler) = handler {
                             handler(&ClickEvent::default(), window, cx);
+                        }
+                        if let Some(ancestor) = &ancestor_for_keys {
+                            ancestor(window, cx);
                         }
                     }
                     "tab" => {
@@ -403,6 +593,7 @@ impl RenderOnce for MenuFlyout {
                 }
             });
 
+        let submenu_open = state.read(cx).submenu;
         for (ix, item) in items.into_iter().enumerate() {
             if item.label.is_none() {
                 menu = menu.child(menu_separator(&theme));
@@ -411,13 +602,33 @@ impl RenderOnce for MenuFlyout {
             let handler = item.on_click.clone();
             let dismiss = on_dismiss.clone();
             let row_state = state.clone();
+            let has_children = item.children.is_some();
             let mut row = menu_item_row(
                 ElementId::named_usize(format!("{id}-item"), ix),
                 &item,
                 highlighted == Some(ix),
                 &theme,
             );
-            if !item.disabled {
+            if has_children {
+                row = row
+                    .aria_expanded(submenu_open == Some(ix))
+                    .child(FontIcon::new("\u{E76C}").size(px(12.)));
+            }
+            if has_children {
+                let open_state = state.clone();
+                if !item.disabled {
+                    row = row.on_click(move |_, _, cx| {
+                        open_state.update(cx, |state, _| {
+                            state.hover_task = None;
+                            state.hover_row = None;
+                            state.suppressed_hover = None;
+                            state.submenu = Some(ix);
+                        });
+                        cx.notify(view_id);
+                    });
+                }
+            } else if !item.disabled {
+                let ancestor = ancestor_dismiss.clone();
                 row = row.on_click(move |event, window, cx| {
                     if dismiss.is_some() || handler.is_some() {
                         restore_menu_focus(&row_state, window, cx);
@@ -428,29 +639,143 @@ impl RenderOnce for MenuFlyout {
                     if let Some(handler) = &handler {
                         handler(event, window, cx);
                     }
+                    if let Some(ancestor) = &ancestor {
+                        ancestor(window, cx);
+                    }
                 });
             }
-            menu = menu.child(row);
+            if !item.disabled {
+                let bounds_state = state.clone();
+                let hover_state = state.clone();
+                let hover_row = div()
+                    .id(ElementId::named_usize(format!("{id}-hover-row"), ix))
+                    .on_hover(move |hovered, _, cx| {
+                        if *hovered {
+                            if has_children {
+                                let should_open = {
+                                    let state = hover_state.read(cx);
+                                    hover_opens_submenu(
+                                        ix,
+                                        state.submenu,
+                                        state.suppressed_hover,
+                                        false,
+                                    )
+                                };
+                                if should_open {
+                                    schedule_open_submenu(&hover_state, ix, view_id, cx);
+                                }
+                            } else {
+                                let has_submenu = hover_state.read(cx).submenu.is_some();
+                                if has_submenu {
+                                    schedule_close_submenu(&hover_state, ix, view_id, cx);
+                                }
+                            }
+                        } else {
+                            hover_state.update(cx, |state, _| {
+                                if state.hover_row == Some(ix) {
+                                    state.hover_row = None;
+                                    state.hover_task = None;
+                                }
+                                if state.suppressed_hover == Some(ix) {
+                                    state.suppressed_hover = None;
+                                }
+                            });
+                        }
+                    })
+                    .child(row);
+                if has_children {
+                    menu = menu.child(
+                        div()
+                            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                                if let Some(bounds) = bounds.first().copied() {
+                                    bounds_state.update(cx, |state, _| {
+                                        if state.row_bounds.len() <= ix {
+                                            state.row_bounds.resize(ix + 1, Bounds::default());
+                                        }
+                                        state.row_bounds[ix] = bounds;
+                                    });
+                                }
+                            })
+                            .child(hover_row),
+                    );
+                } else {
+                    menu = menu.child(hover_row);
+                }
+            } else {
+                menu = menu.child(row);
+            }
         }
 
+        let child_ancestor = {
+            let parent_dismiss = on_dismiss.clone();
+            let parent_ancestor = ancestor_dismiss.clone();
+            if parent_dismiss.is_none() && parent_ancestor.is_none() {
+                None
+            } else {
+                Some(Rc::new(move |window: &mut Window, cx: &mut App| {
+                    if let Some(dismiss) = &parent_dismiss {
+                        dismiss(window, cx);
+                    }
+                    if let Some(ancestor) = &parent_ancestor {
+                        ancestor(window, cx);
+                    }
+                }) as MenuDismissHandler)
+            }
+        };
         let mut popup = Popup::new((id, "popup"))
             .open(open)
             .anchor(anchor)
             .offset(offset)
+            .passthrough(nested)
             .content(menu);
         popup = if let Some(target) = target {
-            popup.attach(target, attached_corner(anchor))
+            let corner = if nested {
+                submenu_corner()
+            } else {
+                attached_corner(anchor)
+            };
+            popup.attach(target, corner)
         } else {
             popup.at(at)
         };
         if let Some(handler) = on_dismiss {
             let dismiss_state = state.clone();
+            let backdrop_ancestor = if nested { child_ancestor.clone() } else { None };
             popup = popup.on_dismiss(move |window, cx| {
                 restore_menu_focus(&dismiss_state, window, cx);
                 handler(window, cx);
+                if let Some(ancestor) = &backdrop_ancestor {
+                    ancestor(window, cx);
+                }
             });
         }
-        popup.into_any_element()
+        let mut elements = div().child(popup.into_any_element());
+        if let Some((ix, children, bounds)) = submenu_request {
+            let close_state = state.clone();
+            let mut child = MenuFlyout::new((base_id, "submenu"))
+                .open(true)
+                .target(bounds)
+                .anchor(Anchor::TopLeft)
+                .offset(point(px(0.), px(0.)))
+                .width(width)
+                .items(children)
+                .nested()
+                .on_dismiss(move |_, cx| {
+                    close_state.update(cx, |state, _| {
+                        state.submenu = None;
+                        state.hover_row = None;
+                        state.hover_task = None;
+                        // WinUI reopens only after the pointer leaves and re-enters the row.
+                        state.suppressed_hover = Some(ix);
+                    });
+                    cx.notify(view_id);
+                });
+            if let Some(ancestor) = child_ancestor {
+                child = child.ancestor_dismiss(ancestor);
+            }
+            elements = elements.child(child);
+        }
+        elements
     }
 }
 
@@ -589,5 +914,37 @@ mod tests {
         let item: MenuFlyoutItem = MenuFlyoutSeparator::new().into();
         assert!(item.label.is_none());
         assert!(!item.is_enabled());
+    }
+
+    #[test]
+    fn items_keep_their_accelerator_and_submenu_children() {
+        let item = MenuFlyoutItem::new("Save as")
+            .accelerator("Ctrl+S")
+            .submenu([
+                MenuFlyoutItem::new("Desktop background"),
+                MenuFlyoutSeparator::new().into(),
+            ]);
+        assert_eq!(item.accelerator.as_deref(), Some("Ctrl+S"));
+        let children = item.children.as_ref().unwrap();
+        assert_eq!(children.len(), 2);
+        assert_eq!(children[0].label.as_deref(), Some("Desktop background"));
+        assert!(children[1].label.is_none());
+        assert!(item.is_enabled());
+        assert!(!MenuFlyoutItem::new("Copy").disabled(true).is_enabled());
+    }
+
+    #[test]
+    fn a_submenu_child_meets_the_row_at_its_top_right() {
+        assert_eq!(submenu_corner(), Anchor::TopRight);
+    }
+
+    #[test]
+    fn hover_waits_and_does_not_reopen_a_suppressed_row() {
+        assert_eq!(SUBMENU_SHOW_DELAY, Duration::from_millis(400));
+        assert!(hover_opens_submenu(1, None, None, false));
+        assert!(!hover_opens_submenu(1, Some(1), None, false));
+        assert!(!hover_opens_submenu(1, None, Some(1), false));
+        assert!(hover_opens_submenu(2, Some(1), Some(1), false));
+        assert!(!hover_opens_submenu(1, None, None, true));
     }
 }

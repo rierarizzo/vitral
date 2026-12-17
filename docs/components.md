@@ -31,11 +31,11 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `ProgressBar` | Determinate or indeterminate accent progress bar. |
 | `ProgressRing` | Indeterminate circular loading spinner. |
 | `PersonPicture` | Circular avatar with initials and optional `badge_glyph()` / `badge_number()`. |
-| `TitleBar` | Custom title bar with native caption buttons. |
+| `TitleBar` | Custom title bar with native caption buttons; `centered_title(true)` centers the title between the leading and trailing controls (and moves `content()` next to the right header). |
 | `NavigationView` | Collapsible pane with items, badges, headers, separators and footer items; `display_mode()` picks `Left`, `LeftCompact`, `LeftMinimal` (hidden while closed; the app draws the menu button) or a `Top` bar; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar; `pane_title()`, `pane_header()` and `pane_custom_content()` fill the header and top of the pane; `back_enabled()` / `on_back()` drive the back button; selection uses `Slide` or `Fade` via `indicator_animation`. |
 | `NavigationViewItem` | Navigation row with icon, label, badge, selection and `disabled()`; `header()` groups rows and `separator()` divides them. |
 | `DropDownButton` | Button with a menu anchored to the button; light-dismiss and Escape close it. |
-| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation; `target()` anchors to an element and `at()` to a window point. |
+| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation; `target()` anchors to an element and `at()` to a window point. Items take `icon()`, `accelerator()` (shortcut text on the right; the app owns the key binding), `submenu()` (child flyout opened by hover after the WinUI 400 ms `MenuShowDelay`, or immediately by click/Enter/Right; Left/Escape close only the child, a click outside closes the whole menu), `danger()`, `disabled()` and `on_click()`. |
 | `ContextFlyout` | Right-click context menu wrapper around any element, shown at the pointer. |
 | `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`; `target()` anchors to an element and `at()` to a window point. |
 | `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
