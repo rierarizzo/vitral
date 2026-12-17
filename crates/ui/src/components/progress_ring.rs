@@ -3,9 +3,8 @@
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, App, Bounds, ElementId, IntoElement, ParentElement, Pixels,
-    RenderOnce, Rgba, Role, StyleRefinement, Styled, Window, canvas, div, fill, point, prelude::*,
-    px, size,
+    App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, StyleRefinement, Styled,
+    TimedTransformation, Transformation, Window, div, prelude::*, px, radians, svg,
 };
 
 use crate::theme::Theme;
@@ -50,61 +49,50 @@ impl RenderOnce for ProgressRing {
             diameter,
             refine,
         } = self;
-        let accent = theme.accent;
         let mut ring = div()
-            .id(id.clone())
+            .id(id)
             .role(Role::ProgressIndicator)
             .aria_label("Loading")
             .w(diameter)
             .h(diameter)
             .flex_none();
         ring.style().refine(&refine);
-        ring.with_animation(
-            (id, "progress-ring-spin"),
-            // A small spinner does not need display-rate frames; capping it
-            // keeps the owning view from re-rendering at 240 Hz forever.
-            Animation::new(PERIOD).repeat().with_max_fps(60.),
-            move |ring, phase| {
-                ring.child(
-                    canvas(
-                        |bounds, _, _| bounds,
-                        move |_, bounds: Bounds<Pixels>, window, _cx| {
-                            let dot = px((bounds.size.width.as_f32() / 11.).clamp(2.5, 4.5));
-                            let radius = (bounds.size.width.min(bounds.size.height) - dot) / 2.;
-                            let center = point(
-                                bounds.origin.x + bounds.size.width / 2.,
-                                bounds.origin.y + bounds.size.height / 2.,
-                            );
-                            for index in 0..DOTS {
-                                let angle = index as f32 / DOTS as f32 * std::f32::consts::TAU
-                                    - std::f32::consts::FRAC_PI_2;
-                                let dot_center = point(
-                                    center.x + px(radius.as_f32() * angle.cos()),
-                                    center.y + px(radius.as_f32() * angle.sin()),
-                                );
-                                let bounds = Bounds::new(
-                                    point(dot_center.x - dot / 2., dot_center.y - dot / 2.),
-                                    size(dot, dot),
-                                );
-                                let alpha = ring_alpha(index, DOTS, phase);
-                                window.paint_quad(
-                                    fill(
-                                        bounds,
-                                        Rgba {
-                                            a: accent.a * alpha,
-                                            ..accent
-                                        },
-                                    )
-                                    .corner_radii(dot / 2.),
-                                );
-                            }
-                        },
-                    )
-                    .size_full(),
-                )
-            },
+        let markup = ring_svg(diameter);
+        ring.child(
+            svg()
+                .size_full()
+                .data(markup.as_bytes())
+                .text_color(theme.accent)
+                .with_timed_transformation(
+                    TimedTransformation::new(PERIOD)
+                        .from(Transformation::default())
+                        .to(Transformation::rotate(radians(-std::f32::consts::TAU))),
+                ),
         )
     }
+}
+
+fn ring_svg(diameter: Pixels) -> String {
+    const TAU: f32 = std::f32::consts::TAU;
+    let size = diameter.as_f32();
+    let dot_diameter = (size / 11.).clamp(2.5, 4.5);
+    let orbit = (size - dot_diameter) / 2.;
+    let center = size / 2.;
+    let dot_radius = dot_diameter / 2.;
+    let mut markup = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">"#
+    );
+    for index in 0..DOTS {
+        let angle = index as f32 / DOTS as f32 * TAU - std::f32::consts::FRAC_PI_2;
+        let cx = center + orbit * angle.cos();
+        let cy = center + orbit * angle.sin();
+        let alpha = ring_alpha(index, DOTS, 0.);
+        markup.push_str(&format!(
+            r#"<circle cx="{cx}" cy="{cy}" r="{dot_radius}" fill="black" fill-opacity="{alpha}"/>"#
+        ));
+    }
+    markup.push_str("</svg>");
+    markup
 }
 
 fn ring_alpha(index: usize, count: usize, phase: f32) -> f32 {
@@ -123,5 +111,16 @@ mod tests {
             assert!((0.12..=1.).contains(&alpha));
         }
         assert!(ring_alpha(0, DOTS, 0.) < ring_alpha(DOTS - 1, DOTS, 0.));
+    }
+
+    #[test]
+    fn the_ring_sprite_has_every_dot() {
+        let markup = ring_svg(px(32.));
+        assert_eq!(markup.matches("<circle").count(), DOTS);
+        let first = ring_alpha(0, DOTS, 0.);
+        assert!(
+            markup.contains(&format!("fill-opacity=\"{first}\"")),
+            "{markup}"
+        );
     }
 }

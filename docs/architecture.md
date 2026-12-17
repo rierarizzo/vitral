@@ -45,10 +45,15 @@ attached-property system or VisualStateManager equivalent.
 - **Radii and typography**: owned by components, not theme fields. Reuse
   components rather than inventing new literal radii or type sizes.
 - **Motion**: GPUI's `cx.set_reduce_motion` / `cx.reduce_motion()` is the only
-  motion switch. `MotionConfig` only holds durations. Use `with_animation` for
-  declarative animation; manual tweens in `crates/ui` go through
-  `motion::Transition` and never call `Window::request_animation_frame` directly
-  (Clippy enforces this outside `motion.rs` and `scroll.rs`).
+  motion switch. `MotionConfig` only holds durations. Continuous looping
+  decorations (the indeterminate `ProgressBar`, `ProgressRing`) are painted once
+  and moved in the GPU scene with `Svg::with_timed_transformation`, so they do
+  not re-render the owning view each frame. Use `with_animation` for one-shot
+  transitions and `motion::Transition` for manual tweens; manual tweens in
+  `crates/ui` never call `Window::request_animation_frame` directly (Clippy
+  enforces this outside `motion.rs` and `scroll.rs`). Avoid
+  `Animation::with_max_fps` for continuous motion: its timer misses vsync and
+  drops fast displays to roughly 30 fps.
 - **Global state**: `theme::set_mode`, `theme::apply_mode`, `motion::set_config`
   and `scroll::set_config` refresh open windows. Apps using the System theme
   observe window appearance themselves.

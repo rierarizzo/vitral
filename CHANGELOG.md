@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- GreenChat settings now offer a solid, Mica or Mica Alt window backdrop.
+
+### Changed
+
+- Indeterminate `ProgressBar` and `ProgressRing` animate through GPUI's retained
+  scene (`Svg::with_timed_transformation`) instead of re-rendering the owning
+  view every frame. The indeterminate bar now follows display refresh instead of
+  a timer-driven 60 fps cap that dropped to roughly 30 fps on fast displays.
+
 ## [0.1.0-alpha.5] - 2026-12-16
 
 ### Added
