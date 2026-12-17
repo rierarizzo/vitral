@@ -42,8 +42,10 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `IconButton` | 32 px icon-only button; requires an accessible label in `new`. |
 | `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
 
-`TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }` and an
-opaque window background (`WindowBackgroundAppearance::Opaque`) for ClearType.
+`TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }`. It uses
+ClearType over an opaque window background (`WindowBackgroundAppearance::Opaque`);
+with a Mica backdrop, paint the root with `theme.backdrop_base` and accept
+grayscale text antialiasing.
 
 Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and

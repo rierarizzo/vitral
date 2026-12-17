@@ -4,8 +4,8 @@ use std::time::Instant;
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FontWeight,
     IntoElement, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
-    Subscription, WeakEntity, Window, WindowBounds, WindowOptions, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, size,
+    Subscription, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -487,9 +487,11 @@ struct Gallery {
     nav: Entity<GalleryNav>,
     controls_grid: Entity<ControlGrid>,
     theme_combo: Entity<ComboBox>,
+    backdrop_combo: Entity<ComboBox>,
     nav_open: bool,
     window_width: Pixels,
     theme_choice: usize,
+    backdrop_choice: usize,
     _window_bounds: Subscription,
     _window_appearance: Subscription,
     menu: Entity<DropDownButton>,
@@ -632,9 +634,23 @@ impl Gallery {
                 .items(["Usar el tema del sistema", "Claro", "Oscuro"])
                 .initial_selected(Some(0))
                 .width(px(236.))
-                .on_select(move |index, _, cx| {
+                .on_select(move |index, window, cx| {
                     let _ = theme_gallery.update(cx, |this, cx| {
-                        this.apply_theme_choice(index, cx);
+                        this.apply_theme_choice(index, window, cx);
+                    });
+                })
+        });
+
+        let backdrop_gallery = cx.entity().downgrade();
+        let backdrop_combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Fondo de ventana")
+                .items(["Sólido", "Mica", "Mica Alt"])
+                .initial_selected(Some(0))
+                .width(px(236.))
+                .on_select(move |index, window, cx| {
+                    let _ = backdrop_gallery.update(cx, |this, cx| {
+                        this.apply_backdrop_choice(index, window, cx);
                     });
                 })
         });
@@ -647,9 +663,11 @@ impl Gallery {
             }
         });
         let window_appearance =
-            cx.observe_window_appearance(window, |this: &mut Self, _window, cx| {
+            cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
                 if this.theme_choice == 0 {
-                    this.apply_theme_choice(0, cx);
+                    this.apply_theme_choice(0, window, cx);
+                } else {
+                    this.sync_backdrop(window, cx);
                 }
             });
         #[cfg(feature = "profiler")]
@@ -678,6 +696,8 @@ impl Gallery {
             nav_open: true,
             window_width,
             theme_choice: 0,
+            backdrop_combo,
+            backdrop_choice: 0,
             _window_bounds: window_bounds,
             _window_appearance: window_appearance,
             menu,
@@ -744,7 +764,7 @@ impl Gallery {
         gallery
     }
 
-    fn apply_theme_choice(&mut self, index: usize, cx: &mut Context<Self>) {
+    fn apply_theme_choice(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.theme_choice = index;
         let mode = match index {
             1 => ThemeMode::Light,
@@ -752,7 +772,22 @@ impl Gallery {
             _ => Theme::for_appearance(cx.window_appearance()).mode,
         };
         theme::set_mode(cx, mode);
+        self.sync_backdrop(window, cx);
         cx.notify();
+    }
+
+    fn apply_backdrop_choice(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.backdrop_choice = index;
+        self.sync_backdrop(window, cx);
+        cx.notify();
+    }
+
+    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        backdrop::apply(
+            window,
+            backdrop_appearance(self.backdrop_choice),
+            Theme::global(cx).mode,
+        );
     }
 
     fn settings_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -785,6 +820,36 @@ impl Gallery {
                         ),
                 )
                 .child(self.theme_combo.clone()),
+        );
+        let backdrop = example(
+            theme,
+            "Fondo de ventana",
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(spacing::L)
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .gap(spacing::XXS)
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Mica"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme.text_muted)
+                                .whitespace_normal()
+                                .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
+                        ),
+                )
+                .child(self.backdrop_combo.clone()),
         );
         let motion = example(
             theme,
@@ -835,6 +900,7 @@ impl Gallery {
                 "Apariencia y preferencias de Vitral Gallery.",
             ))
             .child(appearance)
+            .child(backdrop)
             .child(motion)
             .child(
                 div()
@@ -2806,12 +2872,17 @@ impl Render for Gallery {
         #[cfg(feature = "profiler")]
         self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
+        let base = if self.backdrop_choice == 0 {
+            theme.background
+        } else {
+            theme.backdrop_base
+        };
         let mut root = div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
-            .bg(theme.background)
+            .bg(base)
             .text_color(theme.text)
             .ui_font()
             .child(
@@ -2837,7 +2908,7 @@ impl Render for Gallery {
                             .flex()
                             .flex_none()
                             .h_full()
-                            .bg(theme.background)
+                            .bg(base)
                             .child(self.nav.clone()),
                     )
                     .child(
@@ -3311,6 +3382,14 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
                 .border_color(theme.line),
         )
         .child(div().text_size(px(12.)).child(label))
+}
+
+fn backdrop_appearance(index: usize) -> WindowBackgroundAppearance {
+    match index {
+        1 => WindowBackgroundAppearance::MicaBackdrop,
+        2 => WindowBackgroundAppearance::MicaAltBackdrop,
+        _ => WindowBackgroundAppearance::Opaque,
+    }
 }
 
 fn click_point(event: &ClickEvent) -> Point<Pixels> {

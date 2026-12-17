@@ -17,7 +17,8 @@ WinUI-inspired surfaces and interactions with Vitral's own glass-and-light ident
 
 </div>
 
-Only `gpui` and `gpui_platform` are dependencies.
+Only `gpui` and `gpui_platform` (plus `raw-window-handle` for platform interop)
+are dependencies.
 
 > Current status: alpha. The API may still change between alpha releases.
 

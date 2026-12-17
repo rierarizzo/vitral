@@ -30,6 +30,9 @@ pub struct Theme {
     pub mode: ThemeMode,
     /// The opaque window base.
     pub background: Rgba,
+    /// The translucent window base for a Mica or Mica Alt backdrop; paint it on the
+    /// root instead of `background`. See `docs/usage.md` for the opt-in and limits.
+    pub backdrop_base: Rgba,
     /// The frame (title bar and navigation pane); transparent, so it shows the base.
     pub surface: Rgba,
     /// The page layer between the frame and the cards.
@@ -101,6 +104,7 @@ impl Theme {
         Self {
             mode: ThemeMode::Light,
             background: rgb(0xf4f3f0),
+            backdrop_base: rgba(0xf4f3f0a6),
             surface: rgba(0x00000000),
             layer: rgba(0xffffff70),
             card: rgba(0xffffffd9),
@@ -136,6 +140,7 @@ impl Theme {
         Self {
             mode: ThemeMode::Dark,
             background: rgb(0x181818),
+            backdrop_base: rgba(0x181818b3),
             surface: rgba(0x00000000),
             layer: rgba(0xffffff0a),
             card: rgba(0xffffff12),
@@ -443,6 +448,14 @@ mod tests {
     }
 
     #[test]
+    fn the_backdrop_base_is_translucent_in_both_modes() {
+        for theme in [Theme::light(), Theme::dark()] {
+            assert!(theme.backdrop_base.a > 0.0);
+            assert!(theme.backdrop_base.a < 1.0);
+        }
+    }
+
+    #[test]
     fn prism_accents_stay_distinct_and_subtle() {
         for theme in [Theme::light(), Theme::dark()] {
             assert_ne!(theme.accent, refraction(&theme));
@@ -454,7 +467,13 @@ mod tests {
     #[test]
     fn the_dark_palette_stays_neutral() {
         let dark = Theme::dark();
-        for color in [dark.background, dark.overlay, dark.text, dark.segment_thumb] {
+        for color in [
+            dark.background,
+            dark.backdrop_base,
+            dark.overlay,
+            dark.text,
+            dark.segment_thumb,
+        ] {
             assert_eq!(color.r, color.g);
             assert_eq!(color.g, color.b);
         }

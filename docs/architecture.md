@@ -1,8 +1,9 @@
 # Architecture and contribution rules
 
 Vitral is a small GPUI component library, not a runtime or a WinUI port. Apps
-compose screens with GPUI's flex layout. Only `gpui` and `gpui_platform` are
-dependencies; do not add another dependency for layout, styling or state.
+compose screens with GPUI's flex layout. Only `gpui` and `gpui_platform` (plus
+`raw-window-handle` for platform interop) are dependencies; do not add another
+dependency for layout, styling or state.
 
 ## Boundaries
 

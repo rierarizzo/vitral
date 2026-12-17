@@ -101,6 +101,43 @@ them without discarding them. Changes refresh open windows. If the app offers a
 System option, observe window appearance (`cx.observe_window_appearance`) and
 call `theme::set_mode` with the matching mode while System is selected.
 
+## Window backdrop (Mica)
+
+Mica and Mica Alt are opt-in. Leave the default opaque window unless you want
+the system backdrop:
+
+- Paint the root with `theme.backdrop_base` instead of `theme.background` while a
+  Mica backdrop is active. `surface` is transparent and `layer`/`card` are alpha,
+  so the layers composite over the backdrop.
+- Call `backdrop::apply(window, backdrop, mode)` when the window opens and again
+  whenever the theme or the backdrop changes. It sets the window background and
+  tells DWM whether the frame and Mica tint are light or dark, so Mica matches a
+  forced Light or Dark theme instead of following Windows:
+
+```rust
+use vitral_ui::gpui::WindowBackgroundAppearance;
+use vitral_ui::prelude::*;
+
+backdrop::apply(
+    window,
+    WindowBackgroundAppearance::MicaBackdrop,
+    theme.mode,
+);
+```
+
+Limitations:
+
+- Mica needs Windows 11 22H2 (build 22621) or later. On older builds GPUI ignores
+  the request and still clears the window transparent, so keep `Opaque` as the
+  fallback and only opt in on supported systems.
+- A non-opaque window disables ClearType; text renders with grayscale
+  antialiasing.
+- Setting `window_background` in `WindowOptions` or calling
+  `window.set_background_appearance` directly skips the frame sync: Mica then
+  follows the Windows appearance and looks washed out when the app forces the
+  other theme. Use `backdrop::apply` instead.
+- Non-Windows platforms ignore the backdrop.
+
 ## Layout and spacing
 
 Screens are composed with GPUI's flex layout (`div()`, `.flex()`, `.flex_col()`,

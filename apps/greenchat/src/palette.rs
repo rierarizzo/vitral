@@ -16,6 +16,7 @@ fn greenchat_theme(mode: ThemeMode) -> Theme {
         ThemeMode::Light => Theme {
             mode: ThemeMode::Light,
             background: rgb(0xf6f2ea),
+            backdrop_base: rgba(0xf6f2eaa6),
             surface: rgba(0x00000000),
             layer: rgba(0xffffff70),
             card: rgba(0xffffffd9),
@@ -48,6 +49,7 @@ fn greenchat_theme(mode: ThemeMode) -> Theme {
         ThemeMode::Dark => Theme {
             mode: ThemeMode::Dark,
             background: rgb(0x161a18),
+            backdrop_base: rgba(0x161a18b3),
             surface: rgba(0x00000000),
             layer: rgba(0xffffff0a),
             card: rgba(0xffffff12),

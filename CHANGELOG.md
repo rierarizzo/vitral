@@ -12,6 +12,11 @@ Pre-release versions may still change public APIs.
 
 - `BrandMark` component and the project logo in `branding/logo.svg` and
   `branding/logo-dark.svg`.
+- `Theme::backdrop_base`, a translucent window base for opt-in Mica and Mica Alt
+  backdrops, and `backdrop::apply`, which applies the window backdrop and syncs
+  the DWM frame with the active theme. Usage notes and limitations in
+  `docs/usage.md`.
+- `raw-window-handle` as a workspace dependency for the Windows backdrop sync.
 
 ## [0.1.0-alpha.4] - 2026-12-16
 

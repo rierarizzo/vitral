@@ -13,8 +13,8 @@ components—not a XAML/WinUI port. Apps compose screens with GPUI's flex layout
 - `crates/ui/src/components/`: public controls; re-exported by `vitral_ui::prelude`.
 - `apps/greenchat`, `apps/gallery`: reference apps.
 
-Only `gpui` and `gpui_platform` are dependencies. Do not add another dependency
-for layout, styling or state.
+Only `gpui` and `gpui_platform` (plus `raw-window-handle` for platform interop)
+are dependencies. Do not add another dependency for layout, styling or state.
 
 ## Commands
 

@@ -5,6 +5,7 @@
 
 pub use gpui;
 
+pub mod backdrop;
 pub mod components;
 pub mod motion;
 pub mod primitives;
@@ -45,6 +46,7 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
+    pub use crate::backdrop;
     pub use crate::components::{
         AutoSuggestBox, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
         CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton,
