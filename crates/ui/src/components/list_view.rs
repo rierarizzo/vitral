@@ -274,6 +274,7 @@ impl RenderOnce for ListView {
                 .flex_none()
                 .pl(spacing::L)
                 .pr(spacing::M)
+                .py(spacing::S)
                 .min_h(metrics::LIST_VIEW_ITEM_MIN_HEIGHT)
                 .rounded(radius::CONTROL)
                 .flex()

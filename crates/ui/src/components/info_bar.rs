@@ -124,7 +124,7 @@ impl RenderOnce for InfoBar {
         motion::request_frame(window, animating);
         let presence = presence.clamp(0., 1.);
         if !open && presence <= 0.001 {
-            return div().into_any_element();
+            return div().hidden().into_any_element();
         }
         let (color, glyph) = match severity {
             InfoBarSeverity::Informational => (theme.accent, "\u{E946}"),

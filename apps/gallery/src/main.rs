@@ -2,10 +2,10 @@
 use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, ClickEvent, Context, Entity, FontWeight,
-    IntoElement, ParentElement, Pixels, Point, Render, Role, ScrollHandle, SharedString,
-    Subscription, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div,
-    linear_color_stop, linear_gradient, point, prelude::*, px, size,
+    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement,
+    ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Subscription, WeakEntity,
+    Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -521,9 +521,9 @@ struct Gallery {
     list_selected: Option<usize>,
     grid_selected: Option<usize>,
     menu_flyout_open: bool,
-    menu_flyout_at: Point<Pixels>,
+    menu_flyout_bounds: Bounds<Pixels>,
     flyout_open: bool,
-    flyout_at: Point<Pixels>,
+    flyout_bounds: Bounds<Pixels>,
     selector_tab: usize,
     selector_animation: SelectionIndicatorAnimation,
     demo_nav_open: bool,
@@ -730,9 +730,9 @@ impl Gallery {
             list_selected: Some(0),
             grid_selected: Some(3),
             menu_flyout_open: false,
-            menu_flyout_at: point(px(0.), px(0.)),
+            menu_flyout_bounds: Bounds::default(),
             flyout_open: false,
-            flyout_at: point(px(0.), px(0.)),
+            flyout_bounds: Bounds::default(),
             selector_tab: 0,
             selector_animation: SelectionIndicatorAnimation::Slide,
             demo_nav_open: true,
@@ -1680,6 +1680,21 @@ impl Gallery {
     }
 
     fn menu_flyout_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let bounds_owner = cx.entity().downgrade();
+        let trigger = div()
+            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                if let Some(bounds) = bounds.first().copied() {
+                    let _ = bounds_owner.update(cx, |this, _| this.menu_flyout_bounds = bounds);
+                }
+            })
+            .child(
+                Button::new("open-menu-flyout", "Abrir menú")
+                    .variant(ButtonVariant::Accent)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.menu_flyout_open = !this.menu_flyout_open;
+                        cx.notify();
+                    })),
+            );
         div()
             .child(example(
                 theme,
@@ -1688,20 +1703,12 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .gap(spacing::M_NUDGE)
-                    .child(
-                        Button::new("open-menu-flyout", "Abrir menú")
-                            .variant(ButtonVariant::Accent)
-                            .on_click(cx.listener(|this, event, _, cx| {
-                                this.menu_flyout_at = click_point(event);
-                                this.menu_flyout_open = !this.menu_flyout_open;
-                                cx.notify();
-                            })),
-                    )
+                    .child(trigger)
                     .child(
                         div()
                             .text_caption()
                             .text_color(theme.text_muted)
-                            .child("MenuFlyout se controla con open() y at(); las flechas recorren los elementos y Escape lo cierra."),
+                            .child("MenuFlyout se controla con open() y target(); las flechas recorren los elementos y Escape lo cierra."),
                     ),
             ))
             .into_any_element()
@@ -1761,6 +1768,21 @@ impl Gallery {
     }
 
     fn flyout_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let bounds_owner = cx.entity().downgrade();
+        let trigger = div()
+            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                if let Some(bounds) = bounds.first().copied() {
+                    let _ = bounds_owner.update(cx, |this, _| this.flyout_bounds = bounds);
+                }
+            })
+            .child(
+                Button::new("open-flyout", "Abrir flyout")
+                    .variant(ButtonVariant::Accent)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.flyout_open = true;
+                        cx.notify();
+                    })),
+            );
         div()
             .child(example(
                 theme,
@@ -1769,20 +1791,12 @@ impl Gallery {
                     .flex()
                     .flex_col()
                     .gap(spacing::M_NUDGE)
-                    .child(
-                        Button::new("open-flyout", "Abrir flyout")
-                            .variant(ButtonVariant::Accent)
-                            .on_click(cx.listener(|this, event, _, cx| {
-                                this.flyout_at = click_point(event);
-                                this.flyout_open = true;
-                                cx.notify();
-                            })),
-                    )
+                    .child(trigger)
                     .child(
                         div()
                             .text_caption()
                             .text_color(theme.text_muted)
-                            .child("Flyout coloca contenido arbitrario junto al punto de apertura con FlyoutPlacementMode."),
+                            .child("Flyout coloca contenido arbitrario junto al elemento de apertura con FlyoutPlacementMode."),
                     ),
             ))
             .into_any_element()
@@ -2958,7 +2972,7 @@ impl Render for Gallery {
             let close = cx.entity().downgrade();
             let menu = MenuFlyout::new("gallery-menu-flyout")
                 .open(self.menu_flyout_open)
-                .at(self.menu_flyout_at)
+                .target(self.menu_flyout_bounds)
                 .item(
                     MenuFlyoutItem::new("Abrir ajustes")
                         .icon("\u{E713}")
@@ -2993,7 +3007,7 @@ impl Render for Gallery {
             let close = cx.entity().downgrade();
             let flyout = Flyout::new("gallery-flyout")
                 .open(self.flyout_open)
-                .at(self.flyout_at)
+                .target(self.flyout_bounds)
                 .placement(FlyoutPlacementMode::BottomEdgeAlignedRight)
                 .on_dismiss(move |_, cx| {
                     let _ = close.update(cx, |this, cx| {
@@ -3366,14 +3380,6 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
                 .border_color(theme.line),
         )
         .child(div().text_caption().child(label))
-}
-
-fn click_point(event: &ClickEvent) -> Point<Pixels> {
-    match event {
-        ClickEvent::Mouse(mouse) => mouse.down.position,
-        ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
-        _ => point(px(0.), px(0.)),
-    }
 }
 
 fn main() {

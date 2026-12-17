@@ -1,20 +1,20 @@
 //! A button that opens a menu flyout, like WinUI's `DropDownButton` with a
 //! `MenuFlyout`.
 //!
-//! The flyout is anchored to the click point, paints above the window and light-dismisses
+//! The menu is anchored to the button, paints above the window and light-dismisses
 //! on a click outside or Escape. Item handlers run before the flyout closes.
 
 use std::time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, ClickEvent, Context, ElementId, FocusHandle, IntoElement, KeyDownEvent,
-    MouseButton, ParentElement, Pixels, Point, Render, Role, ScrollEvent, ScrollHandle,
+    Anchor, AnyElement, Bounds, ClickEvent, Context, ElementId, FocusHandle, IntoElement,
+    KeyDownEvent, MouseButton, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle,
     SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
 use crate::components::menu_flyout::{
-    MenuFlyoutItem, menu_item_row, menu_separator, menu_surface, step_highlight,
+    MenuFlyoutItem, attached_corner, menu_item_row, menu_separator, menu_surface, step_highlight,
 };
 use crate::metrics;
 use crate::motion::{self, Motion, PressState};
@@ -34,7 +34,7 @@ pub struct DropDownButton {
     open: bool,
     /// The item arrow keys have reached while the menu is open.
     highlighted: Option<usize>,
-    at: Point<Pixels>,
+    button_bounds: Bounds<Pixels>,
     anchor: Anchor,
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
@@ -51,7 +51,7 @@ impl DropDownButton {
             items: Vec::new(),
             open: false,
             highlighted: None,
-            at: point(px(0.), px(0.)),
+            button_bounds: Bounds::default(),
             anchor: Anchor::TopRight,
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
@@ -76,7 +76,7 @@ impl DropDownButton {
         self
     }
 
-    /// Which corner of the flyout meets the click point.
+    /// Which corner of the menu meets the button bounds.
     pub fn anchor(mut self, anchor: Anchor) -> Self {
         self.anchor = anchor;
         self
@@ -164,11 +164,6 @@ impl Render for DropDownButton {
                     return;
                 }
                 this.open = true;
-                this.at = match event {
-                    ClickEvent::Mouse(mouse) => mouse.down.position,
-                    ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
-                    _ => window.mouse_position(),
-                };
                 let enabled: Vec<bool> =
                     this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
                 this.highlighted = step_highlight(&enabled, None, true);
@@ -192,10 +187,18 @@ impl Render for DropDownButton {
         }
 
         let size = window.bounds().size;
-        let at = self.at;
         let anchor = self.anchor;
+        let button_bounds = self.button_bounds;
         let menu = self.render_menu(theme, entity_id, size.height - spacing::L, cx);
 
+        let bounds_entity = cx.entity().downgrade();
+        let button = div()
+            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                if let Some(bounds) = bounds.first().copied() {
+                    let _ = bounds_entity.update(cx, |this, _| this.button_bounds = bounds);
+                }
+            })
+            .child(button);
         let entity = cx.entity().downgrade();
         div()
             .relative()
@@ -203,7 +206,7 @@ impl Render for DropDownButton {
             .child(
                 Popup::new(("dropdown-popup", entity_id))
                     .open(open)
-                    .at(at)
+                    .attach(button_bounds, attached_corner(anchor))
                     .anchor(anchor)
                     .offset(point(px(0.), px(6.)))
                     .on_dismiss(move |window, cx| {

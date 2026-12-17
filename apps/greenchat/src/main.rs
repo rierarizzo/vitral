@@ -11,9 +11,9 @@ use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, AssetSource, Bounds, ClickEvent, Context, Div,
     ElementId, Entity, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     ObjectFit, ParentElement, Pixels, Point, Render, Rgba, Role, ScrollHandle, SharedString,
-    Stateful, Styled, StyledImage, Subscription, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba,
-    size,
+    Stateful, Styled, StyledImage, Subscription, WeakEntity, Window, WindowBackgroundAppearance,
+    WindowBounds, WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*,
+    px, rgb, rgba, size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -102,10 +102,9 @@ enum MenuKind {
 }
 
 #[derive(Clone)]
-enum Overlay {
-    Menu(MenuKind, Point<Pixels>),
-    Info(Point<Pixels>),
-    Emoji(Point<Pixels>),
+enum MenuAnchor {
+    Point(Point<Pixels>),
+    Bounds(Bounds<Pixels>),
 }
 
 struct GreenChat {
@@ -119,10 +118,18 @@ struct GreenChat {
     system_backdrop: WindowBackgroundAppearance,
     composer_text: String,
     notice: Option<Notice>,
+    notice_open: bool,
     notice_token: u64,
-    overlay: Option<Overlay>,
+    menu_overlay: Option<(MenuKind, MenuAnchor)>,
+    menu_open: bool,
+    info_overlay: Option<Bounds<Pixels>>,
+    info_open: bool,
+    emoji_overlay: Option<Bounds<Pixels>>,
+    emoji_open: bool,
+    trigger_bounds: HashMap<&'static str, Bounds<Pixels>>,
     new_chat_dialog: bool,
     status_dialog: Option<String>,
+    status_dialog_open: bool,
     reply_tokens: HashMap<String, u64>,
     next_reply_token: u64,
     messages_scroll: ScrollHandle,
@@ -219,10 +226,18 @@ impl GreenChat {
             system_backdrop,
             composer_text: String::new(),
             notice: None,
+            notice_open: false,
             notice_token: 0,
-            overlay: None,
+            menu_overlay: None,
+            menu_open: false,
+            info_overlay: None,
+            info_open: false,
+            emoji_overlay: None,
+            emoji_open: false,
+            trigger_bounds: HashMap::new(),
             new_chat_dialog: false,
             status_dialog: None,
+            status_dialog_open: false,
             reply_tokens: HashMap::new(),
             next_reply_token: 1,
             messages_scroll: ScrollHandle::new(),
@@ -266,15 +281,48 @@ impl GreenChat {
         backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
+    fn bounds_for(&self, id: &str) -> Bounds<Pixels> {
+        self.trigger_bounds.get(id).copied().unwrap_or_default()
+    }
+
+    fn open_menu(&mut self, kind: MenuKind, anchor: MenuAnchor, cx: &mut Context<Self>) {
+        self.close_overlays();
+        self.menu_overlay = Some((kind, anchor));
+        self.menu_open = true;
+        cx.notify();
+    }
+
+    fn open_info(&mut self, cx: &mut Context<Self>) {
+        let bounds = self.bounds_for("chat-info");
+        self.close_overlays();
+        self.info_overlay = Some(bounds);
+        self.info_open = true;
+        cx.notify();
+    }
+
+    fn open_emoji(&mut self, cx: &mut Context<Self>) {
+        let bounds = self.bounds_for("emoji");
+        self.close_overlays();
+        self.emoji_overlay = Some(bounds);
+        self.emoji_open = true;
+        cx.notify();
+    }
+
+    fn close_overlays(&mut self) {
+        self.menu_open = false;
+        self.info_open = false;
+        self.emoji_open = false;
+    }
+
     fn go_page(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.page == page {
             return;
         }
         self.page = page;
-        self.notice = None;
-        self.overlay = None;
+        self.notice_open = false;
+        self.close_overlays();
         self.new_chat_dialog = false;
-        self.status_dialog = None;
+        self.status_dialog_open = false;
         cx.notify();
     }
 
@@ -285,13 +333,14 @@ impl GreenChat {
             title: title.to_string(),
             message: message.into(),
         });
+        self.notice_open = true;
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(3800))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this.notice_token == token {
-                    this.notice = None;
+                    this.notice_open = false;
                     cx.notify();
                 }
             });
@@ -365,7 +414,7 @@ impl GreenChat {
         if let Some((chat_id, message_id, is_photo)) =
             self.model.send_photo(local_time::now_minutes())
         {
-            self.overlay = None;
+            self.close_overlays();
             self.messages_scroll.scroll_to_bottom();
             self.schedule_follow_up(chat_id, message_id, is_photo, cx);
             cx.notify();
@@ -799,20 +848,22 @@ impl GreenChat {
         nav.footer_item(settings)
     }
 
-    fn notice_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let notice = self.notice.as_ref()?;
-        let weak = cx.entity().downgrade();
-        Some(
-            InfoBar::new("page-notice", notice.title.clone())
-                .message(notice.message.clone())
-                .on_close(move |_, cx| {
-                    let _ = weak.update(cx, |this, cx| {
-                        this.notice = None;
-                        cx.notify();
-                    });
-                })
-                .into_any_element(),
-        )
+    fn notice_bar(&self, id: &'static str, cx: &mut Context<Self>) -> InfoBar {
+        let (title, message) = self
+            .notice
+            .as_ref()
+            .map(|notice| (notice.title.clone(), notice.message.clone()))
+            .unwrap_or_default();
+        let close = cx.entity().downgrade();
+        InfoBar::new(id, title)
+            .open(self.notice_open)
+            .message(message)
+            .on_close(move |_, cx| {
+                let _ = close.update(cx, |this, cx| {
+                    this.notice_open = false;
+                    cx.notify();
+                });
+            })
     }
 
     fn render_chats(
@@ -956,11 +1007,11 @@ impl GreenChat {
                     MouseButton::Right,
                     cx.listener(move |this, event: &MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        this.overlay = Some(Overlay::Menu(
+                        this.open_menu(
                             MenuKind::ContextChat(ctx_id.clone()),
-                            event.position,
-                        ));
-                        cx.notify();
+                            MenuAnchor::Point(event.position),
+                            cx,
+                        );
                     }),
                 )
                 .child(avatar(
@@ -1217,19 +1268,10 @@ impl GreenChat {
             return content.into_any_element();
         };
 
-        let weak = cx.entity().downgrade();
-        let close_notice = weak.clone();
-        let notice = self.notice.as_ref().map(|notice| {
-            InfoBar::new("chats-notice", notice.title.clone())
-                .message(notice.message.clone())
-                .on_close(move |_, cx| {
-                    let _ = close_notice.update(cx, |this, cx| {
-                        this.notice = None;
-                        cx.notify();
-                    });
-                })
-                .into_any_element()
-        });
+        let notice = self
+            .notice_bar("chats-notice", cx)
+            .mx(spacing::L)
+            .mt(spacing::M_NUDGE);
 
         let chat_id = chat.id.clone();
         let header = div()
@@ -1316,24 +1358,27 @@ impl GreenChat {
                                 );
                             })),
                     )
-                    .child(
+                    .child(tracked_trigger(
+                        cx.entity().downgrade(),
+                        "chat-info",
                         IconButton::new("chat-info", "\u{E946}", "Información del chat")
                             .tooltip("Información del chat")
-                            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                                let at = click_point(event);
-                                this.overlay = Some(Overlay::Info(at));
-                                cx.notify();
-                            })),
-                    )
-                    .child(
+                            .on_click(cx.listener(|this, _, _, cx| this.open_info(cx))),
+                    ))
+                    .child(tracked_trigger(
+                        cx.entity().downgrade(),
+                        "chat-more",
                         IconButton::new("chat-more", "\u{E712}", "Más opciones")
                             .tooltip("Más opciones")
-                            .on_click(cx.listener(|this, event: &ClickEvent, _, cx| {
-                                let at = click_point(event);
-                                this.overlay = Some(Overlay::Menu(MenuKind::Conversation, at));
-                                cx.notify();
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let bounds = this.bounds_for("chat-more");
+                                this.open_menu(
+                                    MenuKind::Conversation,
+                                    MenuAnchor::Bounds(bounds),
+                                    cx,
+                                );
                             })),
-                    ),
+                    )),
             );
 
         let pinned = chat.pinned_message().then(|| {
@@ -1402,16 +1447,11 @@ impl GreenChat {
         }
 
         let send_enabled = !self.composer_text.trim().is_empty();
-        let attach_at_handler = cx.listener(|this, event: &ClickEvent, _, cx| {
-            let at = click_point(event);
-            this.overlay = Some(Overlay::Menu(MenuKind::Attach, at));
-            cx.notify();
+        let attach_handler = cx.listener(|this, _, _, cx| {
+            let bounds = this.bounds_for("attach");
+            this.open_menu(MenuKind::Attach, MenuAnchor::Bounds(bounds), cx);
         });
-        let emoji_handler = cx.listener(|this, event: &ClickEvent, _, cx| {
-            let at = click_point(event);
-            this.overlay = Some(Overlay::Emoji(at));
-            cx.notify();
-        });
+        let emoji_handler = cx.listener(|this, _, _, cx| this.open_emoji(cx));
         let send_handler = cx.listener(|this, _, _, cx| this.send_draft(cx));
         let composer_pill = div()
             .flex()
@@ -1425,19 +1465,23 @@ impl GreenChat {
             .border_1()
             .border_color(colors.composer_border)
             .bg(colors.composer_bg)
-            .child(
+            .child(tracked_trigger(
+                cx.entity().downgrade(),
+                "attach",
                 IconButton::new("composer-attach", "\u{E723}", "Adjuntar")
                     .tooltip("Adjuntar")
                     .rounded(radius::PILL)
-                    .on_click(attach_at_handler),
-            )
+                    .on_click(attach_handler),
+            ))
             .child(div().flex_1().min_w_0().child(self.composer.clone()))
-            .child(
+            .child(tracked_trigger(
+                cx.entity().downgrade(),
+                "emoji",
                 IconButton::new("composer-emoji", "\u{E76E}", "Insertar emoji")
                     .tooltip("Insertar emoji")
                     .rounded(radius::PILL)
                     .on_click(emoji_handler),
-            );
+            ));
         let composer_row = div()
             .flex()
             .items_end()
@@ -1463,7 +1507,7 @@ impl GreenChat {
             .flex_1()
             .min_w_0()
             .h_full()
-            .children(notice.map(|n| div().px(spacing::L).pt(spacing::M_NUDGE).child(n)))
+            .child(notice)
             .child(header)
             .children(pinned)
             .child(messages)
@@ -1473,12 +1517,22 @@ impl GreenChat {
     }
 }
 
-fn click_point(event: &ClickEvent) -> Point<Pixels> {
-    match event {
-        ClickEvent::Mouse(mouse) => mouse.down.position,
-        ClickEvent::Keyboard(keyboard) => keyboard.bounds.bottom_right(),
-        _ => point(px(0.), px(0.)),
-    }
+fn tracked_trigger(
+    entity: WeakEntity<GreenChat>,
+    id: &'static str,
+    child: impl IntoElement,
+) -> Div {
+    div()
+        .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+            if let Some(bounds) = bounds.first().copied() {
+                let _ = entity.update(cx, |this, _| {
+                    if this.bounds_for(id) != bounds {
+                        this.trigger_bounds.insert(id, bounds);
+                    }
+                });
+            }
+        })
+        .child(child)
 }
 
 fn shown_status(status: MessageStatus, read_receipts: bool) -> MessageStatus {
@@ -1773,7 +1827,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let notice = self.notice_element(cx);
+        let notice = self.notice_bar("page-notice", cx);
         let visible = self.model.visible_calls();
         let missed_only = self.model.calls_missed_only;
         let missed_summary = self.model.missed_summary();
@@ -1890,13 +1944,16 @@ impl GreenChat {
             rows = rows.child(row);
         }
 
-        let new_call_button = Button::new("new-call", "Nueva llamada")
-            .variant(ButtonVariant::Accent)
-            .on_click(cx.listener(|this, event: &ClickEvent, _window, cx| {
-                let at = click_point(event);
-                this.overlay = Some(Overlay::Menu(MenuKind::NewCall, at));
-                cx.notify();
-            }));
+        let new_call_button = tracked_trigger(
+            cx.entity().downgrade(),
+            "new-call",
+            Button::new("new-call", "Nueva llamada")
+                .variant(ButtonVariant::Accent)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let bounds = this.bounds_for("new-call");
+                    this.open_menu(MenuKind::NewCall, MenuAnchor::Bounds(bounds), cx);
+                })),
+        );
 
         let calls_entity = cx.entity().downgrade();
         let content = div()
@@ -1922,7 +1979,7 @@ impl GreenChat {
                     ))
                     .child(new_call_button),
             )
-            .children(notice)
+            .child(notice)
             .child(
                 div()
                     .flex()
@@ -1966,7 +2023,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let notice = self.notice_element(cx);
+        let notice = self.notice_bar("page-notice", cx);
         let updates = self.model.updates.clone();
         let user = self.model.user.clone();
         let width = window.bounds().size.width.as_f32();
@@ -2064,7 +2121,7 @@ impl GreenChat {
             .pt(spacing::XXL)
             .pb(spacing::XXXL)
             .child(header)
-            .children(notice)
+            .child(notice)
             .child(my_status)
             .child(
                 div()
@@ -2252,7 +2309,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let notice = self.notice_element(cx);
+        let notice = self.notice_bar("page-notice", cx);
         let archived = self.model.archived_chat_ids();
         let count = self.model.archived_count();
         let mut rows = div().flex().flex_col();
@@ -2341,7 +2398,7 @@ impl GreenChat {
                                 move |this, _, _, cx| {
                                     this.model.unarchive_chat(&open_id);
                                     this.page = Page::Chats;
-                                    this.notice = None;
+                                    this.notice_open = false;
                                     this.open_chat(&open_id, cx);
                                 },
                             )),
@@ -2409,7 +2466,7 @@ impl GreenChat {
                             .child("archivados"),
                     ),
             )
-            .children(notice)
+            .child(notice)
             .child(card(&theme).p(spacing::S).child(rows));
         self.render_page_scroll(&theme, cx, content)
     }
@@ -2422,7 +2479,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let notice = self.notice_element(cx);
+        let notice = self.notice_bar("page-notice", cx);
         let user = self.model.user.clone();
         let settings = self.model.settings.clone();
 
@@ -2652,7 +2709,7 @@ impl GreenChat {
                 "Ajustes",
                 "Personaliza la apariencia y las preferencias de esta demo.",
             ))
-            .children(notice)
+            .child(notice)
             .child(profile)
             .child(
                 div()
@@ -2868,6 +2925,7 @@ fn render_status_card(
         .on_click(cx.listener(move |this, _, _, cx| {
             this.model.mark_status_seen(&update_id);
             this.status_dialog = Some(update_id.clone());
+            this.status_dialog_open = true;
             cx.notify();
         }))
         .child(bg_layer)
@@ -2903,21 +2961,21 @@ impl GreenChat {
                     items.push(MenuFlyoutItem::new(pin_label).icon("\u{E718}").on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.model.toggle_pin(&id_pin);
-                            this.overlay = None;
+                            this.close_overlays();
                             cx.notify();
                         }),
                     ));
                     items.push(MenuFlyoutItem::new(read_label).icon("\u{E8BD}").on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.model.toggle_read(&id_read);
-                            this.overlay = None;
+                            this.close_overlays();
                             cx.notify();
                         }),
                     ));
                     items.push(MenuFlyoutItem::new(mute_label).icon("\u{E74F}").on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.model.toggle_mute(&id_mute);
-                            this.overlay = None;
+                            this.close_overlays();
                             cx.notify();
                         }),
                     ));
@@ -2927,7 +2985,7 @@ impl GreenChat {
                             .icon("\u{E7B8}")
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.model.archive_chat(&id_archive);
-                                this.overlay = None;
+                                this.close_overlays();
                                 this.messages_scroll.scroll_to_bottom();
                                 cx.notify();
                             })),
@@ -2950,7 +3008,7 @@ impl GreenChat {
                     items.push(MenuFlyoutItem::new(pin_label).icon("\u{E718}").on_click(
                         cx.listener(move |this, _, _, cx| {
                             this.model.toggle_pin(&id);
-                            this.overlay = None;
+                            this.close_overlays();
                             cx.notify();
                         }),
                     ));
@@ -2959,7 +3017,7 @@ impl GreenChat {
                             if let Some(id) = this.model.selected_chat.clone() {
                                 this.model.toggle_mute(&id);
                                 let muted = this.model.chat(&id).is_some_and(|c| c.is_muted);
-                                this.overlay = None;
+                                this.close_overlays();
                                 let message = if muted {
                                     "Notificaciones del chat silenciadas."
                                 } else {
@@ -2976,7 +3034,7 @@ impl GreenChat {
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if let Some(id) = this.model.selected_chat.clone() {
                                     this.model.archive_chat(&id);
-                                    this.overlay = None;
+                                    this.close_overlays();
                                     this.messages_scroll.scroll_to_bottom();
                                     cx.notify();
                                 }
@@ -2992,7 +3050,7 @@ impl GreenChat {
                 );
                 items.push(MenuFlyoutItem::new("Documento").icon("\u{E8A5}").on_click(
                     cx.listener(|this, _, _, cx| {
-                        this.overlay = None;
+                        this.close_overlays();
                         this.show_notice(
                             "Modo demo",
                             "El adjunto «documento» es una simulación en esta demo.",
@@ -3002,7 +3060,7 @@ impl GreenChat {
                 ));
                 items.push(MenuFlyoutItem::new("Ubicación").icon("\u{E707}").on_click(
                     cx.listener(|this, _, _, cx| {
-                        this.overlay = None;
+                        this.close_overlays();
                         this.show_notice(
                             "Modo demo",
                             "El adjunto «ubicación» es una simulación en esta demo.",
@@ -3014,7 +3072,7 @@ impl GreenChat {
                     MenuFlyoutItem::new("Contacto")
                         .icon("\u{E77B}")
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.overlay = None;
+                            this.close_overlays();
                             this.show_notice(
                                 "Modo demo",
                                 "El adjunto «contacto» es una simulación en esta demo.",
@@ -3036,7 +3094,7 @@ impl GreenChat {
                         MenuFlyoutItem::new(name)
                             .icon("\u{E717}")
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.overlay = None;
+                                this.close_overlays();
                                 this.show_notice(
                                     "Modo demo",
                                     format!("Llamada de voz simulada a {name}. Esta demo no se conecta a ningún servicio."),
@@ -3058,71 +3116,83 @@ impl GreenChat {
         let theme = *theme;
         let colors = *colors;
         let mut overlays = Vec::new();
-        if let Some(overlay) = self.overlay.clone() {
-            let element = match overlay {
-                Overlay::Menu(kind, at) => {
-                    let anchor = match &kind {
-                        MenuKind::ContextChat(_) | MenuKind::Attach => Anchor::TopLeft,
-                        _ => Anchor::TopRight,
-                    };
-                    let items = self.menu_items(kind, cx);
-                    let close = cx.entity().downgrade();
-                    MenuFlyout::new("greenchat-menu")
-                        .open(true)
-                        .at(at)
-                        .anchor(anchor)
-                        .offset(point(px(0.), px(6.)))
-                        .items(items)
-                        .on_dismiss(move |_, cx| {
-                            let _ = close.update(cx, |this, cx| {
-                                this.overlay = None;
-                                cx.notify();
-                            });
-                        })
-                        .into_any_element()
-                }
-                Overlay::Info(at) => {
-                    let close = cx.entity().downgrade();
-                    let content = self.info_content(&theme, &colors);
-                    Flyout::new("greenchat-info")
-                        .open(true)
-                        .at(at)
-                        .placement(FlyoutPlacementMode::BottomEdgeAlignedRight)
-                        .on_dismiss(move |_, cx| {
-                            let _ = close.update(cx, |this, cx| {
-                                this.overlay = None;
-                                cx.notify();
-                            });
-                        })
-                        .content(content)
-                        .into_any_element()
-                }
-                Overlay::Emoji(at) => {
-                    let close = cx.entity().downgrade();
-                    let content = self.emoji_content(&theme, cx);
-                    Flyout::new("greenchat-emoji")
-                        .open(true)
-                        .at(at)
-                        .placement(FlyoutPlacementMode::TopEdgeAlignedRight)
-                        .on_dismiss(move |_, cx| {
-                            let _ = close.update(cx, |this, cx| {
-                                this.overlay = None;
-                                cx.notify();
-                            });
-                        })
-                        .content(content)
-                        .into_any_element()
-                }
-            };
-            overlays.push(element);
-        }
 
-        if self.new_chat_dialog {
-            overlays.push(self.render_new_chat_dialog(&theme, &colors, cx));
-        }
-        if let Some(status_id) = self.status_dialog.clone() {
-            overlays.push(self.render_status_dialog(&status_id, &theme, &colors, cx));
-        }
+        let menu_open = self.menu_open;
+        let menu_kind = self.menu_overlay.as_ref().map(|(kind, _)| kind.clone());
+        let menu_target = self.menu_overlay.as_ref().map(|(_, anchor)| anchor.clone());
+        let menu_anchor = match &menu_kind {
+            Some(MenuKind::ContextChat(_) | MenuKind::Attach) => Anchor::TopLeft,
+            _ => Anchor::TopRight,
+        };
+        let menu_items = match menu_kind {
+            Some(kind) => self.menu_items(kind, cx),
+            None => Vec::new(),
+        };
+        let close_menu = cx.entity().downgrade();
+        let menu = MenuFlyout::new("greenchat-menu")
+            .open(menu_open)
+            .anchor(menu_anchor)
+            .offset(point(px(0.), px(6.)))
+            .items(menu_items)
+            .on_dismiss(move |_, cx| {
+                let _ = close_menu.update(cx, |this, cx| {
+                    this.close_overlays();
+                    cx.notify();
+                });
+            });
+        let menu = match menu_target {
+            Some(MenuAnchor::Bounds(bounds)) => menu.target(bounds),
+            Some(MenuAnchor::Point(at)) => menu.at(at),
+            None => menu.at(point(px(0.), px(0.))),
+        };
+        overlays.push(menu.into_any_element());
+
+        let info_content = if self.info_overlay.is_some() {
+            self.info_content(&theme, &colors)
+        } else {
+            div().into_any_element()
+        };
+        let close_info = cx.entity().downgrade();
+        let info = Flyout::new("greenchat-info")
+            .open(self.info_open)
+            .placement(FlyoutPlacementMode::BottomEdgeAlignedRight)
+            .on_dismiss(move |_, cx| {
+                let _ = close_info.update(cx, |this, cx| {
+                    this.close_overlays();
+                    cx.notify();
+                });
+            })
+            .content(info_content);
+        let info = match self.info_overlay {
+            Some(bounds) => info.target(bounds),
+            None => info.at(point(px(0.), px(0.))),
+        };
+        overlays.push(info.into_any_element());
+
+        let emoji_content = if self.emoji_overlay.is_some() {
+            self.emoji_content(&theme, cx)
+        } else {
+            div().into_any_element()
+        };
+        let close_emoji = cx.entity().downgrade();
+        let emoji = Flyout::new("greenchat-emoji")
+            .open(self.emoji_open)
+            .placement(FlyoutPlacementMode::TopEdgeAlignedRight)
+            .on_dismiss(move |_, cx| {
+                let _ = close_emoji.update(cx, |this, cx| {
+                    this.close_overlays();
+                    cx.notify();
+                });
+            })
+            .content(emoji_content);
+        let emoji = match self.emoji_overlay {
+            Some(bounds) => emoji.target(bounds),
+            None => emoji.at(point(px(0.), px(0.))),
+        };
+        overlays.push(emoji.into_any_element());
+
+        overlays.push(self.render_new_chat_dialog(&theme, &colors, cx));
+        overlays.push(self.render_status_dialog(&theme, &colors, cx));
         overlays
     }
 
@@ -3223,7 +3293,7 @@ impl GreenChat {
                         field.set_text(format!("{current}{emoji}"));
                         cx.notify();
                     });
-                    this.overlay = None;
+                    this.close_overlays();
                     cx.notify();
                 });
             }))
@@ -3237,6 +3307,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
+        let open = self.new_chat_dialog;
         let close = cx.entity().downgrade();
         let contacts_for_click = self.model.contacts.clone();
         let entity = cx.entity();
@@ -3264,7 +3335,7 @@ impl GreenChat {
             });
 
         ContentDialog::new("new-chat-dialog", "Nuevo chat")
-            .open(true)
+            .open(open)
             .width(px(420.))
             .close_label("Cancelar")
             .on_dismiss(move |_, cx| {
@@ -3285,15 +3356,23 @@ impl GreenChat {
     }
     fn render_status_dialog(
         &mut self,
-        status_id: &str,
         theme: &Theme,
         colors: &GreenChatColors,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let Some(item) = self.model.status(status_id).cloned() else {
-            return div().into_any_element();
+        let open = self.status_dialog_open;
+        let item = self
+            .status_dialog
+            .as_deref()
+            .and_then(|status_id| self.model.status(status_id).cloned());
+        let Some(item) = item else {
+            return ContentDialog::new("status-dialog", "")
+                .open(false)
+                .width(px(420.))
+                .close_label("Cerrar")
+                .into_any_element();
         };
         let close = cx.entity().downgrade();
         let mut content =
@@ -3355,12 +3434,12 @@ impl GreenChat {
         );
 
         ContentDialog::new("status-dialog", item.author_name.clone())
-            .open(true)
+            .open(open)
             .width(px(420.))
             .close_label("Cerrar")
             .on_dismiss(move |_, cx| {
                 let _ = close.update(cx, |this, cx| {
-                    this.status_dialog = None;
+                    this.status_dialog_open = false;
                     cx.notify();
                 });
             })

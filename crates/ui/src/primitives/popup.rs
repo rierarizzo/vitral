@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
-    Window, anchored, deferred, div, point, prelude::*,
+    Anchor, AnyElement, App, Bounds, ElementId, IntoElement, MouseButton, Pixels, Point,
+    RenderOnce, Window, anchored, deferred, div, point, prelude::*,
 };
 
 use crate::motion;
@@ -28,6 +28,7 @@ pub struct Popup {
     id: ElementId,
     open: bool,
     at: Option<Point<Pixels>>,
+    attached: Option<(Bounds<Pixels>, Anchor)>,
     anchor: Anchor,
     offset: Point<Pixels>,
     on_dismiss: Option<DismissHandler>,
@@ -40,6 +41,7 @@ impl Popup {
             id: id.into(),
             open: false,
             at: None,
+            attached: None,
             anchor: Anchor::TopLeft,
             offset: Point::default(),
             on_dismiss: None,
@@ -54,6 +56,12 @@ impl Popup {
 
     pub fn at(mut self, at: Point<Pixels>) -> Self {
         self.at = Some(at);
+        self
+    }
+
+    /// Anchors the popup to an element's bounds and corner instead of a window point.
+    pub fn attach(mut self, target: Bounds<Pixels>, corner: Anchor) -> Self {
+        self.attached = Some((target, corner));
         self
     }
 
@@ -84,6 +92,7 @@ impl RenderOnce for Popup {
             id,
             open,
             at,
+            attached,
             anchor,
             offset,
             on_dismiss,
@@ -115,7 +124,9 @@ impl RenderOnce for Popup {
         let mut positioned = anchored()
             .anchor(anchor)
             .offset(point(offset.x, offset.y + spacing::XS * (1. - opacity)));
-        if let Some(at) = at {
+        if let Some((target, corner)) = attached {
+            positioned = positioned.attach(target, corner);
+        } else if let Some(at) = at {
             positioned = positioned.position(at);
         }
         let mut overlay = div().id(id).w(size.width).h(size.height).opacity(opacity);

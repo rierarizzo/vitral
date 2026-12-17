@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, App, ClickEvent, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent, MouseButton,
-    Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, Stateful, Window,
-    div, point, prelude::*, px,
+    Anchor, App, Axis, Bounds, ClickEvent, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent,
+    MouseButton, Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
+    Stateful, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -123,6 +123,15 @@ pub(crate) fn menu_surface(
 }
 
 /// Shared separator row for menu surfaces.
+/// Which corner of the trigger a menu anchored with [`MenuFlyout::target`] meets.
+pub(crate) fn attached_corner(anchor: Anchor) -> Anchor {
+    if matches!(anchor, Anchor::LeftCenter | Anchor::RightCenter) {
+        anchor.other_side_along(Axis::Horizontal)
+    } else {
+        anchor.other_side_along(Axis::Vertical)
+    }
+}
+
 pub(crate) fn menu_separator(theme: &Theme) -> Div {
     div().h(px(1.)).mx(-spacing::XS).my(px(1.)).bg(theme.line)
 }
@@ -191,6 +200,7 @@ pub struct MenuFlyout {
     id: ElementId,
     open: bool,
     at: Point<Pixels>,
+    target: Option<Bounds<Pixels>>,
     anchor: Anchor,
     offset: Point<Pixels>,
     width: Pixels,
@@ -204,6 +214,7 @@ impl MenuFlyout {
             id: id.into(),
             open: false,
             at: point(px(0.), px(0.)),
+            target: None,
             anchor: Anchor::TopLeft,
             offset: point(px(0.), px(6.)),
             width: px(220.),
@@ -219,6 +230,13 @@ impl MenuFlyout {
 
     pub fn at(mut self, at: Point<Pixels>) -> Self {
         self.at = at;
+        self
+    }
+
+    /// Anchors the menu to an element's bounds instead of a window point; the
+    /// opposite side is used automatically when the preferred one overflows.
+    pub fn target(mut self, target: Bounds<Pixels>) -> Self {
+        self.target = Some(target);
         self
     }
 
@@ -264,6 +282,7 @@ impl RenderOnce for MenuFlyout {
             id,
             open,
             at,
+            target,
             anchor,
             offset,
             width,
@@ -416,10 +435,14 @@ impl RenderOnce for MenuFlyout {
 
         let mut popup = Popup::new((id, "popup"))
             .open(open)
-            .at(at)
             .anchor(anchor)
             .offset(offset)
             .content(menu);
+        popup = if let Some(target) = target {
+            popup.attach(target, attached_corner(anchor))
+        } else {
+            popup.at(at)
+        };
         if let Some(handler) = on_dismiss {
             let dismiss_state = state.clone();
             popup = popup.on_dismiss(move |window, cx| {
@@ -542,6 +565,14 @@ pub(crate) fn step_highlight(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attached_corner_meets_the_trigger_on_the_chosen_side() {
+        assert_eq!(attached_corner(Anchor::TopLeft), Anchor::BottomLeft);
+        assert_eq!(attached_corner(Anchor::TopRight), Anchor::BottomRight);
+        assert_eq!(attached_corner(Anchor::BottomLeft), Anchor::TopLeft);
+        assert_eq!(attached_corner(Anchor::RightCenter), Anchor::LeftCenter);
+    }
 
     #[test]
     fn arrows_skip_separators_and_wrap() {

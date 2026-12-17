@@ -30,6 +30,7 @@ crates/ui/components   # WinUI-style controls
 crates/ui              # theme, motion and scroll foundations
 apps/gallery           # Component gallery: previews every control
 apps/greenchat         # Reference demo: WhatsApp-style messaging app
+apps/blanket           # Windows-style ambient sound app replica
 ```
 
 ## Quick start
@@ -47,6 +48,7 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 ```powershell
 cargo run -p gallery
 cargo run -p greenchat
+cargo run -p blanket
 cargo test --workspace
 ```
 

@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Anchor, AnyElement, App, ElementId, IntoElement, MouseButton, Pixels, Point, RenderOnce,
-    StyleRefinement, Styled, Window, div, point, prelude::*, px,
+    Anchor, AnyElement, App, Bounds, ElementId, IntoElement, MouseButton, Pixels, Point,
+    RenderOnce, StyleRefinement, Styled, Window, div, point, prelude::*, px,
 };
 
 use crate::primitives::Popup;
@@ -30,6 +30,19 @@ pub enum FlyoutPlacementMode {
 }
 
 impl FlyoutPlacementMode {
+    fn target_corner(self) -> Anchor {
+        match self {
+            Self::Top | Self::TopEdgeAlignedLeft | Self::Left | Self::LeftEdgeAlignedTop => {
+                Anchor::TopLeft
+            }
+            Self::TopEdgeAlignedRight | Self::Right | Self::RightEdgeAlignedTop => Anchor::TopRight,
+            Self::Bottom | Self::BottomEdgeAlignedLeft | Self::LeftEdgeAlignedBottom => {
+                Anchor::BottomLeft
+            }
+            Self::BottomEdgeAlignedRight | Self::RightEdgeAlignedBottom => Anchor::BottomRight,
+        }
+    }
+
     /// The GPUI anchor and offset used to place the flyout.
     pub(crate) fn anchor_and_offset(self) -> (Anchor, Point<Pixels>) {
         match self {
@@ -54,6 +67,7 @@ pub struct Flyout {
     id: ElementId,
     open: bool,
     at: Point<Pixels>,
+    target: Option<Bounds<Pixels>>,
     placement: FlyoutPlacementMode,
     offset: Option<Point<Pixels>>,
     width: Option<Pixels>,
@@ -68,6 +82,7 @@ impl Flyout {
             id: id.into(),
             open: false,
             at: point(px(0.), px(0.)),
+            target: None,
             placement: FlyoutPlacementMode::default(),
             offset: None,
             width: None,
@@ -84,6 +99,13 @@ impl Flyout {
 
     pub fn at(mut self, at: Point<Pixels>) -> Self {
         self.at = at;
+        self
+    }
+
+    /// Anchors the flyout to an element's bounds for the active placement; the
+    /// opposite side is used automatically when the preferred one overflows.
+    pub fn target(mut self, target: Bounds<Pixels>) -> Self {
+        self.target = Some(target);
         self
     }
 
@@ -126,6 +148,7 @@ impl RenderOnce for Flyout {
             id,
             open,
             at,
+            target,
             placement,
             offset,
             width,
@@ -152,10 +175,14 @@ impl RenderOnce for Flyout {
 
         let mut popup = Popup::new((id, "flyout"))
             .open(open)
-            .at(at)
             .anchor(anchor)
             .offset(offset)
             .content(surface);
+        popup = if let Some(target) = target {
+            popup.attach(target, placement.target_corner())
+        } else {
+            popup.at(at)
+        };
         if let Some(handler) = on_dismiss {
             popup = popup.on_dismiss(move |window, cx| handler(window, cx));
         }
@@ -166,6 +193,26 @@ impl RenderOnce for Flyout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn placement_maps_to_the_expected_target_corner() {
+        assert_eq!(
+            FlyoutPlacementMode::TopEdgeAlignedRight.target_corner(),
+            Anchor::TopRight
+        );
+        assert_eq!(
+            FlyoutPlacementMode::BottomEdgeAlignedRight.target_corner(),
+            Anchor::BottomRight
+        );
+        assert_eq!(
+            FlyoutPlacementMode::LeftEdgeAlignedTop.target_corner(),
+            Anchor::TopLeft
+        );
+        assert_eq!(
+            FlyoutPlacementMode::RightEdgeAlignedBottom.target_corner(),
+            Anchor::BottomRight
+        );
+    }
 
     #[test]
     fn placement_maps_to_the_expected_corner() {

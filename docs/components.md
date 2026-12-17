@@ -34,10 +34,10 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `TitleBar` | Custom title bar with native caption buttons. |
 | `NavigationView` | Collapsible pane with items, badges, headers, separators and footer items; `display_mode()` picks `Left`, `LeftCompact`, `LeftMinimal` (hidden while closed; the app draws the menu button) or a `Top` bar; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar; `pane_title()`, `pane_header()` and `pane_custom_content()` fill the header and top of the pane; `back_enabled()` / `on_back()` drive the back button; selection uses `Slide` or `Fade` via `indicator_animation`. |
 | `NavigationViewItem` | Navigation row with icon, label, badge, selection and `disabled()`; `header()` groups rows and `separator()` divides them. |
-| `DropDownButton` | Button with an anchored menu; light-dismiss and Escape close it. |
-| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation. |
-| `ContextFlyout` | Right-click context menu wrapper around any element. |
-| `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`. |
+| `DropDownButton` | Button with a menu anchored to the button; light-dismiss and Escape close it. |
+| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation; `target()` anchors to an element and `at()` to a window point. |
+| `ContextFlyout` | Right-click context menu wrapper around any element, shown at the pointer. |
+| `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`; `target()` anchors to an element and `at()` to a window point. |
 | `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
 | `Tooltip` | Text bubble for custom GPUI tooltip builders; buttons use `.tooltip("...")` directly. |
