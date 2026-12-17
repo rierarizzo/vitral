@@ -9,6 +9,6 @@ mod range_base;
 mod toggle_button;
 
 pub use button_base::ButtonBase;
-pub use popup::Popup;
+pub use popup::{Popup, PopupMotion};
 pub use range_base::{RangeBase, RangeBaseHandler};
 pub use toggle_button::ToggleButton;

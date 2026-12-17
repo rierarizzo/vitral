@@ -23,8 +23,11 @@ use gpui::{Animation, App, Global, Window};
 
 /// A control changing state in place: a switch thumb, a check mark. Fluent `durationFast`.
 pub const FAST: Duration = Duration::from_millis(150);
-/// A menu, flyout or tooltip appearing. Short enough to read as instant, long enough not to pop.
-pub const MENU: Duration = Duration::from_millis(150);
+/// A menu, flyout or tooltip appearing. WinUI's `MenuPopupThemeTransition`
+/// unfolds menus over 250 ms (`s_OpenDuration`).
+pub const MENU: Duration = Duration::from_millis(250);
+/// WinUI menu opacity fade (`s_OpacityChangeDuration` = 83 ms).
+pub const MENU_FADE: Duration = Duration::from_millis(83);
 /// A surface entering or moving: a dialog, a pane, a page. Fluent `durationNormal`.
 pub const BASE: Duration = Duration::from_millis(200);
 
@@ -35,6 +38,8 @@ pub struct MotionConfig {
     pub fast: Duration,
     /// Menus, popups and tooltips appearing.
     pub menu: Duration,
+    /// Menu opacity fade, including the slide-down title-bar menu.
+    pub menu_fade: Duration,
     /// Surfaces entering or moving: dialogs, panes, pages.
     pub base: Duration,
 }
@@ -44,6 +49,7 @@ impl Default for MotionConfig {
         Self {
             fast: FAST,
             menu: MENU,
+            menu_fade: MENU_FADE,
             base: BASE,
         }
     }
@@ -142,6 +148,7 @@ pub fn press_ease(t: f32) -> f32 {
 pub(crate) struct Motion {
     pub fast: Duration,
     pub menu: Duration,
+    pub menu_fade: Duration,
     pub base: Duration,
     pub reduced: bool,
 }
@@ -152,6 +159,7 @@ impl Motion {
         Self {
             fast: config.fast,
             menu: config.menu,
+            menu_fade: config.menu_fade,
             base: config.base,
             reduced: cx.reduce_motion(),
         }
@@ -425,6 +433,7 @@ mod tests {
         let config = MotionConfig::default();
         assert_eq!(config.fast, FAST);
         assert_eq!(config.menu, MENU);
+        assert_eq!(config.menu_fade, MENU_FADE);
         assert_eq!(config.base, BASE);
     }
 

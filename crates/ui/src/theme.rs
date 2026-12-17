@@ -24,6 +24,35 @@ pub enum ThemeMode {
     Dark,
 }
 
+/// The app's theme choice: follow Windows, or force Light or Dark.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemePreference {
+    /// Follows the window appearance.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemePreference {
+    /// The option order used by settings combos.
+    pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
+
+    /// Maps a settings ComboBox index to a preference; invalid indices use System.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL.get(index).copied().unwrap_or_default()
+    }
+
+    /// Resolves the palette mode for a window appearance.
+    pub fn mode(self, appearance: WindowAppearance) -> ThemeMode {
+        match self {
+            Self::System => Theme::for_appearance(appearance).mode,
+            Self::Light => ThemeMode::Light,
+            Self::Dark => ThemeMode::Dark,
+        }
+    }
+}
+
 /// The semantic colors every component reads. Spacing is not a theme field; use
 /// [`crate::spacing`]. Radii and type sizes are tokens in [`crate::radius`] and
 /// [`TypeScale`].
@@ -505,8 +534,9 @@ impl<T: Styled> TypeScale for T {}
 pub fn init(cx: &mut App) {
     let appearance = cx.window_appearance();
     let mode = Theme::for_appearance(appearance).mode;
-    cx.set_global(ThemeSet::default());
-    cx.set_global(Theme::for_mode(mode));
+    let set = cx.try_global::<ThemeSet>().copied().unwrap_or_default();
+    cx.set_global(set);
+    cx.set_global(set.for_mode(mode));
 }
 
 /// Replaces the active palette, preserving a custom [`ThemeSet`] when installed.
@@ -550,6 +580,30 @@ pub fn focus_ring(theme: &Theme) -> BoxShadow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_preference_maps_indices_and_window_appearances() {
+        assert_eq!(ThemePreference::from_index(0), ThemePreference::System);
+        assert_eq!(ThemePreference::from_index(1), ThemePreference::Light);
+        assert_eq!(ThemePreference::from_index(2), ThemePreference::Dark);
+        assert_eq!(ThemePreference::from_index(99), ThemePreference::System);
+        assert_eq!(
+            ThemePreference::System.mode(WindowAppearance::Dark),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            ThemePreference::System.mode(WindowAppearance::Light),
+            ThemeMode::Light
+        );
+        assert_eq!(
+            ThemePreference::Dark.mode(WindowAppearance::Light),
+            ThemeMode::Dark
+        );
+        assert_eq!(
+            ThemePreference::Light.mode(WindowAppearance::Dark),
+            ThemeMode::Light
+        );
+    }
 
     #[test]
     fn the_type_scale_matches_the_windows_ramp() {

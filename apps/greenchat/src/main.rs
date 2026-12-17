@@ -11,14 +11,13 @@ use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, AssetSource, Bounds, ClickEvent, Context, Div,
     ElementId, Entity, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     ObjectFit, ParentElement, Pixels, Point, Render, Rgba, Role, ScrollHandle, SharedString,
-    Stateful, Styled, StyledImage, Subscription, WeakEntity, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*,
-    px, rgb, rgba, size,
+    Stateful, Styled, StyledImage, Subscription, WeakEntity, Window, div, img, linear_color_stop,
+    linear_gradient, point, prelude::*, px, rgb, rgba,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
 use vitral_ui::prelude::*;
-use vitral_ui::theme::{self as vitral_theme, Theme, ThemeMode};
+use vitral_ui::theme::{self as vitral_theme, Theme};
 
 use model::*;
 use palette::{GreenChatColors, greenchat_theme_set, hex};
@@ -115,7 +114,7 @@ struct GreenChat {
     composer: Entity<TextBox>,
     theme_combo: Entity<ComboBox>,
     backdrop_combo: Entity<ComboBox>,
-    system_backdrop: WindowBackgroundAppearance,
+    window_state: WindowState,
     composer_text: String,
     notice: Option<Notice>,
     notice_open: bool,
@@ -206,15 +205,16 @@ impl GreenChat {
                 })
         });
 
+        let mut window_state = WindowState::new(
+            ThemePreference::from_index(model.settings.selected_theme_index),
+            BackdropChoice::from_index(model.settings.selected_backdrop_index),
+        );
+        window_state.apply(window, cx);
         let window_appearance =
             cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
-                if this.model.settings.selected_theme_index == 0 {
-                    this.apply_theme(window, cx);
-                } else {
-                    this.sync_backdrop(window, cx);
-                }
+                this.window_state.apply(window, cx);
+                cx.notify();
             });
-        let system_backdrop = backdrop::system_backdrop();
         Self {
             model,
             page: Page::Chats,
@@ -223,7 +223,7 @@ impl GreenChat {
             composer,
             theme_combo,
             backdrop_combo,
-            system_backdrop,
+            window_state,
             composer_text: String::new(),
             notice: None,
             notice_open: false,
@@ -251,34 +251,20 @@ impl GreenChat {
     }
 
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let choice = self.model.settings.selected_theme_index;
-        let mode = match choice {
-            1 => ThemeMode::Light,
-            2 => ThemeMode::Dark,
-            _ => Theme::for_appearance(cx.window_appearance()).mode,
-        };
-        vitral_theme::set_mode(cx, mode);
-        self.sync_backdrop(window, cx);
+        self.window_state
+            .set_preference(ThemePreference::from_index(
+                self.model.settings.selected_theme_index,
+            ));
+        self.window_state.apply(window, cx);
         cx.notify();
     }
 
     fn apply_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sync_backdrop(window, cx);
+        self.window_state.set_backdrop(BackdropChoice::from_index(
+            self.model.settings.selected_backdrop_index,
+        ));
+        self.window_state.apply(window, cx);
         cx.notify();
-    }
-
-    fn resolved_backdrop(&self) -> WindowBackgroundAppearance {
-        backdrop::BackdropChoice::from_index(self.model.settings.selected_backdrop_index)
-            .appearance(self.system_backdrop)
-    }
-
-    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if backdrop::BackdropChoice::from_index(self.model.settings.selected_backdrop_index)
-            .follows_system()
-        {
-            self.system_backdrop = backdrop::system_backdrop();
-        }
-        backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
     fn bounds_for(&self, id: &str) -> Bounds<Pixels> {
@@ -533,11 +519,7 @@ impl Render for GreenChat {
             Page::Archived => self.render_archived(&theme, &colors, cx),
             Page::Settings => self.render_settings(&theme, &colors, cx),
         };
-        let base = match self.resolved_backdrop() {
-            WindowBackgroundAppearance::MicaBackdrop
-            | WindowBackgroundAppearance::MicaAltBackdrop => theme.backdrop_base,
-            _ => theme.background,
-        };
+        let base = self.window_state.base_color(&theme);
         let main_bg = match self.page {
             Page::Chats => colors.conversation_bg,
             _ => base,
@@ -3455,23 +3437,13 @@ fn main() {
             vitral_ui::init(cx);
             greenchat_theme_set().apply(cx);
 
-            let bounds = Bounds::centered(None, size(px(1320.), px(850.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(gpui::TitlebarOptions {
-                        title: Some("GreenChat".into()),
-                        appears_transparent: true,
-                        ..Default::default()
-                    }),
-                    window_background: gpui::WindowBackgroundAppearance::Opaque,
-                    ..Default::default()
-                },
-                |window, cx| cx.new(|cx| GreenChat::new(window, cx)),
-            )
-            .detach_and_log_err(cx);
-
-            cx.activate(true);
+            window::open(
+                cx,
+                WindowConfig::new("GreenChat")
+                    .size(px(1320.), px(850.))
+                    .backdrop(BackdropChoice::Solid),
+                GreenChat::new,
+            );
         });
 }
 

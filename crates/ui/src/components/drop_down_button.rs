@@ -14,7 +14,8 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::components::menu_flyout::{
-    MenuFlyoutItem, attached_corner, menu_item_row, menu_separator, menu_surface, step_highlight,
+    MenuFlyoutItem, attached_corner, initial_highlight, menu_item_row, menu_separator,
+    menu_surface, step_highlight,
 };
 use crate::metrics;
 use crate::motion::{self, Motion, PressState};
@@ -166,7 +167,8 @@ impl Render for DropDownButton {
                 this.open = true;
                 let enabled: Vec<bool> =
                     this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
-                this.highlighted = step_highlight(&enabled, None, true);
+                this.highlighted =
+                    initial_highlight(&enabled, matches!(event, ClickEvent::Keyboard(_)));
                 this.scroll.scroll_to_item(0);
                 window.focus(&this.focus, cx);
                 cx.notify();

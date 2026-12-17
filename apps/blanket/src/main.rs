@@ -1,13 +1,11 @@
 mod icons;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, ElementId, Entity, IntoElement, Pixels, Render, Rgba,
-    Subscription, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div, img,
-    prelude::*, px, rgb, rgba, size,
+    AnyElement, App, Context, ElementId, Entity, IntoElement, Pixels, Render, Rgba, Subscription,
+    Window, div, img, prelude::*, px, rgb, rgba,
 };
 use gpui_platform::application;
 use vitral_ui::prelude::*;
-use vitral_ui::theme as vt_theme;
 
 use icons::BlanketAssets;
 
@@ -48,9 +46,7 @@ struct Blanket {
     is_playing: bool,
     page: Page,
     window_width: Pixels,
-    theme_choice: usize,
-    backdrop_choice: usize,
-    system_backdrop: WindowBackgroundAppearance,
+    window_state: WindowState,
     accent_choice: usize,
     theme_combo: Entity<ComboBox>,
     backdrop_combo: Entity<ComboBox>,
@@ -69,13 +65,12 @@ impl Blanket {
                 cx.notify();
             }
         });
+        let mut window_state = WindowState::new(ThemePreference::System, BackdropChoice::System);
+        window_state.apply(window, cx);
         let window_appearance =
             cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
-                if this.theme_choice == 0 {
-                    this.apply_theme(window, cx);
-                } else {
-                    this.sync_backdrop(window, cx);
-                }
+                this.window_state.apply(window, cx);
+                cx.notify();
             });
 
         let owner = cx.entity().downgrade();
@@ -88,7 +83,8 @@ impl Blanket {
                 .width(px(180.))
                 .on_select(move |index, window, cx| {
                     let _ = theme_owner.update(cx, |this, cx| {
-                        this.theme_choice = index;
+                        this.window_state
+                            .set_preference(ThemePreference::from_index(index));
                         this.apply_theme(window, cx);
                     });
                 })
@@ -102,7 +98,8 @@ impl Blanket {
                 .width(px(180.))
                 .on_select(move |index, window, cx| {
                     let _ = backdrop_owner.update(cx, |this, cx| {
-                        this.backdrop_choice = index;
+                        this.window_state
+                            .set_backdrop(BackdropChoice::from_index(index));
                         this.apply_backdrop(window, cx);
                     });
                 })
@@ -114,16 +111,15 @@ impl Blanket {
                 .items(["Use system setting", "Default"])
                 .initial_selected(Some(0))
                 .width(px(180.))
-                .on_select(move |index, _window, cx| {
+                .on_select(move |index, window, cx| {
                     let _ = accent_owner.update(cx, |this, cx| {
                         this.accent_choice = index;
-                        this.apply_accent(cx);
+                        this.apply_accent(window, cx);
                     });
                 })
         });
 
-        let system_backdrop = backdrop::system_backdrop();
-        let mut blanket = Self {
+        Self {
             sounds: SOUNDS
                 .iter()
                 .map(|&(title, icon, volume, enabled)| Sound {
@@ -137,57 +133,33 @@ impl Blanket {
             is_playing: true,
             page: Page::Sounds,
             window_width,
-            theme_choice: 0,
-            backdrop_choice: 0,
-            system_backdrop,
+            window_state,
             accent_choice: 0,
             theme_combo,
             backdrop_combo,
             accent_combo,
             _window_bounds: window_bounds,
             _window_appearance: window_appearance,
-        };
-        blanket.sync_backdrop(window, cx);
-        blanket
-    }
-
-    fn current_mode(&self, cx: &mut Context<Self>) -> ThemeMode {
-        match self.theme_choice {
-            1 => ThemeMode::Light,
-            2 => ThemeMode::Dark,
-            _ => Theme::for_appearance(cx.window_appearance()).mode,
         }
     }
 
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mode = self.current_mode(cx);
-        vt_theme::set_mode(cx, mode);
-        self.sync_backdrop(window, cx);
+        self.window_state.apply(window, cx);
         cx.notify();
     }
 
     fn apply_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sync_backdrop(window, cx);
+        self.window_state.apply(window, cx);
         cx.notify();
     }
 
-    fn apply_accent(&mut self, cx: &mut Context<Self>) {
-        let mode = self.current_mode(cx);
+    fn apply_accent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mode = self.window_state.mode(window);
         blanket_theme_builder(self.accent_choice)
             .build()
             .apply_mode(cx, mode);
+        self.window_state.apply(window, cx);
         cx.notify();
-    }
-
-    fn resolved_backdrop(&self) -> WindowBackgroundAppearance {
-        backdrop::BackdropChoice::from_index(self.backdrop_choice).appearance(self.system_backdrop)
-    }
-
-    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if backdrop::BackdropChoice::from_index(self.backdrop_choice).follows_system() {
-            self.system_backdrop = backdrop::system_backdrop();
-        }
-        backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
     fn has_active(&self) -> bool {
@@ -620,11 +592,7 @@ impl Render for Blanket {
             Page::Sounds => self.sounds_page(&theme, cx),
             Page::Settings => self.settings_page(&theme),
         };
-        let base = match self.resolved_backdrop() {
-            WindowBackgroundAppearance::MicaBackdrop
-            | WindowBackgroundAppearance::MicaAltBackdrop => theme.backdrop_base,
-            _ => theme.background,
-        };
+        let base = self.window_state.base_color(&theme);
 
         div()
             .relative()
@@ -687,24 +655,13 @@ fn main() {
             vitral_ui::init(cx);
             blanket_theme_builder(0).apply(cx);
 
-            let bounds = Bounds::centered(None, size(px(960.), px(700.)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(gpui::TitlebarOptions {
-                        title: Some("Blanket".into()),
-                        appears_transparent: true,
-                        ..Default::default()
-                    }),
-                    window_background: WindowBackgroundAppearance::Opaque,
-                    window_min_size: Some(size(px(720.), px(540.))),
-                    ..Default::default()
-                },
-                |window, cx| cx.new(|cx| Blanket::new(window, cx)),
-            )
-            .detach_and_log_err(cx);
-
-            cx.activate(true);
+            window::open(
+                cx,
+                WindowConfig::new("Blanket")
+                    .size(px(960.), px(700.))
+                    .min_size(px(720.), px(540.)),
+                Blanket::new,
+            );
         });
 }
 

@@ -3,9 +3,9 @@
 //! Mica and Mica Alt are opt-in: see `docs/usage.md` for the Windows 11 22H2
 //! requirement, the ClearType trade-off and the opaque fallback.
 
-use gpui::{Window, WindowBackgroundAppearance};
+use gpui::{Rgba, Window, WindowBackgroundAppearance};
 
-use crate::theme::ThemeMode;
+use crate::theme::{Theme, ThemeMode};
 
 /// Whether Windows can show Mica: Windows 11 22H2 or later with transparency
 /// effects enabled.
@@ -66,6 +66,44 @@ impl BackdropChoice {
     /// Whether this choice should be re-evaluated from Windows settings.
     pub fn follows_system(self) -> bool {
         matches!(self, Self::System)
+    }
+
+    /// Resolves this choice against the current machine, falling back to opaque
+    /// when Mica is not available.
+    pub fn resolved(self) -> WindowBackgroundAppearance {
+        resolve(self, supports_mica())
+    }
+}
+
+fn resolve(choice: BackdropChoice, mica_supported: bool) -> WindowBackgroundAppearance {
+    match choice {
+        BackdropChoice::System => choose_system_backdrop(mica_supported),
+        BackdropChoice::Solid => WindowBackgroundAppearance::Opaque,
+        BackdropChoice::Mica => {
+            if mica_supported {
+                WindowBackgroundAppearance::MicaBackdrop
+            } else {
+                WindowBackgroundAppearance::Opaque
+            }
+        }
+        BackdropChoice::MicaAlt => {
+            if mica_supported {
+                WindowBackgroundAppearance::MicaAltBackdrop
+            } else {
+                WindowBackgroundAppearance::Opaque
+            }
+        }
+    }
+}
+
+/// The root surface color for a window backdrop: translucent over Mica so the
+/// backdrop shows through, opaque otherwise.
+pub fn base_color(theme: &Theme, appearance: WindowBackgroundAppearance) -> Rgba {
+    match appearance {
+        WindowBackgroundAppearance::MicaBackdrop | WindowBackgroundAppearance::MicaAltBackdrop => {
+            theme.backdrop_base
+        }
+        _ => theme.background,
     }
 }
 
@@ -153,5 +191,54 @@ mod tests {
         );
         assert!(BackdropChoice::System.follows_system());
         assert!(!BackdropChoice::Solid.follows_system());
+    }
+
+    #[test]
+    fn resolved_backdrops_fall_back_to_opaque_without_mica() {
+        assert_eq!(
+            resolve(BackdropChoice::System, true),
+            WindowBackgroundAppearance::MicaBackdrop
+        );
+        assert_eq!(
+            resolve(BackdropChoice::System, false),
+            WindowBackgroundAppearance::Opaque
+        );
+        assert_eq!(
+            resolve(BackdropChoice::MicaAlt, true),
+            WindowBackgroundAppearance::MicaAltBackdrop
+        );
+        assert_eq!(
+            resolve(BackdropChoice::MicaAlt, false),
+            WindowBackgroundAppearance::Opaque
+        );
+        assert_eq!(
+            resolve(BackdropChoice::Mica, false),
+            WindowBackgroundAppearance::Opaque
+        );
+        assert_eq!(
+            resolve(BackdropChoice::Solid, true),
+            WindowBackgroundAppearance::Opaque
+        );
+    }
+
+    #[test]
+    fn base_color_is_translucent_only_over_mica() {
+        let theme = Theme::dark();
+        assert_eq!(
+            base_color(&theme, WindowBackgroundAppearance::MicaBackdrop),
+            theme.backdrop_base
+        );
+        assert_eq!(
+            base_color(&theme, WindowBackgroundAppearance::MicaAltBackdrop),
+            theme.backdrop_base
+        );
+        assert_eq!(
+            base_color(&theme, WindowBackgroundAppearance::Opaque),
+            theme.background
+        );
+        assert_eq!(
+            base_color(&theme, WindowBackgroundAppearance::Transparent),
+            theme.background
+        );
     }
 }

@@ -6,12 +6,12 @@ use std::time::Duration;
 use gpui::{
     Anchor, App, Axis, Bounds, ClickEvent, Div, ElementId, FocusHandle, IntoElement, KeyDownEvent,
     MouseButton, Pixels, Point, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
-    Stateful, Task, Window, div, point, prelude::*, px,
+    Stateful, StyleRefinement, Styled, Task, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
 use crate::metrics;
-use crate::primitives::{ButtonBase, Popup};
+use crate::primitives::{ButtonBase, Popup, PopupMotion};
 use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
@@ -323,6 +323,7 @@ pub struct MenuFlyout {
     offset: Point<Pixels>,
     width: Pixels,
     items: Vec<MenuFlyoutItem>,
+    motion: PopupMotion,
     on_dismiss: Option<MenuDismissHandler>,
     ancestor_dismiss: Option<MenuDismissHandler>,
     nested: bool,
@@ -339,6 +340,7 @@ impl MenuFlyout {
             offset: point(px(0.), px(6.)),
             width: px(220.),
             items: Vec::new(),
+            motion: PopupMotion::Fade,
             on_dismiss: None,
             ancestor_dismiss: None,
             nested: false,
@@ -389,6 +391,13 @@ impl MenuFlyout {
         self
     }
 
+    /// How the menu enters: [`PopupMotion::Fade`] in place, or
+    /// [`PopupMotion::SlideDown`] out of the anchor's top edge.
+    pub fn motion(mut self, motion: PopupMotion) -> Self {
+        self.motion = motion;
+        self
+    }
+
     pub fn item(mut self, item: impl Into<MenuFlyoutItem>) -> Self {
         self.items.push(item.into());
         self
@@ -421,6 +430,7 @@ impl RenderOnce for MenuFlyout {
             offset,
             width,
             items,
+            motion,
             on_dismiss,
             ancestor_dismiss,
             nested,
@@ -444,7 +454,7 @@ impl RenderOnce for MenuFlyout {
             smooth.advance(scroll, window, cx);
         });
         let enabled: Vec<bool> = items.iter().map(MenuFlyoutItem::is_enabled).collect();
-        let first = step_highlight(&enabled, None, true);
+        let first = initial_highlight(&enabled, window.last_input_was_keyboard());
         let was_open = state.read(cx).was_open;
         let opening = open && !was_open;
         let closing = !open && was_open;
@@ -726,6 +736,7 @@ impl RenderOnce for MenuFlyout {
             .open(open)
             .anchor(anchor)
             .offset(offset)
+            .motion(motion)
             .passthrough(nested)
             .content(menu);
         popup = if let Some(target) = target {
@@ -786,6 +797,7 @@ pub struct ContextFlyout {
     child: Option<gpui::AnyElement>,
     items: Vec<MenuFlyoutItem>,
     width: Pixels,
+    refine: StyleRefinement,
 }
 
 struct ContextState {
@@ -800,11 +812,17 @@ impl ContextFlyout {
             child: Some(child.into_any_element()),
             items: Vec::new(),
             width: px(220.),
+            refine: StyleRefinement::default(),
         }
     }
 
     pub fn item(mut self, item: impl Into<MenuFlyoutItem>) -> Self {
         self.items.push(item.into());
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = impl Into<MenuFlyoutItem>>) -> Self {
+        self.items.extend(items.into_iter().map(Into::into));
         self
     }
 
@@ -819,6 +837,12 @@ impl ContextFlyout {
     }
 }
 
+impl Styled for ContextFlyout {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.refine
+    }
+}
+
 impl RenderOnce for ContextFlyout {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -826,6 +850,7 @@ impl RenderOnce for ContextFlyout {
             child,
             items,
             width,
+            refine,
         } = self;
         let state =
             window.use_keyed_state((id.clone(), "context-state"), cx, |_, _| ContextState {
@@ -838,6 +863,7 @@ impl RenderOnce for ContextFlyout {
         let child = child.unwrap_or_else(|| div().into_any_element());
         let trigger = div()
             .id((id.clone(), "trigger"))
+            .size_full()
             .on_mouse_down(MouseButton::Right, move |event, window, cx| {
                 opener.update(cx, |state, cx| {
                     state.open = true;
@@ -859,7 +885,19 @@ impl RenderOnce for ContextFlyout {
                     cx.notify();
                 });
             });
-        div().relative().child(trigger).child(menu)
+        let mut root = div().relative();
+        root.style().refine(&refine);
+        root.child(trigger).child(menu)
+    }
+}
+
+/// Keyboard-opened menus focus the first enabled row; pointer-opened menus start
+/// with no highlight, as in WinUI.
+pub(crate) fn initial_highlight(enabled: &[bool], keyboard: bool) -> Option<usize> {
+    if keyboard {
+        step_highlight(enabled, None, true)
+    } else {
+        None
     }
 }
 
@@ -936,6 +974,32 @@ mod tests {
     #[test]
     fn a_submenu_child_meets_the_row_at_its_top_right() {
         assert_eq!(submenu_corner(), Anchor::TopRight);
+    }
+
+    #[test]
+    fn menu_flyout_motion_is_opt_in() {
+        assert_eq!(MenuFlyout::new("m").motion, PopupMotion::Fade);
+        assert_eq!(
+            MenuFlyout::new("m").motion(PopupMotion::SlideDown).motion,
+            PopupMotion::SlideDown
+        );
+    }
+
+    #[test]
+    fn pointer_opened_menus_start_without_a_highlight() {
+        let rows = [true, true];
+        assert_eq!(initial_highlight(&rows, false), None);
+        assert_eq!(initial_highlight(&rows, true), Some(0));
+        assert_eq!(initial_highlight(&[false, true], true), Some(1));
+    }
+
+    #[test]
+    fn context_flyout_collects_items() {
+        let flyout = ContextFlyout::new("ctx", div())
+            .items([MenuFlyoutItem::new("A"), MenuFlyoutItem::new("B")])
+            .separator();
+        assert_eq!(flyout.items.len(), 3);
+        assert_eq!(flyout.width, px(220.));
     }
 
     #[test]

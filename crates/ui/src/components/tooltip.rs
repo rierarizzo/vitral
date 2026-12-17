@@ -1,11 +1,29 @@
 //! A small text tooltip surface for GPUI's tooltip hook.
 
-use gpui::{Context, IntoElement, ParentElement, Render, SharedString, Window, div, prelude::*};
+use gpui::{
+    Context, Div, IntoElement, ParentElement, Render, SharedString, Window, div, prelude::*,
+};
 
 use crate::metrics;
 use crate::radius;
 use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
+
+/// The shared tooltip surface, used by [`Tooltip`] and button tooltips.
+pub(crate) fn tooltip_bubble(text: SharedString, theme: &Theme) -> Div {
+    div()
+        .px(metrics::TOOLTIP_PADDING_X)
+        .pt(spacing::S_NUDGE)
+        .pb(spacing::S)
+        .rounded(radius::CONTROL)
+        .bg(theme.overlay)
+        .border_1()
+        .border_color(theme.line_strong)
+        .shadow(vec![theme::overlay_shadow(theme)])
+        .text_caption()
+        .text_color(theme.text)
+        .child(text)
+}
 
 /// A text tooltip bubble. Vitral buttons accept text directly with `.tooltip()`;
 /// use this view when an element needs a custom GPUI tooltip builder.
@@ -22,18 +40,7 @@ impl Tooltip {
 impl Render for Tooltip {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *Theme::global(cx);
-        div()
-            .px(metrics::TOOLTIP_PADDING_X)
-            .pt(spacing::S_NUDGE)
-            .pb(spacing::S)
-            .rounded(radius::CONTROL)
-            .bg(theme.overlay)
-            .border_1()
-            .border_color(theme.line_strong)
-            .shadow(vec![theme::overlay_shadow(&theme)])
-            .text_caption()
-            .text_color(theme.text)
-            .child(self.text.clone())
+        tooltip_bubble(self.text.clone(), &theme)
     }
 }
 

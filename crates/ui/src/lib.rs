@@ -14,12 +14,21 @@ pub mod radius;
 pub mod scroll;
 pub mod spacing;
 pub mod theme;
+pub mod window;
 
 mod windows;
 
+struct Initialized;
+
+impl gpui::Global for Initialized {}
+
 /// Installs Vitral's global theme and wires Tab / Shift-Tab to focus traversal.
-/// Call once, before opening a window.
+/// Call once, before opening a window; later calls are no-ops.
 pub fn init(cx: &mut gpui::App) {
+    if cx.has_global::<Initialized>() {
+        return;
+    }
+    cx.set_global(Initialized);
     theme::init(cx);
     motion::init(cx);
     scroll::init(cx);
@@ -50,7 +59,7 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 
 /// The names an app needs in every file that builds UI.
 pub mod prelude {
-    pub use crate::backdrop;
+    pub use crate::backdrop::{self, BackdropChoice};
     pub use crate::components::{
         AutoSuggestBox, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
         CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton,
@@ -65,12 +74,14 @@ pub mod prelude {
     };
     pub use crate::metrics;
     pub use crate::motion::MotionConfig;
+    pub use crate::primitives::PopupMotion;
     pub use crate::radius;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::spacing;
     pub use crate::theme::{
-        DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemeSet, TypeScale, UiFont,
+        DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemePreference, ThemeSet, TypeScale, UiFont,
     };
+    pub use crate::window::{self, WindowConfig, WindowState};
     pub use gpui::prelude::*;
 }
 

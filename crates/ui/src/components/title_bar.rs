@@ -10,8 +10,8 @@
 //! would take its clicks.
 
 use gpui::{
-    AnyElement, App, Div, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Rgba,
-    Role, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
+    AnyElement, App, Div, ElementId, IntoElement, ParentElement, RenderOnce, Rgba, Role,
+    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px,
 };
 
 use crate::components::FontIcon;
@@ -130,6 +130,9 @@ impl RenderOnce for TitleBar {
                     .px(spacing::XS)
                     .child(right_header)
             }));
+            // Captions stay inside the trailing half so both halves have equal width
+            // and the title centers on the whole window.
+            right = right.child(caption_controls(window, &theme));
             return div()
                 .id(id)
                 .w_full()
@@ -147,10 +150,10 @@ impl RenderOnce for TitleBar {
                         .items_center()
                         .px(spacing::S)
                         .window_control_area(WindowControlArea::Drag)
-                        .child(title_group(icon, title, subtitle, &theme)),
+                        // Centered titles follow Windows Photos: no app mark, only the title.
+                        .child(title_group(None, title, subtitle, &theme)),
                 )
-                .child(right)
-                .child(caption_controls(window, &theme));
+                .child(right);
         }
 
         let mut bar = div()
@@ -229,8 +232,8 @@ fn title_group(
         .children(icon)
         .child(
             div()
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
+                // WinUI 3 TitleBar title uses CaptionTextBlockStyle (12 px, normal).
+                .text_caption()
                 .text_color(theme.text)
                 .child(title),
         )

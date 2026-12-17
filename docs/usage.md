@@ -1,7 +1,8 @@
 # Usage
 
 Call `vitral_ui::init(cx)` once before opening a window and import
-`vitral_ui::prelude::*`.
+`vitral_ui::prelude::*`. `window::open` calls `init` for you (later calls are
+no-ops), so most apps only need `window::open`.
 
 ## State and construction
 
@@ -131,6 +132,21 @@ them without discarding them. Changes refresh open windows. If the app offers a
 System option, observe window appearance (`cx.observe_window_appearance`) and
 call `theme::set_mode` with the matching mode while System is selected.
 
+`ThemePreference` centralizes the `System / Light / Dark` options and maps a
+settings index or window appearance to a `ThemeMode`. `WindowState` combines it
+with `BackdropChoice`, resolves the backdrop, and applies both the theme and the
+frame on changes:
+
+```rust
+use vitral_ui::prelude::*;
+
+// Store `window_state` in the app and call this on startup, appearance changes
+// and settings changes. `theme::set_mode` keeps a custom ThemeBuilder installed.
+this.window_state.apply(window, cx);
+// Root color: translucent over Mica, opaque otherwise.
+let base = this.window_state.base_color(&theme);
+```
+
 Two opt-in accent helpers derive hover, pressed, on-accent contrast and the
 signal line from one color. `accent_color()` uses an explicit color in both
 modes (lightening it in dark mode); `system_accent()` reads the Windows accent
@@ -150,22 +166,54 @@ apply its own contrast or persistence rules. The accent is read when the theme
 is built or reapplied; an app that follows the system accent should reapply the
 theme when the setting changes or when it starts, rather than polling Windows.
 
-## Window backdrop (Mica)
+## Windows, themes and backdrop (Mica)
 
-Mica and Mica Alt are opt-in. Leave the default opaque window unless you want
-the system backdrop. `backdrop::system_backdrop()` picks Mica when Windows 11
-22H2 or later has transparency effects enabled and opaque otherwise;
-`backdrop::supports_mica()` exposes the same check for custom fallbacks.
-`backdrop::BackdropChoice` centralizes the `System / Solid / Mica / Mica Alt`
+The short path opens the window with the resolved backdrop from the start and
+handles appearance changes through `WindowState`:
+
+```rust
+use vitral_ui::gpui::px;
+use vitral_ui::prelude::*;
+
+window::open(
+    cx,
+    WindowConfig::new("Photos")
+        .size(px(1200.), px(800.))
+        .min_size(px(640.), px(480.))
+        .backdrop(BackdropChoice::MicaAlt),
+    PhotosApp::new,
+);
+```
+
+`window::open` initializes Vitral (idempotent), opens a centered window with a
+transparent title bar and the backdrop resolved for the machine, and activates
+the app. Inside the view, keep a `WindowState`:
+
+```rust
+let mut window_state =
+    WindowState::new(ThemePreference::System, BackdropChoice::MicaAlt);
+window_state.apply(window, cx);
+let _sub = cx.observe_window_appearance(window, |this, window, cx| {
+    this.window_state.apply(window, cx);
+    cx.notify();
+});
+```
+
+Paint the root with `window_state.base_color(&theme)` (translucent over Mica,
+opaque otherwise), and call `window_state.apply(window, cx)` after
+`set_preference` / `set_backdrop`. `apply` sets the palette mode with
+`theme::set_mode`, keeps any custom `ThemeBuilder` installed, sets the window
+background and tells DWM whether the frame and Mica tint are light or dark, so
+Mica matches a forced Light or Dark theme instead of following Windows.
+
+Mica and Mica Alt are opt-in. `BackdropChoice::resolved()` falls back to opaque
+when Mica is unavailable; `backdrop::system_backdrop()` and
+`backdrop::supports_mica()` expose the underlying check, and
+`backdrop::base_color(theme, appearance)` resolves the root color.
+
+For custom window setups, `backdrop::apply(window, backdrop, mode)` remains
+available. `BackdropChoice` centralizes the `System / Solid / Mica / Mica Alt`
 settings options and maps a ComboBox index to a `WindowBackgroundAppearance`:
-
-- Paint the root with `theme.backdrop_base` instead of `theme.background` while a
-  Mica backdrop is active. `surface` is transparent and `layer`/`card` are alpha,
-  so the layers composite over the backdrop.
-- Call `backdrop::apply(window, backdrop, mode)` when the window opens and again
-  whenever the theme or the backdrop changes. It sets the window background and
-  tells DWM whether the frame and Mica tint are light or dark, so Mica matches a
-  forced Light or Dark theme instead of following Windows:
 
 ```rust
 use vitral_ui::gpui::WindowBackgroundAppearance;
@@ -185,10 +233,10 @@ Limitations:
   fallback and only opt in on supported systems.
 - A non-opaque window disables ClearType; text renders with grayscale
   antialiasing.
-- Setting `window_background` in `WindowOptions` or calling
-  `window.set_background_appearance` directly skips the frame sync: Mica then
-  follows the Windows appearance and looks washed out when the app forces the
-  other theme. Use `backdrop::apply` instead.
+- Bypassing `window::open` / `WindowState` by setting `window_background` in
+  `WindowOptions` or calling `window.set_background_appearance` directly skips
+  the frame sync: Mica then follows the Windows appearance and looks washed out
+  when the app forces the other theme. Use `backdrop::apply` instead.
 - Non-Windows platforms ignore the backdrop.
 
 ## Layout and spacing
@@ -300,8 +348,9 @@ Controls keep WinUI's 32 px default height (`metrics::CONTROL_HEIGHT`);
 ## Motion and scroll
 
 `motion` follows Fluent 2 motion tokens. It defines the defaults `FAST`
-(150 ms, `durationFast`), `MENU` (150 ms) and `BASE` (200 ms, Fluent
-`durationNormal`) and exposes them as a global `MotionConfig`
+(150 ms, `durationFast`), `MENU` (250 ms, WinUI `MenuPopupThemeTransition`
+`s_OpenDuration`), `MENU_FADE` (83 ms, WinUI `s_OpacityChangeDuration`) and
+`BASE` (200 ms, Fluent `durationNormal`) and exposes them as a global `MotionConfig`
 for timings only. Curves are fixed Fluent tokens: `ease_out` is
 `curveDecelerateMid` for entering controls, `ease_out_soft` is
 `curveDecelerateMax` for large surfaces and panes, `ease_in` is
@@ -312,7 +361,8 @@ pane curve `cubic-bezier(0, 0.35, 0.15, 1)`. Override the timings once after `vi
 ```rust
 vitral_ui::motion::set_config(cx, vitral_ui::motion::MotionConfig {
     fast: std::time::Duration::from_millis(150),
-    menu: std::time::Duration::from_millis(150),
+    menu: std::time::Duration::from_millis(250),
+    menu_fade: std::time::Duration::from_millis(83),
     base: std::time::Duration::from_millis(200),
 });
 ```
@@ -322,6 +372,24 @@ Motion is controlled by GPUI's global reduced-motion flag
 animations and smooth scrolling, including Vitral's manual control transitions.
 Motion configuration changes refresh open windows. Use `.ui_font()` on the app
 root and `.display_font()` for headings; `FontIcon` uses Segoe Fluent Icons.
+
+Popups fade in place by default (`PopupMotion::Fade`). Menus that sit in a title
+bar can opt into `PopupMotion::SlideDown`: the popup keeps its final size and
+clips its content, which slides down from the top edge over `MENU` while the
+opacity fades over `MENU_FADE` (83 ms). The context menu counterpart stays on
+the default fade:
+
+```rust
+MenuFlyout::new("titlebar-menu")
+    .motion(PopupMotion::SlideDown)
+    .offset(point(px(0.), px(8.)))
+    // ...
+```
+
+Button tooltips are drawn by Vitral itself (800 ms hover delay, WinUI's 2×
+`SPI_GETMOUSEHOVERTIME` default) instead of
+GPUI's tooltip hook, so pressing a control hides its tooltip and popups always
+paint above them.
 
 `SelectorBar` and `NavigationView` share the same configurable selection
 indicator motion. `Slide` follows WinUI's same-level travelling mark; `Fade`

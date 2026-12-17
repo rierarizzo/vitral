@@ -77,3 +77,4 @@ pub use title_bar::TitleBar;
 pub use toggle_button::ToggleButton;
 pub use toggle_switch::ToggleSwitch;
 pub use tooltip::Tooltip;
+pub(crate) use tooltip::tooltip_bubble;

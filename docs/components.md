@@ -31,16 +31,16 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `ProgressBar` | Determinate or indeterminate accent progress bar. |
 | `ProgressRing` | Indeterminate circular loading spinner. |
 | `PersonPicture` | Circular avatar with initials and optional `badge_glyph()` / `badge_number()`. |
-| `TitleBar` | Custom title bar with native caption buttons; `centered_title(true)` centers the title between the leading and trailing controls (and moves `content()` next to the right header). |
+| `TitleBar` | Custom title bar with native caption buttons; the title uses WinUI's Caption style (12 px, normal). `centered_title(true)` centers the title between the leading and trailing controls, hides the `.icon()` mark and moves `content()` next to the right header. |
 | `NavigationView` | Collapsible pane with items, badges, headers, separators and footer items; `display_mode()` picks `Left`, `LeftCompact`, `LeftMinimal` (hidden while closed; the app draws the menu button) or a `Top` bar; the toggle can live in the pane (`PaneTogglePlacement::Pane`) or in the title bar; `pane_title()`, `pane_header()` and `pane_custom_content()` fill the header and top of the pane; `back_enabled()` / `on_back()` drive the back button; selection uses `Slide` or `Fade` via `indicator_animation`. |
 | `NavigationViewItem` | Navigation row with icon, label, badge, selection and `disabled()`; `header()` groups rows and `separator()` divides them. |
 | `DropDownButton` | Button with a menu anchored to the button; light-dismiss and Escape close it. |
-| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation; `target()` anchors to an element and `at()` to a window point. Items take `icon()`, `accelerator()` (shortcut text on the right; the app owns the key binding), `submenu()` (child flyout opened by hover after the WinUI 400 ms `MenuShowDelay`, or immediately by click/Enter/Right; Left/Escape close only the child, a click outside closes the whole menu), `danger()`, `disabled()` and `on_click()`. |
-| `ContextFlyout` | Right-click context menu wrapper around any element, shown at the pointer. |
+| `MenuFlyout` | Controlled menu with `MenuFlyoutItem`, `MenuFlyoutSeparator` and keyboard navigation; `target()` anchors to an element and `at()` to a window point. `motion(PopupMotion::SlideDown)` slides the menu down out of its top edge (title-bar menus), while the default `PopupMotion::Fade` fades in place (context menus). Menus opened by pointer start with no highlighted item; keyboard-opened menus highlight the first enabled item. Items take `icon()`, `accelerator()` (shortcut text on the right; the app owns the key binding), `submenu()` (child flyout opened by hover after the WinUI 400 ms `MenuShowDelay`, or immediately by click/Enter/Right; Left/Escape close only the child, a click outside closes the whole menu), `danger()`, `disabled()` and `on_click()`. |
+| `ContextFlyout` | Right-click context menu wrapper around any element, shown at the pointer; `items()` takes the same `MenuFlyoutItem` list as `MenuFlyout`, and it accepts styling (`size_full()`, etc.) to wrap a region. |
 | `Flyout` | Anchored surface with arbitrary content and `FlyoutPlacementMode`; `target()` anchors to an element and `at()` to a window point. |
 | `ContentDialog` | Modal dialog with primary, secondary and close buttons. |
 | `FontIcon` | Segoe Fluent Icons symbol. |
-| `Tooltip` | Text bubble for custom GPUI tooltip builders; buttons use `.tooltip("...")` directly. |
+| `Tooltip` | Text bubble surface; buttons use `.tooltip("...")` directly. Button tooltips show after WinUI's 800 ms mouse hover delay, hide on press and on leave, and paint below popups (`Popup` priority 100 vs tooltip 50) so an open menu never shares the screen with a stale tooltip. |
 | `IconButton` | Icon-only button, 32 px by default; `variant()`, `size()` and `tooltip()` configure it; requires an accessible label in `new`. |
 | `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
 

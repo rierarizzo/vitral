@@ -7,7 +7,8 @@ dependency for layout, styling or state.
 
 ## Boundaries
 
-- `crates/ui/src/theme.rs`: semantic colors, fonts and the type scale.
+- `crates/ui/src/theme.rs`: semantic colors, fonts, the type scale and `ThemePreference`.
+- `crates/ui/src/window.rs`: `WindowConfig`, `window::open` and `WindowState` for window creation, theme preference and backdrop.
 - `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp.
 - `crates/ui/src/radius.rs`: Windows 11 corner radii.
 - `crates/ui/src/metrics.rs`: WinUI 3 control and component metrics.

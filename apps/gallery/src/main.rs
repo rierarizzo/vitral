@@ -4,8 +4,7 @@ use std::time::Instant;
 use gpui::{
     AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement,
     ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Subscription, WeakEntity,
-    Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, div, linear_color_stop,
-    linear_gradient, point, prelude::*, px, size,
+    Window, div, linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -488,11 +487,9 @@ struct Gallery {
     controls_grid: Entity<ControlGrid>,
     theme_combo: Entity<ComboBox>,
     backdrop_combo: Entity<ComboBox>,
-    system_backdrop: WindowBackgroundAppearance,
+    window_state: WindowState,
     nav_open: bool,
     window_width: Pixels,
-    theme_choice: usize,
-    backdrop_choice: usize,
     _window_bounds: Subscription,
     _window_appearance: Subscription,
     menu: Entity<DropDownButton>,
@@ -673,13 +670,12 @@ impl Gallery {
                 cx.notify();
             }
         });
+        let mut window_state = WindowState::new(ThemePreference::System, BackdropChoice::Solid);
+        window_state.apply(window, cx);
         let window_appearance =
             cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
-                if this.theme_choice == 0 {
-                    this.apply_theme_choice(0, window, cx);
-                } else {
-                    this.sync_backdrop(window, cx);
-                }
+                this.window_state.apply(window, cx);
+                cx.notify();
             });
         #[cfg(feature = "profiler")]
         let profile_next = if std::env::var_os("VITRAL_PROFILE").is_some() {
@@ -699,7 +695,6 @@ impl Gallery {
         #[cfg(not(feature = "profiler"))]
         let initial_page = Page::Home;
 
-        let system_backdrop = backdrop::system_backdrop();
         let gallery = Self {
             page: initial_page,
             nav,
@@ -707,10 +702,8 @@ impl Gallery {
             theme_combo,
             nav_open: true,
             window_width,
-            theme_choice: 0,
             backdrop_combo,
-            backdrop_choice: 1,
-            system_backdrop,
+            window_state,
             _window_bounds: window_bounds,
             _window_appearance: window_appearance,
             menu,
@@ -779,32 +772,17 @@ impl Gallery {
     }
 
     fn apply_theme_choice(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.theme_choice = index;
-        let mode = match index {
-            1 => ThemeMode::Light,
-            2 => ThemeMode::Dark,
-            _ => Theme::for_appearance(cx.window_appearance()).mode,
-        };
-        theme::set_mode(cx, mode);
-        self.sync_backdrop(window, cx);
+        self.window_state
+            .set_preference(ThemePreference::from_index(index));
+        self.window_state.apply(window, cx);
         cx.notify();
     }
 
     fn apply_backdrop_choice(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.backdrop_choice = index;
-        self.sync_backdrop(window, cx);
+        self.window_state
+            .set_backdrop(BackdropChoice::from_index(index));
+        self.window_state.apply(window, cx);
         cx.notify();
-    }
-
-    fn resolved_backdrop(&self) -> WindowBackgroundAppearance {
-        backdrop::BackdropChoice::from_index(self.backdrop_choice).appearance(self.system_backdrop)
-    }
-
-    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if backdrop::BackdropChoice::from_index(self.backdrop_choice).follows_system() {
-            self.system_backdrop = backdrop::system_backdrop();
-        }
-        backdrop::apply(window, self.resolved_backdrop(), Theme::global(cx).mode);
     }
 
     fn settings_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -2921,11 +2899,7 @@ impl Render for Gallery {
         #[cfg(feature = "profiler")]
         self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
-        let base = match self.resolved_backdrop() {
-            WindowBackgroundAppearance::MicaBackdrop
-            | WindowBackgroundAppearance::MicaAltBackdrop => theme.backdrop_base,
-            _ => theme.background,
-        };
+        let base = self.window_state.base_color(&theme);
         let mut root = div()
             .relative()
             .flex()
@@ -3454,24 +3428,12 @@ fn light_sample(theme: &Theme, label: &'static str, color: gpui::Rgba) -> impl I
 
 fn main() {
     application().run(|cx: &mut App| {
-        vitral_ui::init(cx);
-
-        let bounds = Bounds::centered(None, size(px(1120.), px(760.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(gpui::TitlebarOptions {
-                    title: Some("Vitral Gallery".into()),
-                    appears_transparent: true,
-                    ..Default::default()
-                }),
-                window_background: gpui::WindowBackgroundAppearance::Opaque,
-                ..Default::default()
-            },
-            |window, cx| cx.new(|cx| Gallery::new(window, cx)),
-        )
-        .detach_and_log_err(cx);
-
-        cx.activate(true);
+        window::open(
+            cx,
+            WindowConfig::new("Vitral Gallery")
+                .size(px(1120.), px(760.))
+                .backdrop(BackdropChoice::Solid),
+            Gallery::new,
+        );
     });
 }

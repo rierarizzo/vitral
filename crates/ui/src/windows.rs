@@ -81,6 +81,36 @@ pub(crate) fn build_number() -> u32 {
     0
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) fn mouse_hover_time_ms() -> u32 {
+    use core::ffi::c_void;
+
+    // SPI_GETMOUSEHOVERTIME; WinUI's ToolTipService reads the same value.
+    const SPI_GETMOUSEHOVERTIME: u32 = 0x0060;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn SystemParametersInfoW(action: u32, param: u32, data: *mut c_void, win_ini: u32) -> i32;
+    }
+
+    let mut value: u32 = 0;
+    // SAFETY: `value` is a live u32 and SPI_GETMOUSEHOVERTIME writes a UINT.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETMOUSEHOVERTIME,
+            0,
+            (&raw mut value).cast::<c_void>(),
+            0,
+        )
+    };
+    if ok != 0 && value > 0 { value } else { 400 }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn mouse_hover_time_ms() -> u32 {
+    400
+}
+
 #[cfg(test)]
 mod tests {
     #[cfg(target_os = "windows")]

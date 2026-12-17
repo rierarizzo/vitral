@@ -799,6 +799,7 @@ mod tests {
         let m = motion::Motion {
             fast: motion::FAST,
             menu: motion::MENU,
+            menu_fade: motion::MENU_FADE,
             base: motion::BASE,
             reduced: true,
         };
