@@ -265,6 +265,7 @@ pub struct StatusUpdate {
 #[derive(Clone, Debug)]
 pub struct Settings {
     pub selected_theme_index: usize,
+    pub selected_backdrop_index: usize,
     pub read_receipts_enabled: bool,
 }
 
@@ -272,6 +273,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             selected_theme_index: 0,
+            selected_backdrop_index: 0,
             read_receipts_enabled: true,
         }
     }
@@ -942,6 +944,7 @@ mod tests {
     fn reset_restores_sample_chats_but_keeps_settings() {
         let mut model = AppModel::new(now());
         model.settings.selected_theme_index = 2;
+        model.settings.selected_backdrop_index = 2;
         let id = chat_id(&model, "Elena Torres").to_string();
         model.select_chat(&id);
         model.send_message("x", now());
@@ -950,6 +953,7 @@ mod tests {
         assert_eq!(model.chats.len(), 10);
         assert_eq!(model.archived_count(), 2);
         assert_eq!(model.settings.selected_theme_index, 2);
+        assert_eq!(model.settings.selected_backdrop_index, 2);
         assert_eq!(model.selected().unwrap().name, "Diseño · Lanzamiento");
     }
 

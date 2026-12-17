@@ -11,8 +11,9 @@ use gpui::{
     Anchor, AnimationExt as _, AnyElement, App, AssetSource, Bounds, ClickEvent, Context, Div,
     ElementId, Entity, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent,
     ObjectFit, ParentElement, Pixels, Point, Render, Rgba, Role, ScrollHandle, SharedString,
-    Stateful, Styled, StyledImage, Subscription, Window, WindowBounds, WindowOptions, div, img,
-    linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba, size,
+    Stateful, Styled, StyledImage, Subscription, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowOptions, div, img, linear_color_stop, linear_gradient, point, prelude::*, px, rgb, rgba,
+    size,
 };
 use gpui_platform::application;
 use vitral_ui::motion;
@@ -114,6 +115,7 @@ struct GreenChat {
     search: Entity<AutoSuggestBox>,
     composer: Entity<TextBox>,
     theme_combo: Entity<ComboBox>,
+    backdrop_combo: Entity<ComboBox>,
     composer_text: String,
     notice: Option<Notice>,
     notice_token: u64,
@@ -174,18 +176,34 @@ impl GreenChat {
                 .items(["Usar el tema del sistema", "Claro", "Oscuro"])
                 .initial_selected(Some(model.settings.selected_theme_index))
                 .width(px(236.))
-                .on_select(move |index, _, cx| {
+                .on_select(move |index, window, cx| {
                     let _ = greenchat.update(cx, |this, cx| {
                         this.model.settings.selected_theme_index = index;
-                        this.apply_theme(cx);
+                        this.apply_theme(window, cx);
+                    });
+                })
+        });
+        let backdrop_combo = cx.new(|cx| {
+            let greenchat = greenchat.clone();
+            ComboBox::new(cx)
+                .label("Fondo de ventana")
+                .items(["Sólido", "Mica", "Mica Alt"])
+                .initial_selected(Some(model.settings.selected_backdrop_index))
+                .width(px(236.))
+                .on_select(move |index, window, cx| {
+                    let _ = greenchat.update(cx, |this, cx| {
+                        this.model.settings.selected_backdrop_index = index;
+                        this.apply_backdrop(window, cx);
                     });
                 })
         });
 
         let window_appearance =
-            cx.observe_window_appearance(window, |this: &mut Self, _window, cx| {
+            cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
                 if this.model.settings.selected_theme_index == 0 {
-                    this.apply_theme(cx);
+                    this.apply_theme(window, cx);
+                } else {
+                    this.sync_backdrop(window, cx);
                 }
             });
         Self {
@@ -195,6 +213,7 @@ impl GreenChat {
             search,
             composer,
             theme_combo,
+            backdrop_combo,
             composer_text: String::new(),
             notice: None,
             notice_token: 0,
@@ -213,7 +232,7 @@ impl GreenChat {
         }
     }
 
-    fn apply_theme(&mut self, cx: &mut Context<Self>) {
+    fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let choice = self.model.settings.selected_theme_index;
         let mode = match choice {
             1 => ThemeMode::Light,
@@ -221,7 +240,21 @@ impl GreenChat {
             _ => Theme::for_appearance(cx.window_appearance()).mode,
         };
         vitral_theme::set_mode(cx, mode);
+        self.sync_backdrop(window, cx);
         cx.notify();
+    }
+
+    fn apply_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_backdrop(window, cx);
+        cx.notify();
+    }
+
+    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        backdrop::apply(
+            window,
+            backdrop_appearance(self.model.settings.selected_backdrop_index),
+            Theme::global(cx).mode,
+        );
     }
 
     fn go_page(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -442,9 +475,14 @@ impl Render for GreenChat {
             Page::Archived => self.render_archived(&theme, &colors, cx),
             Page::Settings => self.render_settings(&theme, &colors, cx),
         };
+        let base = if self.model.settings.selected_backdrop_index == 0 {
+            theme.background
+        } else {
+            theme.backdrop_base
+        };
         let main_bg = match self.page {
             Page::Chats => colors.conversation_bg,
-            _ => theme.background,
+            _ => base,
         };
         let page = div()
             .flex()
@@ -466,7 +504,7 @@ impl Render for GreenChat {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme.background)
+            .bg(base)
             .text_color(theme.text)
             .ui_font()
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
@@ -2468,6 +2506,38 @@ impl GreenChat {
                 div()
                     .flex()
                     .items_center()
+                    .justify_between()
+                    .gap(spacing::L)
+                    .mt(spacing::L)
+                    .pt(spacing::L)
+                    .border_t_1()
+                    .border_color(theme.line)
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .gap(spacing::XXS)
+                            .child(
+                                div()
+                                    .text_size(px(14.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Fondo de ventana"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .text_color(theme.text_muted)
+                                    .whitespace_normal()
+                                    .child("Mica y Mica Alt son opcionales; requieren Windows 11 22H2 o posterior y desactivan ClearType."),
+                            ),
+                    )
+                    .child(self.backdrop_combo.clone()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
                     .gap(spacing::L)
                     .mt(spacing::L)
                     .pt(spacing::L)
@@ -2727,6 +2797,14 @@ impl GreenChat {
                     .child(about),
             );
         self.render_page_scroll(&theme, cx, content)
+    }
+}
+
+fn backdrop_appearance(index: usize) -> WindowBackgroundAppearance {
+    match index {
+        1 => WindowBackgroundAppearance::MicaBackdrop,
+        2 => WindowBackgroundAppearance::MicaAltBackdrop,
+        _ => WindowBackgroundAppearance::Opaque,
     }
 }
 
