@@ -56,6 +56,10 @@ fn default_action_available(
     }
 }
 
+fn actions_enabled(open: bool) -> bool {
+    open
+}
+
 fn restore_focus(state: &Entity<DialogState>, window: &mut Window, cx: &mut App) {
     let previous = state.update(cx, |state, _| state.previous_focus.take());
     if let Some(previous) = previous {
@@ -253,7 +257,9 @@ impl RenderOnce for ContentDialog {
                             crate::components::ButtonVariant::Standard
                         })
                         .on_click(move |_, window, cx| {
-                            if let Some(handler) = &handler {
+                            if actions_enabled(open)
+                                && let Some(handler) = &handler
+                            {
                                 handler(window, cx);
                             }
                         }),
@@ -273,7 +279,9 @@ impl RenderOnce for ContentDialog {
                             crate::components::ButtonVariant::Standard
                         })
                         .on_click(move |_, window, cx| {
-                            if let Some(handler) = &dismiss {
+                            if actions_enabled(open)
+                                && let Some(handler) = &dismiss
+                            {
                                 restore_focus(&close_state, window, cx);
                                 handler(window, cx);
                             }
@@ -294,7 +302,9 @@ impl RenderOnce for ContentDialog {
                             crate::components::ButtonVariant::Standard
                         })
                         .on_click(move |_, window, cx| {
-                            if let Some(handler) = &handler {
+                            if actions_enabled(open)
+                                && let Some(handler) = &handler
+                            {
                                 handler(window, cx);
                             }
                         }),
@@ -407,7 +417,7 @@ impl RenderOnce for ContentDialog {
         let card = card.into_any_element();
 
         let mut scrim = div()
-            .id((id, "scrim"))
+            .id((id.clone(), "scrim"))
             .absolute()
             .inset_0()
             .flex()
@@ -426,7 +436,17 @@ impl RenderOnce for ContentDialog {
                     }
                 });
         }
-        let scrim = scrim.child(card).into_any_element();
+        let mut scrim = scrim.child(card);
+        if !actions_enabled(open) {
+            scrim = scrim.child(
+                div()
+                    .id((id, "exit-blocker"))
+                    .absolute()
+                    .inset_0()
+                    .occlude(),
+            );
+        }
+        let scrim = scrim.into_any_element();
 
         deferred(scrim).with_priority(200).into_any_element()
     }
@@ -435,6 +455,12 @@ impl RenderOnce for ContentDialog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_dialog_actions_are_ignored() {
+        assert!(!actions_enabled(false));
+        assert!(actions_enabled(true));
+    }
 
     #[test]
     fn default_action_requires_its_button() {

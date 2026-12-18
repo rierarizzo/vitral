@@ -31,6 +31,11 @@ fn should_show(presence: f32, open: bool) -> bool {
     open || presence > 0.008
 }
 
+/// Content stays visible while fading out but must stop accepting input.
+fn blocks_content_input(open: bool) -> bool {
+    !open
+}
+
 type DismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 struct PopupState {
@@ -223,6 +228,15 @@ impl RenderOnce for Popup {
                 div().overflow_hidden().child(inner).into_any_element()
             }
         };
+        let body = if blocks_content_input(open) {
+            div()
+                .relative()
+                .child(body)
+                .child(div().absolute().inset_0().occlude())
+                .into_any_element()
+        } else {
+            body
+        };
 
         deferred(
             anchored().child(
@@ -246,6 +260,13 @@ mod tests {
     fn a_closed_popup_does_not_capture_pointer_input() {
         assert!(!captures_pointer(false));
         assert!(captures_pointer(true));
+    }
+
+    #[test]
+    fn a_closing_popup_blocks_its_content_but_keeps_it_mounted() {
+        assert!(blocks_content_input(false));
+        assert!(!blocks_content_input(true));
+        assert!(should_show(0.5, false));
     }
 
     #[test]
