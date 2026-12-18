@@ -66,6 +66,7 @@ impl RenderOnce for ScrollViewer {
                 smooth: SmoothScroll::new(),
             });
         let handle = handle.unwrap_or_else(|| state.read(cx).handle.clone());
+        let wheel_handle = handle.clone();
         let scroll_state = state.clone();
         let view_id = window.current_view();
         state.update(cx, |state, cx| {
@@ -83,8 +84,7 @@ impl RenderOnce for ScrollViewer {
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = scroll_state.clone();
                 let moved = state.update(cx, |state, cx| {
-                    let ViewportState { handle, smooth } = state;
-                    smooth.on_wheel(handle, event, window, cx)
+                    state.smooth.on_wheel(&wheel_handle, event, window, cx)
                 });
                 if moved {
                     cx.notify(view_id);
@@ -107,11 +107,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_explicit_handle_is_kept() {
-        let handle = ScrollHandle::new();
-        handle.set_offset(gpui::point(gpui::px(0.), gpui::px(-12.)));
-        let viewer = ScrollViewer::new("scroll").handle(handle.clone());
-        assert!(viewer.handle.is_some());
-        assert_eq!(viewer.handle.unwrap().offset().y, gpui::px(-12.));
+    fn replacing_an_explicit_handle_replaces_the_stored_one() {
+        let first = ScrollHandle::new();
+        let second = ScrollHandle::new();
+        second.set_offset(gpui::point(gpui::px(0.), gpui::px(-24.)));
+        let viewer = ScrollViewer::new("scroll")
+            .handle(first)
+            .handle(second.clone());
+        assert_eq!(viewer.handle.unwrap().offset().y, gpui::px(-24.));
+        assert_eq!(second.offset().y, gpui::px(-24.));
     }
 }
