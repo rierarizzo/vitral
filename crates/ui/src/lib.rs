@@ -79,7 +79,7 @@ pub mod prelude {
     pub use crate::metrics;
     pub use crate::motion::MotionConfig;
     pub use crate::patterns::{AppShell, EmptyState, Page, PageHeader, Section, SettingsGroup};
-    pub use crate::primitives::PopupMotion;
+    pub use crate::primitives::{BoundsTracker, PopupMotion};
     pub use crate::radius;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
     pub use crate::spacing::{self, Space};

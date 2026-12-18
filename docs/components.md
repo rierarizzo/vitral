@@ -73,3 +73,12 @@ take `Space` for spacing instead of raw pixels.
 | `EmptyState` | Centered placeholder: optional `.glyph(...)` in an accent-disc, title, optional `.message(...)` and `.action(...)`. |
 
 `apps/template` is the canonical composition reference.
+
+## Primitives
+
+`vitral_ui::primitives` (re-exported in the prelude) holds app-facing behavior
+primitives that are not styled controls:
+
+| | |
+| --- | --- |
+| `BoundsTracker` | Wraps a trigger element and reports its painted `Bounds<Pixels>` so apps can anchor a `Flyout` or `MenuFlyout` with `target()`. |
