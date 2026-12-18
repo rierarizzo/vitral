@@ -287,7 +287,7 @@ impl RenderOnce for SelectorBar {
         motion::request_frame(window, animating);
 
         let mut track = div()
-            .id(id)
+            .id(id.clone())
             .role(Role::RadioGroup)
             .focusable()
             .tab_stop(true)
@@ -341,6 +341,7 @@ impl RenderOnce for SelectorBar {
 
         for (ix, item) in items.into_iter().enumerate() {
             let item = item.label;
+            let accessible_label = item.clone();
             let is_selected = ix == selected;
             let on_select = on_select.clone();
             let amount = fade_amount(ix, selected, previous, progress);
@@ -371,9 +372,11 @@ impl RenderOnce for SelectorBar {
                 .child(item);
             let (_, segment_width) = rects[ix];
             let mut segment = div()
-                .id(ElementId::named_usize("segment", ix))
+                .id(ElementId::named_usize(format!("{id}-segment"), ix))
                 .role(Role::RadioButton)
+                .aria_label(accessible_label)
                 .aria_toggled(is_selected.into())
+                .when(is_selected, |segment| segment.aria_active_descendant())
                 .relative()
                 .flex_none()
                 .w(px(segment_width))
