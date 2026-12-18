@@ -6,6 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.13] - 2026-12-18
+
+### Added
+
+- `ListViewItem::accessibility_label()` and `GridViewItem::accessibility_label()`
+  for rows and tiles whose visible content has no text.
+- Unicode grapheme-aware caret movement, selection and deletion in `TextBox`,
+  using `unicode-segmentation` (already present transitively through GPUI).
+- Roving keyboard focus, arrow/Home/End navigation and disabled-item skipping
+  in `ListView`, `GridView` and `NavigationView`, with one tab stop per
+  collection.
+
+### Changed
+
+- `DropDownButton` reuses the `MenuFlyout` renderer, so submenus, keyboard
+  navigation and scrolling behave like other menus.
+- `ListView` and `GridView` render only the visible range (plus overscan when
+  their items have uniform dimensions) and animate only the affected selection
+  rows.
+- `TextBlock`, `PageHeader`, `Section` and `InfoBar` expose their text to
+  accessibility clients; `SelectorBar` segments have accessible names and an
+  active descendant.
+- Photos loads images off the UI thread and ignores stale results; GreenChat
+  no longer clones complete chats while typing or rendering lists.
+- Custom theme accents choose light or dark text by WCAG relative luminance and
+  contrast ratio.
+
+### Fixed
+
+- Windows IME composition replaces the active composition range instead of
+  appending to it.
+- `TextBox` no longer intercepts Tab, so `ContentDialog` focus trapping and
+  global traversal work inside dialogs.
+- Closing dialogs and popups block content input during their fade-out.
+- GreenChat keeps drafts when reopening the current chat, counts replies
+  received on another page as unread, keeps message receipt status monotonic,
+  and does not pull the reading position to the bottom for incoming replies.
+- Photos rejects unsupported extensions before reading files and fits large
+  images below the manual zoom minimum without clipping.
+- `SpinButton` displays the exact value for fractional steps; `Slider` pointer
+  snapping can reach both endpoints; `ScrollViewer` wheel input uses the
+  current `ScrollHandle`.
+
 ## [0.1.0-alpha.12] - 2026-12-18
 
 ### Added
