@@ -612,17 +612,10 @@ fn fit_scale_for(viewport_w: f32, viewport_h: f32, width: f32, height: f32) -> f
 }
 
 fn load_photo(path: &Path, cx: &App) -> Result<Photo, String> {
+    let (format, label) = validate_image_path(path)?;
     let bytes =
         std::fs::read(path).map_err(|error| format!("No se pudo leer la imagen: {error}"))?;
     let size_bytes = bytes.len() as u64;
-    let (format, label) = image_format(path).ok_or_else(|| {
-        format!(
-            "Formato no compatible: {}",
-            path.extension()
-                .map(|ext| ext.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "desconocido".into())
-        )
-    })?;
     let image = Image::from_bytes(format, bytes);
     let render = image
         .to_image_data(cx.svg_renderer())
@@ -640,6 +633,17 @@ fn load_photo(path: &Path, cx: &App) -> Result<Photo, String> {
         width: dimensions.width.0.max(1),
         height: dimensions.height.0.max(1),
         image: render,
+    })
+}
+
+fn validate_image_path(path: &Path) -> Result<(ImageFormat, &'static str), String> {
+    image_format(path).ok_or_else(|| {
+        format!(
+            "Formato no compatible: {}",
+            path.extension()
+                .map(|ext| ext.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "desconocido".into())
+        )
     })
 }
 
@@ -758,6 +762,10 @@ mod tests {
             Some((ImageFormat::Png, "PNG"))
         );
         assert_eq!(image_format(Path::new("a.exe")), None);
+        assert_eq!(
+            validate_image_path(Path::new("missing.exe")),
+            Err("Formato no compatible: exe".to_string())
+        );
         assert_eq!(format_size(512), "512 B");
         assert_eq!(format_size(292 * 1024), "292.0 KB");
         assert_eq!(format_size(3 * 1024 * 1024), "3.0 MB");
