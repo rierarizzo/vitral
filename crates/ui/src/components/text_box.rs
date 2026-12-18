@@ -748,14 +748,6 @@ impl Render for TextBox {
                             this.set_caret(target, window, cx);
                         }
                     }
-                    "tab" => {
-                        if shift {
-                            window.focus_prev(cx);
-                        } else {
-                            window.focus_next(cx);
-                        }
-                        cx.stop_propagation();
-                    }
                     _ => {}
                 }
             }));
