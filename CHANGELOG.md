@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.14] - 2026-12-18
+
+### Added
+
+- `BoundsTracker` primitive, re-exported from the prelude, reports a trigger's
+  painted bounds for anchoring `Flyout` and `MenuFlyout` targets.
+- Portable `vitral` Agent Skill in `skills/vitral/` with references, a
+  standalone app template and trigger/task evals.
+
+### Changed
+
+- Example apps (`template`, `gallery`, `greenchat`, `blanket`, `photos`) are
+  organized into `domain/`, `application/`, `infrastructure/` and `ui/` layers;
+  app-local custom components, patterns and primitive helpers live under
+  `src/ui/`.
+- Example apps replace hand-rolled surfaces, labels, settings rows and trigger
+  bounds tracking with Vitral components, patterns and `BoundsTracker`, and use
+  `BoundsTracker` for overlay anchoring.
+
+### Fixed
+
+- `ContentDialog` matches current WinUI 3 spacing: uniform 24 px content and
+  command padding, title margin, separator, 8 px button spacing and flexible
+  equal-width buttons that no longer overflow narrow dialogs.
+
 ## [0.1.0-alpha.13] - 2026-12-18
 
 ### Added
