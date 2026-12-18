@@ -701,12 +701,8 @@ fn pill(text: impl Into<SharedString>, bg: Rgba, fg: Rgba, size: f32) -> Div {
         .child(text.into())
 }
 
-fn section_title(theme: &Theme, text: &str) -> Div {
-    div()
-        .text_body()
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.text)
-        .child(text.to_string())
+fn section_title(text: &str) -> TextBlock {
+    TextBlock::new(text.to_string()).variant(TextVariant::BodyStrong)
 }
 
 fn card(theme: &Theme) -> Div {
@@ -734,47 +730,6 @@ fn page_heading(theme: &Theme, title: &str, subtitle: &str) -> Div {
                 .text_body()
                 .text_color(theme.text_muted)
                 .child(subtitle.to_string()),
-        )
-}
-
-fn empty_state(
-    theme: &Theme,
-    colors: &GreenChatColors,
-    glyph: &'static str,
-    title: &str,
-    body: &str,
-    diameter: f32,
-) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(spacing::M_NUDGE)
-        .max_w(px(250.))
-        .child(
-            div()
-                .size(px(diameter))
-                .rounded(radius::PILL)
-                .bg(colors.empty_bg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(colors.empty_fg)
-                .child(FontIcon::new(glyph).size(px(diameter * 0.38))),
-        )
-        .child(
-            div()
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.text)
-                .child(title.to_string()),
-        )
-        .child(
-            div()
-                .text_body()
-                .text_align(gpui::TextAlign::Center)
-                .text_color(theme.text_muted)
-                .child(body.to_string()),
         )
 }
 
@@ -1120,14 +1075,7 @@ impl GreenChat {
                         .flex_col()
                         .items_center()
                         .gap(spacing::M_NUDGE)
-                        .child(empty_state(
-                            &theme,
-                            &colors,
-                            "\u{E721}",
-                            "Sin resultados",
-                            "Prueba con otro término o cambia el filtro para ver tus conversaciones.",
-                            64.,
-                        ))
+                        .child(EmptyState::new("Sin resultados").glyph("\u{E721}").message("Prueba con otro término o cambia el filtro para ver tus conversaciones."))
                         .children(clear_button),
                 )
         });
@@ -1231,14 +1179,7 @@ impl GreenChat {
                 .justify_center()
                 .gap(spacing::L)
                 .p(spacing::XXL)
-                .child(empty_state(
-                    &theme,
-                    &colors,
-                    "\u{E8BD}",
-                    "Elige una conversación",
-                    "Selecciona un chat de la lista para leer los mensajes o empieza uno nuevo con el botón +.",
-                    104.,
-                ))
+                .child(EmptyState::new("Elige una conversación").glyph("\u{E8BD}").message("Selecciona un chat de la lista para leer los mensajes o empieza uno nuevo con el botón +."))
                 .child(
                     Button::new("empty-new-chat", "Nuevo chat")
                         .variant(ButtonVariant::Accent)
@@ -1816,21 +1757,17 @@ impl GreenChat {
 
         let mut rows = div().flex().flex_col();
         if visible.is_empty() {
-            rows = rows.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .p(spacing::XXL)
-                    .child(empty_state(
-                        &theme,
-                        &colors,
-                        "\u{E717}",
-                        "Todo al día",
-                        "No tienes llamadas perdidas. Buen momento para devolver una.",
-                        64.,
-                    )),
-            );
+            rows =
+                rows.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .p(spacing::XXL)
+                        .child(EmptyState::new("Todo al día").glyph("\u{E717}").message(
+                            "No tienes llamadas perdidas. Buen momento para devolver una.",
+                        )),
+                );
         }
         for call in visible {
             let call = call.clone();
@@ -2111,7 +2048,7 @@ impl GreenChat {
                     .items_center()
                     .justify_between()
                     .mt(spacing::XS)
-                    .child(section_title(&theme, "Recientes"))
+                    .child(section_title("Recientes"))
                     .child(
                         div()
                             .text_caption()
@@ -2271,7 +2208,7 @@ impl GreenChat {
                             ),
                     ),
             )
-            .child(div().mt(spacing::XS).child(section_title(&theme, "Guardado recientemente")))
+            .child(div().mt(spacing::XS).child(section_title("Guardado recientemente")))
             .child(items)
             .child(
                 div()
@@ -2302,14 +2239,7 @@ impl GreenChat {
                     .items_center()
                     .justify_center()
                     .p(spacing::XXL)
-                    .child(empty_state(
-                        &theme,
-                        &colors,
-                        "\u{E7B8}",
-                        "No hay chats archivados",
-                        "Cuando archives una conversación aparecerá aquí sin ocupar tu lista principal.",
-                        64.,
-                    )),
+                    .child(EmptyState::new("No hay chats archivados").glyph("\u{E7B8}").message("Cuando archives una conversación aparecerá aquí sin ocupar tu lista principal.")),
             );
         }
         for id in archived {
@@ -2702,7 +2632,7 @@ impl GreenChat {
                         div()
                             .mt(spacing::S_NUDGE)
                             .ml(spacing::XXS)
-                            .child(section_title(&theme, "Apariencia")),
+                            .child(section_title("Apariencia")),
                     )
                     .child(appearance),
             )
@@ -2715,7 +2645,7 @@ impl GreenChat {
                         div()
                             .mt(spacing::S_NUDGE)
                             .ml(spacing::XXS)
-                            .child(section_title(&theme, "Privacidad")),
+                            .child(section_title("Privacidad")),
                     )
                     .child(privacy),
             )
@@ -2728,7 +2658,7 @@ impl GreenChat {
                         div()
                             .mt(spacing::S_NUDGE)
                             .ml(spacing::XXS)
-                            .child(section_title(&theme, "Datos de ejemplo")),
+                            .child(section_title("Datos de ejemplo")),
                     )
                     .child(demo_data),
             )
@@ -2741,7 +2671,7 @@ impl GreenChat {
                         div()
                             .mt(spacing::S_NUDGE)
                             .ml(spacing::XXS)
-                            .child(section_title(&theme, "Acerca de GreenChat")),
+                            .child(section_title("Acerca de GreenChat")),
                     )
                     .child(about),
             );

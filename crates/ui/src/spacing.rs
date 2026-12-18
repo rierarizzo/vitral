@@ -6,14 +6,14 @@
 //! spacing of controls. A control's own internal geometry can keep a literal
 //! where the design calls for an optical adjustment.
 //!
+//! App-facing layout APIs ([`crate::layout`] and [`crate::patterns`]) take
+//! [`Space`] instead of raw pixels, so callers can only use the composition
+//! steps of the ramp and never the optical nudges.
+//!
 //! ```ignore
 //! use vitral_ui::prelude::*;
 //!
-//! div()
-//!     .flex()
-//!     .flex_col()
-//!     .gap(spacing::M)
-//!     .p(spacing::L)
+//! StackPanel::vertical().spacing(Space::M).child(card)
 //! ```
 
 use gpui::{Pixels, px};
@@ -41,6 +41,37 @@ pub const XXL: Pixels = px(24.);
 /// `XXXL`: 32 px. Large layout margins.
 pub const XXXL: Pixels = px(32.);
 
+/// Composition steps of the spacing ramp for [`crate::layout`] and
+/// [`crate::patterns`]. Optical nudges (`XXS`, `S_NUDGE`, `M_NUDGE`) are
+/// intentionally absent.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Space {
+    #[default]
+    None,
+    Xs,
+    S,
+    M,
+    L,
+    Xl,
+    Xxl,
+    Xxxl,
+}
+
+impl From<Space> for Pixels {
+    fn from(space: Space) -> Self {
+        match space {
+            Space::None => NONE,
+            Space::Xs => XS,
+            Space::S => S,
+            Space::M => M,
+            Space::L => L,
+            Space::Xl => XL,
+            Space::Xxl => XXL,
+            Space::Xxxl => XXXL,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +83,23 @@ mod tests {
         for (token, value) in ramp.into_iter().zip(expected) {
             assert_eq!(token, px(value));
         }
+    }
+
+    #[test]
+    fn space_exposes_only_composition_steps() {
+        let steps = [
+            (Space::None, NONE),
+            (Space::Xs, XS),
+            (Space::S, S),
+            (Space::M, M),
+            (Space::L, L),
+            (Space::Xl, XL),
+            (Space::Xxl, XXL),
+            (Space::Xxxl, XXXL),
+        ];
+        for (space, token) in steps {
+            assert_eq!(Pixels::from(space), token);
+        }
+        assert_eq!(Space::default(), Space::None);
     }
 }

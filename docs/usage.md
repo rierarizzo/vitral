@@ -4,6 +4,45 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 `vitral_ui::prelude::*`. `window::open` calls `init` for you (later calls are
 no-ops), so most apps only need `window::open`.
 
+## Composing a screen
+
+Start from `apps/template`, which uses only Vitral patterns, layout and
+controls: no `div()`, `px()`, color literals or `gpui::` imports live in app
+screen code. `AppShell` owns the window surface, title bar, navigation pane and
+content area; `Page` adds the scrolling layered page with `XXL` padding and
+section spacing; `PageHeader`, `Section`, `SettingsGroup` and `EmptyState`
+package the repeated content patterns:
+
+```rust
+impl Render for NotesApp {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        AppShell::new("notes-shell", "Notas")
+            .window_state(self.window_state)
+            .subtitle(self.page.title())
+            .icon(BrandMark::new())
+            .nav(self.navigation(cx))
+            .content(
+                Page::new(("notes-page", self.page.index()))
+                    .child(PageHeader::new("Inicio").description("Tus notas recientes."))
+                    .child(
+                        Section::new("Recientes")
+                            .action(Button::new("notes-all", "Ver todo"))
+                            .child(Card::new().child(self.list.clone())),
+                    ),
+            )
+    }
+}
+```
+
+Settings pages pair `PageHeader` with `SettingsGroup` groups of `SettingsCard`s;
+empty content uses `EmptyState`; custom stacks use `StackPanel` with
+`Space` gaps. Arbitrary labels use `TextBlock` (type-ramp `TextVariant` + semantic
+`TextColor`) and custom panels use `Border` (`Surface`, `CornerRadius`,
+`Space` padding) instead of raw `div()`, pixels or colors. `SizeClass` and `size_class(width)` expose the Windows
+breakpoints (`≤640`, `641–1007`, `≥1008`) for `SettingsCard::stacked(true)` or
+navigation changes. Raw GPUI `div()` layout is an escape hatch for custom-drawn
+surfaces, not the default way to compose a screen.
+
 ## State and construction
 
 Most controls are controlled elements: the app stores the value, passes it on
@@ -241,10 +280,13 @@ Limitations:
 
 ## Layout and spacing
 
-Screens are composed with GPUI's flex layout (`div()`, `.flex()`, `.flex_col()`,
-`.gap()`); Vitral does not wrap layout in its own panel, grid or visual-state
-system. Use Fluent 2's global spacing ramp, re-exported by the prelude, instead
-of literals for page, section, stack and control-outer spacing:
+Screens start from `AppShell`/`Page` and compose local groups with
+`StackPanel` (`StackPanel::vertical()` or `StackPanel::horizontal()`,
+`.spacing(Space::M)`, `.child(...)`). `Space` exposes only the composition
+steps of the ramp (`None`, `Xs`, `S`, `M`, `L`, `Xl`, `Xxl`, `Xxxl`); Vitral does
+not wrap layout in a declarative grid or visual-state system. Use the Fluent 2
+spacing ramp, re-exported by the prelude, instead of literals for page, section,
+stack and control-outer spacing:
 
 | Token | Fluent ramp | Value |
 | --- | --- | --- |
@@ -263,11 +305,9 @@ of literals for page, section, stack and control-outer spacing:
 ```rust
 use vitral_ui::prelude::*;
 
-div()
-    .flex()
-    .flex_col()
-    .gap(spacing::M)  // inside a group
-    .p(spacing::XXL)  // page padding
+StackPanel::vertical()
+    .spacing(Space::M) // inside a group
+    .child(card)
 ```
 
 Guidelines:

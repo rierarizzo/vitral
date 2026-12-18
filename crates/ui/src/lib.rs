@@ -7,8 +7,10 @@ pub use gpui;
 
 pub mod backdrop;
 pub mod components;
+pub mod layout;
 pub mod metrics;
 pub mod motion;
+pub mod patterns;
 pub mod primitives;
 pub mod radius;
 pub mod scroll;
@@ -61,28 +63,31 @@ fn tab_direction(keystroke: &gpui::Keystroke) -> Option<bool> {
 pub mod prelude {
     pub use crate::backdrop::{self, BackdropChoice};
     pub use crate::components::{
-        AutoSuggestBox, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
-        CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, DropDownButton,
-        Expander, Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem, HyperlinkButton,
-        IconButton, InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater,
-        ItemsStretch, ListView, ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem,
-        MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneDisplayMode,
+        AutoSuggestBox, Border, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
+        CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, CornerRadius,
+        DropDownButton, Expander, Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem,
+        HyperlinkButton, IconButton, InfoBadge, InfoBadgeVariant, InfoBar, InfoBarSeverity,
+        ItemsRepeater, ItemsStretch, ListView, ListViewItem, ListViewSelectionMode, MenuFlyout,
+        MenuFlyoutItem, MenuFlyoutSeparator, NavigationView, NavigationViewItem, PaneDisplayMode,
         PaneTogglePlacement, PersonPicture, PipsPager, ProgressBar, ProgressRing, RadioButton,
         ScrollViewer, SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance,
-        SelectorBarItem, SettingsCard, Slider, SpinButton, TextBox, TitleBar, ToggleButton,
-        ToggleSwitch, Tooltip, UniformGridLayout,
+        SelectorBarItem, SettingsCard, Slider, SpinButton, Surface, TextBlock, TextBox, TextColor,
+        TextVariant, TitleBar, ToggleButton, ToggleSwitch, Tooltip, UniformGridLayout,
     };
+    pub use crate::layout::{self, SizeClass, StackPanel, size_class};
     pub use crate::metrics;
     pub use crate::motion::MotionConfig;
+    pub use crate::patterns::{AppShell, EmptyState, Page, PageHeader, Section, SettingsGroup};
     pub use crate::primitives::PopupMotion;
     pub use crate::radius;
     pub use crate::scroll::{ScrollConfig, SmoothScroll};
-    pub use crate::spacing;
+    pub use crate::spacing::{self, Space};
     pub use crate::theme::{
         DisplayFont, Theme, ThemeBuilder, ThemeMode, ThemePreference, ThemeSet, TypeScale, UiFont,
     };
     pub use crate::window::{self, WindowConfig, WindowState};
     pub use gpui::prelude::*;
+    pub use gpui::{App, Entity, ScrollHandle, Subscription, Window};
 }
 
 #[cfg(test)]

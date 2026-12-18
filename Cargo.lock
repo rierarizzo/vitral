@@ -4433,6 +4433,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "template"
+version = "0.1.0-alpha.11"
+dependencies = [
+ "gpui_platform",
+ "vitral-ui",
+]
+
+[[package]]
 name = "termcolor"
 version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

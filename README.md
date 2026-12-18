@@ -27,7 +27,10 @@ are dependencies.
 ```text
 crates/ui/primitives   # ButtonBase, ToggleButton, RangeBase, Popup
 crates/ui/components   # WinUI-style controls
-crates/ui              # theme, motion and scroll foundations
+crates/ui/layout       # StackPanel, SizeClass
+crates/ui/patterns     # AppShell, Page, PageHeader, Section, SettingsGroup, EmptyState
+crates/ui              # theme, motion, spacing and scroll foundations
+apps/template          # Canonical app: start here
 apps/gallery           # Component gallery: previews every control
 apps/greenchat         # Reference demo: WhatsApp-style messaging app
 apps/blanket           # Windows-style ambient sound app replica
@@ -47,6 +50,7 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 `vitral_ui::prelude::*`.
 
 ```powershell
+cargo run -p template
 cargo run -p gallery
 cargo run -p greenchat
 cargo run -p blanket
@@ -56,8 +60,8 @@ cargo test --workspace
 
 ## Documentation
 
-- [Usage](docs/usage.md): state, selection, themes, spacing, motion and scroll.
-- [Components](docs/components.md): control list and keyboard conventions.
+- [Usage](docs/usage.md): composing screens, state, selection, themes, spacing, motion and scroll.
+- [Components](docs/components.md): control list, patterns and keyboard conventions.
 - [Architecture](docs/architecture.md): contribution rules and design boundaries.
 - [References](docs/references.md): WinUI, Fluent 2 and Windows guidance.
 

@@ -25,6 +25,8 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `BreadcrumbBar` | Trail of links to the current location with a short trail transition when it changes. |
 | `Expander` | Collapsible section with an animated chevron and height/opacity reveal. |
 | `Card` | Raised surface with title, description and content. |
+| `Border` | Themed surface panel, like WinUI's `Border`: closed `Surface` fills (`Card`, `Layer`, `Subtle`, `Outline`, `Accent`), `CornerRadius` tokens and `Space` padding around children. `Styled` is for layout sizing only. |
+| `TextBlock` | Read-only text, like WinUI's `TextBlock`: `TextVariant` from the Windows type ramp (`Caption` through `TitleLarge`) and semantic `TextColor` tokens, with wrapping on by default. |
 | `SettingsCard` | Vitral settings row inspired by the Windows Community Toolkit pattern: title, description, optional `icon()` and trailing `control()`, with `stacked()` for narrow layouts; wraps text inside the card and keeps the control fixed. |
 | `InfoBadge` | Neutral, accent, success and danger labels. |
 | `InfoBar` | Informational, success, warning and error banners. |
@@ -52,3 +54,22 @@ grayscale text antialiasing.
 Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
 menus, and Escape closes overlays.
+
+## Layout and patterns
+
+`vitral_ui::layout` provides app-facing layout primitives; `vitral_ui::patterns`
+provides screen-level compositions. Both are re-exported by the prelude and
+take `Space` for spacing instead of raw pixels.
+
+| | |
+| --- | --- |
+| `StackPanel` | Single-line stack, vertical by default; `spacing(Space)` sets the gap and children are added with `.child(...)`. Mirrors WinUI's `StackPanel`. |
+| `SizeClass` / `size_class(width)` | Windows width breakpoints: `Small` ≤640 px, `Medium` 641–1007 px, `Large` ≥1008 px. |
+| `AppShell` | Root surface, `TitleBar`, optional `nav` pane and `content` area; `.window_state(...)` resolves the Mica/opaque base color. Extra children are appended after the content area for overlays. |
+| `Page` | Scrolling page: `ScrollViewer` with `theme.layer`, `XXL` padding, an `XXL` column for children and the enter transition. `id` drives the transition; `.scroll(handle)` attaches an app scroll handle. |
+| `PageHeader` | Page title (`display_font` + title ramp) with optional `.description(...)`, at the Windows page content width. |
+| `Section` | Section title, optional `.description(...)`, optional `.action(...)` and children; keeps the header `S` from its content. |
+| `SettingsGroup` | Body-strong heading above one or more `SettingsCard`s. |
+| `EmptyState` | Centered placeholder: optional `.glyph(...)` in an accent-disc, title, optional `.message(...)` and `.action(...)`. |
+
+`apps/template` is the canonical composition reference.

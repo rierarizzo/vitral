@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ui", "apps/gallery", "apps/greenchat", "apps/blanket", "apps/photos"]
+members = ["crates/ui", "apps/gallery", "apps/greenchat", "apps/blanket", "apps/photos", "apps/template"]
 
 [workspace.package]
 version = "0.1.0-alpha.11"

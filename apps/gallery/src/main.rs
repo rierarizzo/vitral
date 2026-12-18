@@ -2,12 +2,12 @@
 use std::time::Instant;
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement,
-    ParentElement, Pixels, Render, Role, ScrollHandle, SharedString, Subscription, WeakEntity,
-    Window, div, linear_color_stop, linear_gradient, point, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, FontWeight, IntoElement, ParentElement, Pixels,
+    Render, Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, div,
+    linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 use gpui_platform::application;
-use vitral_ui::motion;
+use vitral_ui::patterns::Page as ContentPage;
 use vitral_ui::prelude::*;
 use vitral_ui::theme;
 
@@ -786,22 +786,19 @@ impl Gallery {
     }
 
     fn settings_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let appearance = settings_section(
-            "Apariencia",
+        let appearance = SettingsGroup::new("Apariencia").child(
             SettingsCard::new("settings-theme")
                 .title("Tema de la aplicación")
                 .description("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante.")
                 .control(self.theme_combo.clone()),
         );
-        let backdrop = settings_section(
-            "Fondo de ventana",
+        let backdrop = SettingsGroup::new("Fondo de ventana").child(
             SettingsCard::new("settings-backdrop")
                 .title("Mica")
                 .description("«Usar ajuste del sistema» sigue la transparencia de Windows; Mica y Mica Alt requieren Windows 11 22H2 o posterior y desactivan ClearType.")
                 .control(self.backdrop_combo.clone()),
         );
-        let motion = settings_section(
-            "Movimiento",
+        let motion = SettingsGroup::new("Movimiento").child(
             SettingsCard::new("settings-motion")
                 .title("Animaciones y transiciones")
                 .description("Activa o reduce las animaciones de controles, menús y navegación.")
@@ -820,11 +817,10 @@ impl Gallery {
             .flex_col()
             .gap(spacing::XXL)
             .w_full()
-            .child(page_header(
-                theme,
-                "Ajustes",
-                "Apariencia y preferencias de Vitral Gallery.",
-            ))
+            .child(
+                PageHeader::new("Ajustes")
+                    .description("Apariencia y preferencias de Vitral Gallery."),
+            )
             .child(appearance)
             .child(backdrop)
             .child(motion)
@@ -858,39 +854,23 @@ impl Gallery {
         cx.notify();
     }
 
-    fn page_view(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    fn page_view(&mut self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         if self.page != self.scroll_page {
             self.scroll_page = self.page;
             self.scroll.set_offset(point(px(0.), px(0.)));
         }
         let content = match self.page {
             Page::Home => self.home_page(theme, cx),
-            Page::AllControls => self.all_controls_page(theme),
+            Page::AllControls => self.all_controls_page(),
             Page::Design => self.design_page(theme),
             Page::About => self.about_page(theme),
             Page::Settings => self.settings_page(theme, cx),
             page => self.control_page(page, theme, cx),
         };
 
-        let config = motion::MotionConfig::global(cx);
-        let page = div()
-            .id("page")
-            .w_full()
+        ContentPage::new(("content", self.page.index()))
+            .scroll(self.scroll.clone())
             .child(content)
-            .with_animation(
-                ("page-enter", self.page.index()),
-                config.enter_animation(),
-                |el, t| el.opacity(t).relative().top(px((1. - t) * 6.)),
-            )
-            .into_any_element();
-
-        ScrollViewer::new("content")
-            .handle(self.scroll.clone())
-            .flex_1()
-            .h_full()
-            .bg(theme.layer)
-            .p(spacing::XXL)
-            .child(page)
     }
 
     fn home_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -900,28 +880,20 @@ impl Gallery {
             .gap(spacing::XXL)
             .w_full()
             .child(welcome(theme, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(spacing::M)
-                    .child(section_title("Controles"))
-                    .child(self.controls_grid.clone()),
-            )
+            .child(Section::new("Controles").child(self.controls_grid.clone()))
             .into_any_element()
     }
 
-    fn all_controls_page(&mut self, theme: &Theme) -> AnyElement {
+    fn all_controls_page(&mut self) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(spacing::XXL)
             .w_full()
-            .child(page_header(
-                theme,
-                Page::AllControls.title(),
-                Page::AllControls.description(),
-            ))
+            .child(
+                PageHeader::new(Page::AllControls.title())
+                    .description(Page::AllControls.description()),
+            )
             .child(self.controls_grid.clone())
             .into_any_element()
     }
@@ -1009,11 +981,7 @@ impl Gallery {
             .flex_col()
             .gap(spacing::XXL)
             .w_full()
-            .child(page_header(
-                theme,
-                Page::Design.title(),
-                Page::Design.description(),
-            ))
+            .child(PageHeader::new(Page::Design.title()).description(Page::Design.description()))
             .child(example(
                 theme,
                 "Paleta",
@@ -1076,11 +1044,7 @@ impl Gallery {
             .flex_col()
             .gap(spacing::XXL)
             .w_full()
-            .child(page_header(
-                theme,
-                Page::About.title(),
-                Page::About.description(),
-            ))
+            .child(PageHeader::new(Page::About.title()).description(Page::About.description()))
             .child(example(
                 theme,
                 "Principios",
@@ -1129,7 +1093,7 @@ impl Gallery {
             .flex_col()
             .gap(spacing::XXL)
             .w_full()
-            .child(page_header(theme, page.title(), page.description()))
+            .child(PageHeader::new(page.title()).description(page.description()))
             .child(self.samples(page, theme, cx))
             .into_any_element()
     }
@@ -2899,52 +2863,24 @@ impl Render for Gallery {
         #[cfg(feature = "profiler")]
         self.log_profile(_window, cx);
         let theme = *Theme::global(cx);
-        let base = self.window_state.base_color(&theme);
-        let mut root = div()
-            .relative()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(base)
-            .text_color(theme.text)
-            .ui_font()
-            .child(
-                TitleBar::new("app-title-bar", "Vitral Gallery")
-                    .subtitle(self.page.title())
-                    .leading(
-                        IconButton::new("nav-toggle", "\u{E700}", "Alternar navegación").on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.toggle_nav(cx);
-                            }),
-                        ),
-                    )
-                    .icon(BrandMark::new())
-                    .right_header(self.menu.clone()),
+        let menu = self.menu.clone();
+        let nav = self.nav.clone();
+        let subtitle = self.page.title();
+        let content = self.page_view(&theme, cx);
+        let mut root = AppShell::new("app-title-bar", "Vitral Gallery")
+            .window_state(self.window_state)
+            .subtitle(subtitle)
+            .leading(
+                IconButton::new("nav-toggle", "\u{E700}", "Alternar navegación").on_click(
+                    cx.listener(|this, _, _, cx| {
+                        this.toggle_nav(cx);
+                    }),
+                ),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .h_full()
-                            .bg(base)
-                            .child(self.nav.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_hidden()
-                            .child(self.page_view(&theme, cx)),
-                    ),
-            );
+            .icon(BrandMark::new())
+            .right_header(menu)
+            .nav(nav)
+            .content(content);
         {
             let primary = cx.entity().downgrade();
             let secondary = cx.entity().downgrade();
@@ -3146,61 +3082,13 @@ fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElement {
         )
 }
 
-fn page_header(theme: &Theme, title: &'static str, description: &'static str) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(spacing::S)
-        .max_w(px(820.))
-        .child(
-            div()
-                .display_font()
-                .text_title()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .child(
-            div()
-                .text_body()
-                .text_color(theme.text_muted)
-                .child(description),
-        )
-}
-
-fn section_title(title: &'static str) -> impl IntoElement {
-    div()
-        .text_body_large()
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(title)
-}
-
-fn settings_section(title: &'static str, card: SettingsCard) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_col()
-        .gap(spacing::S)
-        .w_full()
-        .child(
-            div()
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
-        .child(card)
-}
-
 fn example(theme: &Theme, title: &'static str, content: impl IntoElement) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
         .gap(spacing::S)
         .w_full()
-        .child(
-            div()
-                .text_body()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
-        )
+        .child(TextBlock::new(title).variant(TextVariant::BodyStrong))
         .child(
             div()
                 .w_full()

@@ -1,6 +1,7 @@
 //! The WinUI-style components Vitral provides.
 
 mod auto_suggest_box;
+mod border;
 mod brand_mark;
 mod breadcrumb_bar;
 mod button;
@@ -32,6 +33,7 @@ mod selector_bar;
 mod settings_card;
 mod slider;
 mod spin_button;
+mod text_block;
 mod text_box;
 mod title_bar;
 mod toggle_button;
@@ -39,6 +41,7 @@ mod toggle_switch;
 mod tooltip;
 
 pub use auto_suggest_box::AutoSuggestBox;
+pub use border::{Border, CornerRadius, Surface};
 pub use brand_mark::BrandMark;
 pub use breadcrumb_bar::BreadcrumbBar;
 pub use button::{Button, ButtonSize, ButtonVariant};
@@ -72,6 +75,7 @@ pub use selector_bar::{SelectorBar, SelectorBarAppearance, SelectorBarItem};
 pub use settings_card::SettingsCard;
 pub use slider::Slider;
 pub use spin_button::SpinButton;
+pub use text_block::{TextBlock, TextColor, TextVariant};
 pub use text_box::TextBox;
 pub use title_bar::TitleBar;
 pub use toggle_button::ToggleButton;

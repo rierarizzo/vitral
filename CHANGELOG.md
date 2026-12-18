@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `layout` module with `StackPanel`, `SizeClass` and `size_class` based on
+  WinUI 3's layout panels and Windows breakpoints.
+- `spacing::Space` enum for app-facing spacing on the Fluent composition ramp.
+- `patterns` module with `AppShell`, `Page`, `PageHeader`, `Section`,
+  `SettingsGroup` and `EmptyState`.
+- `apps/template`, the canonical app composition reference.
+- `TextBlock` with `TextVariant` (Windows type ramp) and semantic `TextColor`,
+  and `Border` with closed `Surface` fills, `CornerRadius` and `Space` padding.
+- Prelude re-exports `App`, `Window`, `Entity`, `ScrollHandle` and `Subscription`
+  for GPUI-free app screen code.
+
+### Changed
+
+- Gallery uses `AppShell`, `Page`, `PageHeader`, `Section`, `SettingsGroup` and
+  the pattern spacing; GreenChat uses `EmptyState` and `TextBlock` for section
+  titles.
+
 ## [0.1.0-alpha.11] - 2026-12-17
 
 ### Added

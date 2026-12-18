@@ -38,6 +38,17 @@ pub(crate) const CONTENT_DIALOG_BUTTON_MAX_WIDTH: Pixels = px(202.);
 /// Windows Community Toolkit `SettingsCardMinHeight`.
 pub(crate) const SETTINGS_CARD_MIN_HEIGHT: Pixels = px(68.);
 
+// Vitral pattern geometry (not WinUI resources).
+
+/// Maximum width of a `PageHeader` text block.
+pub(crate) const PAGE_HEADER_MAX_WIDTH: Pixels = px(820.);
+/// Diameter of the `EmptyState` icon disc.
+pub(crate) const EMPTY_STATE_ICON_SIZE: Pixels = px(64.);
+/// Glyph size inside the `EmptyState` icon disc.
+pub(crate) const EMPTY_STATE_GLYPH_SIZE: Pixels = px(24.);
+/// Maximum width of the `EmptyState` text column.
+pub(crate) const EMPTY_STATE_MAX_WIDTH: Pixels = px(320.);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,5 +71,9 @@ mod tests {
         assert_eq!(CONTENT_DIALOG_BUTTON_MIN_WIDTH, px(130.));
         assert_eq!(CONTENT_DIALOG_BUTTON_MAX_WIDTH, px(202.));
         assert_eq!(SETTINGS_CARD_MIN_HEIGHT, px(68.));
+        assert_eq!(PAGE_HEADER_MAX_WIDTH, px(820.));
+        assert_eq!(EMPTY_STATE_ICON_SIZE, px(64.));
+        assert_eq!(EMPTY_STATE_GLYPH_SIZE, px(24.));
+        assert_eq!(EMPTY_STATE_MAX_WIDTH, px(320.));
     }
 }

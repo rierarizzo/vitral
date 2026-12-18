@@ -16,6 +16,10 @@ its visual and behavioral design for Windows:
   reader and contrast guidance.
 - [Fluent 2 Layout][fluent-layout] and [Windows content
   spacing][windows-spacing].
+- [WinUI layout panels][winui-panels], [responsive layouts][winui-layouts],
+  [app silhouettes][winui-silhouettes] and [screen sizes and
+  breakpoints][winui-breakpoints]: the basis for `StackPanel`, `SizeClass` and
+  the page patterns.
 
 [winui-gallery]: https://github.com/microsoft/WinUI-Gallery
 [fluent-design]: https://fluent2.microsoft.design/
@@ -25,3 +29,7 @@ its visual and behavioral design for Windows:
 [windows-accessibility]: https://learn.microsoft.com/en-us/windows/apps/design/accessibility/
 [fluent-layout]: https://fluent2.microsoft.design/layout/
 [windows-spacing]: https://learn.microsoft.com/en-us/windows/apps/design/basics/content-basics
+[winui-panels]: https://learn.microsoft.com/en-us/windows/apps/design/layout/layout-panels
+[winui-layouts]: https://learn.microsoft.com/en-us/windows/apps/design/layout/layouts-with-xaml
+[winui-silhouettes]: https://learn.microsoft.com/en-us/windows/apps/design/basics/app-silhouette
+[winui-breakpoints]: https://learn.microsoft.com/en-us/windows/apps/design/layout/screen-sizes-and-breakpoints-for-responsive-design

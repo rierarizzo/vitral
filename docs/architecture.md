@@ -1,34 +1,45 @@
 # Architecture and contribution rules
 
-Vitral is a small GPUI component library, not a runtime or a WinUI port. Apps
-compose screens with GPUI's flex layout. Only `gpui` and `gpui_platform` (plus
-`raw-window-handle` for platform interop) are dependencies; do not add another
-dependency for layout, styling or state.
+Vitral is a small Windows-first design system for GPUI, not a runtime or a
+WinUI port. Apps compose screens with Vitral's patterns and layout primitives;
+raw GPUI layout is an escape hatch inside `crates/ui` or an app's `custom/`
+module. Only `gpui` and `gpui_platform` (plus `raw-window-handle` for platform
+interop) are dependencies; do not add another dependency for layout, styling or
+state.
 
 ## Boundaries
 
 - `crates/ui/src/theme.rs`: semantic colors, fonts, the type scale and `ThemePreference`.
 - `crates/ui/src/window.rs`: `WindowConfig`, `window::open` and `WindowState` for window creation, theme preference and backdrop.
-- `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp.
+- `crates/ui/src/spacing.rs`: Fluent 2 spacing ramp and the `Space` enum used by app-facing layout APIs.
+- `crates/ui/src/layout.rs`: `StackPanel`, `SizeClass` and `size_class` for app composition.
+- `crates/ui/src/patterns/`: screen-level compositions (`AppShell`, `Page`, `PageHeader`, `Section`, `SettingsGroup`, `EmptyState`).
 - `crates/ui/src/radius.rs`: Windows 11 corner radii.
 - `crates/ui/src/metrics.rs`: WinUI 3 control and component metrics.
 - `crates/ui/src/motion.rs`: timings, easing and internal transition helper.
 - `crates/ui/src/scroll.rs`: smooth scrolling configuration and spring.
 - `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
 - `crates/ui/src/components/`: public styled controls.
-- `apps/`: screen-specific composition and sample data only.
+- `apps/template`: canonical Vitral app; the reference for agents and new apps.
+- `apps/`: screen-specific composition and sample data only; `gallery`,
+  `greenchat` and `photos` are control showcases, not templates.
 
 ## Building UI
 
 Call `vitral_ui::init(cx)` once before opening a window and import
-`vitral_ui::prelude::*`. Use GPUI primitives (`div()`, `.flex()`, `.flex_col()`,
-`.gap()`, `.w_full()`) and Vitral components. Do not build a declarative grid,
-attached-property system or VisualStateManager equivalent.
+`vitral_ui::prelude::*`. Start from `apps/template`. Compose screens with
+Vitral's `patterns` (`AppShell`, `Page`, `PageHeader`, `Section`,
+`SettingsGroup`, `EmptyState`) and `layout` (`StackPanel`, `SizeClass`), using
+`Space` for stack gaps. Raw GPUI (`div()`, `px()`, colors) belongs in
+`crates/ui` or an app's `custom/` module, not in screen code; `gallery`,
+`greenchat` and `photos` show controls with custom code and are not templates.
+Do not build a declarative grid, attached-property system or
+VisualStateManager equivalent.
 
 - **Colors**: read semantic colors from `Theme::global(cx)` (or the `theme`
   copied during render). Never hard-code palette colors in apps.
-- **Spacing**: use `spacing::*` tokens for page, section, stack and outer
-  control spacing. Use `M` inside groups and between content areas, `L` between
+- **Spacing**: use `Space` (or `spacing::*` tokens inside `crates/ui`) for page,
+  section, stack and outer control spacing. Use `M` inside groups and between content areas, `L` between
   groups and between a surface edge and its text, and `XXL` for desktop page
   padding and section separation. Reserve `XXXL` for large layout margins and
   2/6/10 px for icon alignment and optical nudges. Keep a section title closer to
