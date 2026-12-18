@@ -67,14 +67,14 @@ pub mod prelude {
         AutoSuggestBox, Border, BrandMark, BreadcrumbBar, Button, ButtonSize, ButtonVariant, Card,
         CheckBox, ComboBox, ContentDialog, ContentDialogButton, ContextFlyout, CornerRadius,
         DropDownButton, Expander, Flyout, FlyoutPlacementMode, FontIcon, GridView, GridViewItem,
-        HyperlinkButton, IconButton, IconToggleButton, InfoBadge, InfoBadgeVariant, InfoBar,
-        InfoBarSeverity, ItemsRepeater, ItemsStretch, ListView, ListViewItem,
-        ListViewSelectionMode, MenuFlyout, MenuFlyoutItem, MenuFlyoutSeparator, NavigationView,
-        NavigationViewItem, PaneDisplayMode, PaneTogglePlacement, PersonPicture, PipsPager,
-        ProgressBar, ProgressRing, RadioButton, ScrollViewer, SelectionIndicatorAnimation,
-        SelectorBar, SelectorBarAppearance, SelectorBarItem, SettingsCard, Slider,
-        SliderAppearance, SpinButton, Surface, TextBlock, TextBox, TextColor, TextVariant,
-        TitleBar, ToggleButton, ToggleSwitch, Tooltip, UniformGridLayout,
+        HyperlinkButton, IconButton, IconToggleButton, IconToggleButtonAppearance, InfoBadge,
+        InfoBadgeVariant, InfoBar, InfoBarSeverity, ItemsRepeater, ItemsStretch, ListView,
+        ListViewItem, ListViewSelectionMode, MenuFlyout, MenuFlyoutItem, MenuFlyoutSeparator,
+        NavigationView, NavigationViewItem, PaneDisplayMode, PaneTogglePlacement, PersonPicture,
+        PipsPager, ProgressBar, ProgressRing, RadioButton, ScrollViewer,
+        SelectionIndicatorAnimation, SelectorBar, SelectorBarAppearance, SelectorBarItem,
+        SettingsCard, Slider, SliderAppearance, SpinButton, Surface, TextBlock, TextBox, TextColor,
+        TextVariant, TitleBar, ToggleButton, ToggleSwitch, Tooltip, UniformGridLayout,
     };
     pub use crate::layout::{self, SizeClass, StackPanel, size_class};
     pub use crate::metrics;

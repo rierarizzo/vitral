@@ -55,6 +55,9 @@ builders. Names keep WinUI's meaning (`checked` for `IsChecked`, `on` for `IsOn`
 CheckBox::new("thumbnails", "Show thumbnails").checked(self.thumbnails)
 ToggleButton::new("bold", "Bold").checked(self.bold)
 IconToggleButton::new("play", "\u{E768}", "Play").checked(self.playing)
+IconToggleButton::new("favorite", "\u{E734}", "Favorite")
+    .appearance(IconToggleButtonAppearance::Ghost)
+    .checked(self.favorite)
 ToggleSwitch::new("animations").on(self.animations).label("Animations")
 ```
 
@@ -100,6 +103,8 @@ When a control has no visible label, set its accessible name separately instead
 of drawing one: `ToggleSwitch::new("sound").accessibility_label("Turn sound on or off")`.
 `IconToggleButton` takes its required accessible label as the third `new`
 argument and reports the next checked state through `on_change(bool, ...)`.
+Use `.appearance(IconToggleButtonAppearance::Ghost)` when checked should color
+only the glyph with the accent instead of filling the button.
 `Slider` color overrides and `step()` are optional; the Vitral theme and 0.01
 step are the defaults. Use `.appearance(SliderAppearance::Media)` for a slim
 playback or volume bar whose thumb appears on hover, focus or drag while the

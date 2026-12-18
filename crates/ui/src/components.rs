@@ -57,7 +57,7 @@ pub use font_icon::FontIcon;
 pub use grid_view::{GridView, GridViewItem};
 pub use hyperlink_button::HyperlinkButton;
 pub use icon_button::IconButton;
-pub use icon_toggle_button::IconToggleButton;
+pub use icon_toggle_button::{IconToggleButton, IconToggleButtonAppearance};
 pub use info_badge::{InfoBadge, InfoBadgeVariant};
 pub use info_bar::{InfoBar, InfoBarSeverity};
 pub use items_repeater::{ItemsRepeater, ItemsStretch, UniformGridLayout};

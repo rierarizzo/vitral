@@ -1165,6 +1165,7 @@ impl Gallery {
     fn navigation_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let open = self.demo_nav_open;
         let selected = self.demo_nav_selected;
+        let actions = self.demo_nav_actions;
         let mode = self.demo_nav_mode;
         let placement = self.demo_nav_placement;
         let animation = self.demo_nav_animation;
@@ -1200,6 +1201,16 @@ impl Gallery {
                 }));
             if index == 0 {
                 item = item.badge("3");
+            }
+            if index == 1 {
+                item = item.trailing_action(
+                    IconButton::new("demo-nav-add", "\u{E710}", "Añadir a Documentos")
+                        .tooltip("Añadir")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.demo_nav_actions += 1;
+                            cx.notify();
+                        })),
+                );
             }
             nav = nav.item(item);
         }
@@ -1246,6 +1257,11 @@ impl Gallery {
             .child(
                 TextBlock::new("El contenido de la sección elegida aparece aquí.")
                     .variant(TextVariant::Body)
+                    .color(TextColor::Muted),
+            )
+            .child(
+                TextBlock::new(format!("Acciones de la fila: {actions}"))
+                    .variant(TextVariant::Caption)
                     .color(TextColor::Muted),
             );
         let mut preview = div()
@@ -1494,7 +1510,9 @@ impl Gallery {
 
     fn icon_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let checked = self.icon_toggle;
+        let favorite = self.icon_toggle_ghost;
         let gallery = cx.entity();
+        let ghost_gallery = cx.entity();
         let buttons = div()
             .flex()
             .flex_wrap()
@@ -1532,6 +1550,18 @@ impl Gallery {
                     .on_change(move |next, _, cx| {
                         gallery.update(cx, |this, cx| {
                             this.icon_toggle = next;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                IconToggleButton::new("icon-toggle-ghost", "\u{E734}", "Favorito")
+                    .appearance(IconToggleButtonAppearance::Ghost)
+                    .checked(favorite)
+                    .tooltip("Favorito")
+                    .on_change(move |next, _, cx| {
+                        ghost_gallery.update(cx, |this, cx| {
+                            this.icon_toggle_ghost = next;
                             cx.notify();
                         });
                     }),

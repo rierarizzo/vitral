@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `IconToggleButtonAppearance` and `IconToggleButton::appearance(...)`:
+  `Ghost` keeps the background transparent and colors only the checked glyph
+  with the accent; `Filled` remains the default.
+- `NavigationViewItem::trailing_action(IconButton)` adds an independent icon
+  action to expanded rows and `Top` mode, hidden while the pane is collapsed.
+
 ## [0.1.0-alpha.16] - 2026-12-18
 
 ### Added

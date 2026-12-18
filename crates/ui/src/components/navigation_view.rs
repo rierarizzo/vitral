@@ -21,6 +21,7 @@ use crate::components::selection_indicator::{
     SelectionIndicatorAnimation,
 };
 use crate::components::selector_bar::measured_width;
+use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
@@ -971,6 +972,25 @@ mod tests {
     }
 
     #[test]
+    fn trailing_action_is_optional() {
+        let item = NavigationViewItem::new("playlist", "Playlist");
+        assert!(item.trailing_action.is_none());
+        let item = item.trailing_action(IconButton::new("add", "+", "Add"));
+        assert!(item.trailing_action.is_some());
+    }
+
+    #[test]
+    fn trailing_action_is_hidden_in_the_collapsed_rail() {
+        assert!(!trailing_action_visible(0.));
+        assert!(!trailing_action_visible(0.5));
+        assert!(trailing_action_visible(1.));
+        assert_eq!(
+            trailing_action_extent(),
+            metrics::CONTROL_HEIGHT + spacing::XS
+        );
+    }
+
+    #[test]
     fn selection_values_follow_the_selected_row() {
         let at = Instant::now();
         let m = motion::Motion {
@@ -1052,6 +1072,7 @@ pub struct NavigationViewItem {
     disabled: bool,
     kind: ItemKind,
     on_click: Option<NavigationClickHandler>,
+    trailing_action: Option<IconButton>,
     progress: f32,
     compact_width: Pixels,
     indicator_animation: SelectionIndicatorAnimation,
@@ -1072,6 +1093,7 @@ impl NavigationViewItem {
             disabled: false,
             kind: ItemKind::Item,
             on_click: None,
+            trailing_action: None,
             progress: 1.,
             compact_width: px(48.),
             indicator_animation: SelectionIndicatorAnimation::Fade,
@@ -1127,6 +1149,14 @@ impl NavigationViewItem {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    /// Adds an independent icon action at the trailing edge of the expanded item.
+    /// The action is hidden in the collapsed rail and tab order; a disabled item
+    /// disables its action too.
+    pub fn trailing_action(mut self, action: IconButton) -> Self {
+        self.trailing_action = Some(action);
         self
     }
 
@@ -1189,11 +1219,19 @@ impl NavigationViewItem {
                 .child(div().w(px(1.)).h_full().bg(theme.line))
                 .into_any_element();
         }
+        let disabled = self.disabled;
         let label = self.label.clone();
         let hover = theme.wash;
         let on_click = self.on_click;
-        let clickable = on_click.is_some() && !self.disabled;
-        let text = if self.disabled {
+        let trailing_action = self.trailing_action.map(|action| {
+            if disabled {
+                action.disabled(true)
+            } else {
+                action
+            }
+        });
+        let clickable = on_click.is_some() && !disabled;
+        let text = if disabled {
             theme.text_disabled
         } else {
             theme::blend(theme.text_muted, theme.text, selection)
@@ -1201,20 +1239,20 @@ impl NavigationViewItem {
         let mut item = ButtonBase::new(self.id)
             .accessibility_label(label.clone())
             .aria_selected(self.selected)
-            .disabled(self.disabled)
+            .disabled(disabled)
             .focusable(clickable)
             .when_some(self.focus_handle.clone(), |item, handle| {
                 item.focus_handle(handle)
             })
             .tab_stop(clickable && self.tab_stop)
             .relative()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .justify_center()
             .gap(spacing::S)
             .h_full()
-            .w(px(width))
             .px(spacing::M)
             .text_body()
             .text_color(text)
@@ -1222,19 +1260,6 @@ impl NavigationViewItem {
                 FontWeight::MEDIUM
             } else {
                 FontWeight::NORMAL
-            })
-            .when(fade_indicator && selection > 0.001, |item| {
-                item.child(
-                    div()
-                        .absolute()
-                        .left(px(0.))
-                        .right(px(0.))
-                        .bottom(px(0.))
-                        .h(px(INDICATOR_THICKNESS))
-                        .rounded(radius::PILL)
-                        .bg(theme.accent)
-                        .opacity(selection),
-                )
             })
             .when(clickable, |item| {
                 item.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
@@ -1259,7 +1284,34 @@ impl NavigationViewItem {
         if let Some(handler) = on_click {
             item = item.on_click(move |event, window, cx| handler(event, window, cx));
         }
-        item.into_any_element()
+
+        let has_action = trailing_action.is_some();
+        let mut row = div()
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .h_full()
+            .w(px(width))
+            .when(has_action, |row| row.pr(spacing::XS))
+            .child(item);
+        if let Some(action) = trailing_action {
+            row = row.child(action);
+        }
+        if fade_indicator && selection > 0.001 {
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .right(px(0.))
+                    .bottom(px(0.))
+                    .h(px(INDICATOR_THICKNESS))
+                    .rounded(radius::PILL)
+                    .bg(theme.accent)
+                    .opacity(selection),
+            );
+        }
+        row.into_any_element()
     }
 }
 
@@ -1318,6 +1370,16 @@ impl RenderOnce for NavigationViewItem {
         let hover = theme.wash;
         let on_click = self.on_click;
         let clickable = on_click.is_some() && !self.disabled;
+        let action = self
+            .trailing_action
+            .filter(|_| trailing_action_visible(f))
+            .map(|action| {
+                if self.disabled {
+                    action.disabled(true)
+                } else {
+                    action
+                }
+            });
         let text = if self.disabled {
             theme.text_disabled
         } else {
@@ -1356,17 +1418,16 @@ impl RenderOnce for NavigationViewItem {
             })
             .tab_stop(clickable && self.tab_stop)
             .relative()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .justify_start()
-            .w_full()
-            .h(px(40.))
+            .h_full()
             .pl(px(item_pl))
             .pr(spacing::S)
             .gap(spacing::M_NUDGE)
             .rounded(radius::CONTROL)
-            .bg(selected_bg)
             .text_body()
             .text_color(text)
             .font_weight(if selection >= 0.5 {
@@ -1374,47 +1435,11 @@ impl RenderOnce for NavigationViewItem {
             } else {
                 FontWeight::NORMAL
             })
-            .when(
-                selection > 0.001 && self.indicator_animation == SelectionIndicatorAnimation::Fade,
-                |item| {
-                    item.child(
-                        div()
-                            .absolute()
-                            .left(px(0.))
-                            .top_0()
-                            .bottom_0()
-                            .w(px(INDICATOR_THICKNESS))
-                            .flex()
-                            .items_center()
-                            .opacity(selection)
-                            .child(
-                                div()
-                                    .w(px(INDICATOR_THICKNESS))
-                                    .h(px(INDICATOR_LENGTH))
-                                    .rounded(px(INDICATOR_RADIUS))
-                                    .bg(theme.accent),
-                            ),
-                    )
-                },
-            )
             .when(clickable, |item| {
                 item.focus_visible(move |style| style.shadow(vec![theme::focus_ring(&theme)]))
                     .cursor_pointer()
                     .hover(move |item| item.bg(hover).text_color(theme.text))
             });
-
-        if let Some((top, length)) = self.slide_indicator {
-            item = item.child(
-                div()
-                    .absolute()
-                    .left(px(0.))
-                    .top(px(top))
-                    .w(px(INDICATOR_THICKNESS))
-                    .h(px(length))
-                    .rounded(px(INDICATOR_RADIUS))
-                    .bg(theme.accent),
-            );
-        }
         item = item.child(icon);
         if f > 0.001 {
             item = item.child(
@@ -1434,12 +1459,57 @@ impl RenderOnce for NavigationViewItem {
                 div().absolute().right(px(-2.)).top(px(-2.)).child(pill)
             });
         }
-
         if let Some(handler) = on_click {
             item = item.on_click(move |event, window, cx| handler(event, window, cx));
         }
 
-        item.into_any_element()
+        let mut row = div()
+            .relative()
+            .flex_none()
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(40.))
+            .rounded(radius::CONTROL)
+            .bg(selected_bg)
+            .when(action.is_some(), |row| row.pr(spacing::XS))
+            .child(item);
+        if let Some(action) = action {
+            row = row.child(action);
+        }
+        if selection > 0.001 && self.indicator_animation == SelectionIndicatorAnimation::Fade {
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top_0()
+                    .bottom_0()
+                    .w(px(INDICATOR_THICKNESS))
+                    .flex()
+                    .items_center()
+                    .opacity(selection)
+                    .child(
+                        div()
+                            .w(px(INDICATOR_THICKNESS))
+                            .h(px(INDICATOR_LENGTH))
+                            .rounded(px(INDICATOR_RADIUS))
+                            .bg(theme.accent),
+                    ),
+            );
+        }
+        if let Some((top, length)) = self.slide_indicator {
+            row = row.child(
+                div()
+                    .absolute()
+                    .left(px(0.))
+                    .top(px(top))
+                    .w(px(INDICATOR_THICKNESS))
+                    .h(px(length))
+                    .rounded(px(INDICATOR_RADIUS))
+                    .bg(theme.accent),
+            );
+        }
+        row.into_any_element()
     }
 }
 
@@ -1460,5 +1530,18 @@ fn top_item_width(window: &Window, item: &NavigationViewItem) -> f32 {
     ));
     let icon = if item.icon.is_some() { ICON } else { 0. };
     let badge = if item.badge.is_some() { BADGE } else { 0. };
-    (PADDING * 2. + icon + text + badge).ceil()
+    let action = if item.trailing_action.is_some() {
+        trailing_action_extent().as_f32()
+    } else {
+        0.
+    };
+    (PADDING * 2. + icon + text + badge + action).ceil()
+}
+
+fn trailing_action_extent() -> Pixels {
+    metrics::CONTROL_HEIGHT + spacing::XS
+}
+
+fn trailing_action_visible(progress: f32) -> bool {
+    progress > 0.5
 }

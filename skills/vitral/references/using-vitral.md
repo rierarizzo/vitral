@@ -31,6 +31,9 @@ Check the live `crates/ui/src/components.rs`, `patterns.rs`, `layout.rs` and
 Use `IconToggleButton::new(id, glyph, label)` for icon-only checked states
 (play, mute, repeat, favorite): it requires the accessible label, takes
 controlled `.checked(bool)` and reports the next state through `.on_change(bool, ...)`.
+Use `.appearance(IconToggleButtonAppearance::Ghost)` to color only the checked
+glyph instead of filling the button. Navigation rows can add an independent
+`.trailing_action(IconButton)`; it is hidden while the pane is collapsed.
 Use `Slider::appearance(SliderAppearance::Media)` for playback/volume bars; the
 slim track hides its thumb at rest and reveals it on hover, focus or drag.
 

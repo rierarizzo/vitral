@@ -20,6 +20,16 @@ const PRESSED_SCALE: f32 = 0.96;
 /// What an icon toggle runs when its state changes.
 pub type IconToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
+/// How an [`IconToggleButton`] shows its checked state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IconToggleButtonAppearance {
+    /// Fills the button with the accent color and uses the on-accent glyph.
+    #[default]
+    Filled,
+    /// Leaves the button transparent and colors only the checked glyph accent.
+    Ghost,
+}
+
 /// A square toggle button with only an icon, 32 px by default. `label` is the
 /// accessible name read by screen readers.
 ///
@@ -35,6 +45,7 @@ pub struct IconToggleButton {
     glyph: SharedString,
     label: SharedString,
     checked: bool,
+    appearance: IconToggleButtonAppearance,
     disabled: bool,
     size: Length,
     tooltip: Option<SharedString>,
@@ -55,6 +66,7 @@ impl IconToggleButton {
             glyph: glyph.into(),
             label: label.into(),
             checked: false,
+            appearance: IconToggleButtonAppearance::default(),
             disabled: false,
             size: metrics::CONTROL_HEIGHT.into(),
             tooltip: None,
@@ -66,6 +78,12 @@ impl IconToggleButton {
     /// Sets the controlled checked state.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
+        self
+    }
+
+    /// Chooses the filled or ghost checked appearance.
+    pub fn appearance(mut self, appearance: IconToggleButtonAppearance) -> Self {
+        self.appearance = appearance;
         self
     }
 
@@ -109,13 +127,39 @@ pub(crate) struct IconTogglePalette {
 }
 
 impl IconTogglePalette {
-    pub(crate) fn new(theme: &Theme, checked: bool, disabled: bool) -> Self {
+    pub(crate) fn new(
+        theme: &Theme,
+        appearance: IconToggleButtonAppearance,
+        checked: bool,
+        disabled: bool,
+    ) -> Self {
+        let ghost = appearance == IconToggleButtonAppearance::Ghost;
         if disabled {
             return Self {
-                background: Some(theme.fill_disabled),
+                background: (!ghost).then_some(theme.fill_disabled),
                 text: theme.text_disabled,
-                hover_background: theme.fill_disabled,
-                pressed_background: theme.fill_disabled,
+                hover_background: if ghost {
+                    theme.wash
+                } else {
+                    theme.fill_disabled
+                },
+                pressed_background: if ghost {
+                    theme.wash_strong
+                } else {
+                    theme.fill_disabled
+                },
+            };
+        }
+        if ghost {
+            return Self {
+                background: None,
+                text: if checked {
+                    theme.accent
+                } else {
+                    theme.text_muted
+                },
+                hover_background: theme.wash,
+                pressed_background: theme.wash_strong,
             };
         }
         if checked {
@@ -144,6 +188,7 @@ impl RenderOnce for IconToggleButton {
             glyph,
             label,
             checked,
+            appearance,
             disabled,
             size,
             tooltip,
@@ -163,7 +208,7 @@ impl RenderOnce for IconToggleButton {
         let scale = 1. - (1. - PRESSED_SCALE) * amount;
         let press_events = press_state.clone();
         let press_keyboard = press_state;
-        let palette = IconTogglePalette::new(&theme, checked, disabled);
+        let palette = IconTogglePalette::new(&theme, appearance, checked, disabled);
         let icon = FontIcon::new(glyph)
             .size(px(16. * scale))
             .into_any_element();
@@ -258,20 +303,50 @@ mod tests {
     #[test]
     fn palette_uses_theme_tokens_for_rest_hover_pressed_checked_and_disabled() {
         let theme = Theme::light();
-        let unchecked = IconTogglePalette::new(&theme, false, false);
+        let filled = IconToggleButtonAppearance::Filled;
+        let unchecked = IconTogglePalette::new(&theme, filled, false, false);
         assert_eq!(unchecked.background, None);
         assert_eq!(unchecked.text, theme.text_muted);
         assert_eq!(unchecked.hover_background, theme.wash);
         assert_eq!(unchecked.pressed_background, theme.wash_strong);
 
-        let checked = IconTogglePalette::new(&theme, true, false);
+        let checked = IconTogglePalette::new(&theme, filled, true, false);
         assert_eq!(checked.background, Some(theme.accent));
         assert_eq!(checked.text, theme.on_accent);
         assert_eq!(checked.hover_background, theme.accent_hover);
         assert_eq!(checked.pressed_background, theme.accent_pressed);
 
-        let disabled = IconTogglePalette::new(&theme, true, true);
+        let disabled = IconTogglePalette::new(&theme, filled, true, true);
         assert_eq!(disabled.background, Some(theme.fill_disabled));
         assert_eq!(disabled.text, theme.text_disabled);
+    }
+
+    #[test]
+    fn ghost_palette_colors_only_the_checked_glyph() {
+        let theme = Theme::light();
+        let ghost = IconToggleButtonAppearance::Ghost;
+        let unchecked = IconTogglePalette::new(&theme, ghost, false, false);
+        assert_eq!(unchecked.background, None);
+        assert_eq!(unchecked.text, theme.text_muted);
+        assert_eq!(unchecked.hover_background, theme.wash);
+        assert_eq!(unchecked.pressed_background, theme.wash_strong);
+
+        let checked = IconTogglePalette::new(&theme, ghost, true, false);
+        assert_eq!(checked.background, None);
+        assert_eq!(checked.text, theme.accent);
+        assert_eq!(checked.hover_background, theme.wash);
+        assert_eq!(checked.pressed_background, theme.wash_strong);
+
+        let disabled = IconTogglePalette::new(&theme, ghost, true, true);
+        assert_eq!(disabled.background, None);
+        assert_eq!(disabled.text, theme.text_disabled);
+    }
+
+    #[test]
+    fn appearance_defaults_to_filled_and_builder_overrides_it() {
+        let button = IconToggleButton::new("mute", "\u{E74F}", "Mute");
+        assert_eq!(button.appearance, IconToggleButtonAppearance::Filled);
+        let button = button.appearance(IconToggleButtonAppearance::Ghost);
+        assert_eq!(button.appearance, IconToggleButtonAppearance::Ghost);
     }
 }

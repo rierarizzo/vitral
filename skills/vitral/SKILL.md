@@ -106,6 +106,11 @@ and reuse Vitral whenever an existing API fits.
   size is fixed by the component. Use `IconToggleButton` for icon-only on/off
   states with controlled `.checked(bool)` and `.on_change(bool, ...)`, `Button`
   variants for text actions and `Tooltip`/`.tooltip` for extra hints.
+  `IconToggleButton::appearance(IconToggleButtonAppearance::Ghost)` keeps the
+  background transparent and colors only the checked glyph accent.
+- `NavigationViewItem::trailing_action(IconButton)` adds an independent action
+  in the expanded row; it is hidden in the collapsed rail, keeps its own label
+  and focus stop, and does not select the row.
 - Controlled controls take state through builders and report changes through
   callbacks; call `cx.notify()` after updating app state. Entity-backed controls
   (`TextBox`, `ComboBox`, `DropDownButton`, `AutoSuggestBox`) are created with
