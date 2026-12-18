@@ -370,14 +370,16 @@ impl GreenChat {
     }
 
     fn start_chat(&mut self, contact: &Contact, cx: &mut Context<Self>) {
+        let previous = self.model.selected_chat.clone();
         let id = self
             .model
             .start_chat_with(contact, local_time::now_minutes());
         self.new_chat_dialog = false;
         self.set_search_text("", cx);
-        self.clear_composer(cx);
-        self.messages_scroll.scroll_to_bottom();
-        let _ = id;
+        if conversation_changed(previous.as_deref(), &id) {
+            self.clear_composer(cx);
+            self.messages_scroll.scroll_to_bottom();
+        }
         cx.notify();
     }
 
@@ -1438,6 +1440,10 @@ impl GreenChat {
         let _ = chat_id;
         conversation.into_any_element()
     }
+}
+
+fn conversation_changed(previous: Option<&str>, next: &str) -> bool {
+    previous != Some(next)
 }
 
 fn tracked_trigger(
@@ -3380,6 +3386,13 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starting_the_current_chat_keeps_the_draft() {
+        assert!(!conversation_changed(Some("sofia"), "sofia"));
+        assert!(conversation_changed(Some("sofia"), "tomas"));
+        assert!(conversation_changed(None, "tomas"));
+    }
 
     #[test]
     fn hiding_read_receipts_hides_the_read_state() {
