@@ -992,7 +992,7 @@ impl EntityInputHandler for TextBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let range = range.unwrap_or(self.selection.clone());
+        let range = resolve_input_range(range, self.marked.as_ref(), &self.selection);
         self.replace(range, text, window, cx);
     }
 
@@ -1004,7 +1004,7 @@ impl EntityInputHandler for TextBox {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let range = range.unwrap_or(self.selection.clone());
+        let range = resolve_input_range(range, self.marked.as_ref(), &self.selection);
         self.replace_and_mark(range, new_text, new_selected_range, window, cx);
     }
 
@@ -1311,6 +1311,16 @@ fn vertical_scroll_offset(
     scroll.max(px(0.)).min(max_scroll)
 }
 
+fn resolve_input_range(
+    range: Option<Range<usize>>,
+    marked: Option<&Range<usize>>,
+    selection: &Range<usize>,
+) -> Range<usize> {
+    range
+        .or_else(|| marked.cloned())
+        .unwrap_or_else(|| selection.clone())
+}
+
 fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
@@ -1410,6 +1420,18 @@ mod tests {
         assert_eq!(selection_after(3, 2, Some(1..2)), 4..5);
         assert_eq!(selection_after(3, 2, Some(1..9)), 4..5);
         assert_eq!(selection_after(3, 0, None), 3..3);
+    }
+
+    #[test]
+    fn ime_updates_replace_the_existing_composition_when_no_range_is_supplied() {
+        let selection = 4..4;
+        let marked = 3..4;
+        assert_eq!(
+            resolve_input_range(Some(1..2), Some(&marked), &selection),
+            1..2
+        );
+        assert_eq!(resolve_input_range(None, Some(&marked), &selection), 3..4);
+        assert_eq!(resolve_input_range(None, None, &selection), selection);
     }
 
     #[test]
