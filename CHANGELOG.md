@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.18] - 2026-12-18
+
+### Added
+
+- `theme::Elevation` and `theme::elevation_shadow` approximate WinUI's
+  `ThemeShadow` with a two-layer `BoxShadow`; tooltips use 16, flyouts, menus
+  and `ComboBox` drop-downs use 32, and `ContentDialog` uses 128. Cards and
+  content panels stay flat.
+
+### Changed
+
+- Mica and Mica Alt layering follows WinUI 3: the root stays transparent over
+  Mica, `AppShell` owns the content layer (`theme.layer`, rounded top-left and
+  top/left border with navigation), and `theme.mica_alt_layer` paints the Mica
+  Alt commanding layer.
+- Aligned `theme.layer` and `theme.card` with WinUI's `LayerFillColorDefault`
+  and `CardBackgroundFillColorDefault`, and replaced `Theme::backdrop_base` with
+  `Theme::mica_alt_layer` (pre-release API change).
+
 ## [0.1.0-alpha.17] - 2026-12-18
 
 ### Added
