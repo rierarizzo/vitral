@@ -15,7 +15,7 @@ use crate::primitives::{ButtonBase, Popup, PopupMotion};
 use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, Elevation, Theme, TypeScale};
 
 /// What a menu item runs when chosen.
 pub type MenuHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
@@ -134,7 +134,7 @@ pub(crate) fn menu_surface(
         .bg(theme.overlay)
         .border_1()
         .border_color(theme.line_strong)
-        .shadow(vec![theme::overlay_shadow(theme)])
+        .shadow(theme::elevation_shadow(theme, Elevation::Overlay))
         .text_body()
         .text_color(theme.text)
         .on_mouse_down(MouseButton::Left, |_, _, cx| {

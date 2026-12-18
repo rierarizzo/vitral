@@ -7,7 +7,7 @@ use gpui::{
 use crate::metrics;
 use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, Elevation, Theme, TypeScale};
 
 /// The shared tooltip surface, used by [`Tooltip`] and button tooltips.
 pub(crate) fn tooltip_bubble(text: SharedString, theme: &Theme) -> Div {
@@ -19,7 +19,7 @@ pub(crate) fn tooltip_bubble(text: SharedString, theme: &Theme) -> Div {
         .bg(theme.overlay)
         .border_1()
         .border_color(theme.line_strong)
-        .shadow(vec![theme::overlay_shadow(theme)])
+        .shadow(theme::elevation_shadow(theme, Elevation::Tooltip))
         .text_caption()
         .text_color(theme.text)
         .child(text)

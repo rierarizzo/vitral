@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::primitives::Popup;
 use crate::radius;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, Elevation, Theme, TypeScale};
 
 /// Where a flyout sits relative to its anchor point.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -163,7 +163,7 @@ impl RenderOnce for Flyout {
             .border_1()
             .border_color(theme.line_strong)
             .bg(theme.overlay)
-            .shadow(vec![theme::overlay_shadow(&theme)])
+            .shadow(theme::elevation_shadow(&theme, Elevation::Overlay))
             .text_color(theme.text)
             .text_body()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());

@@ -14,7 +14,7 @@ use crate::metrics;
 use crate::motion;
 use crate::radius;
 use crate::spacing;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, Elevation, Theme, TypeScale};
 
 /// Which button a dialog treats as its default action.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -339,7 +339,7 @@ impl RenderOnce for ContentDialog {
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
-            .shadow(vec![theme::overlay_shadow(&theme)])
+            .shadow(theme::elevation_shadow(&theme, Elevation::Dialog))
             .opacity(presence)
             .relative()
             .top(px((1. - presence) * 8.))

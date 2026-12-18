@@ -57,6 +57,11 @@ Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
 menus, and Escape closes overlays.
 
+Floating surfaces use two-layer `BoxShadow` approximations of WinUI's
+`ThemeShadow` via `theme::elevation_shadow`: tooltips at 16, flyouts, menus and
+`ComboBox` drop-downs at 32, and `ContentDialog` at 128. Cards and content
+panels stay flat.
+
 ## Layout and patterns
 
 `vitral_ui::layout` provides app-facing layout primitives; `vitral_ui::patterns`

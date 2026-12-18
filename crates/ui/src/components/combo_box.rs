@@ -19,7 +19,7 @@ use crate::primitives::{ButtonBase, Popup};
 use crate::radius;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, Elevation, Theme, TypeScale};
 
 /// What a [`ComboBox`] runs when an item is chosen.
 pub type ComboSelectHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 'static>;
@@ -378,7 +378,7 @@ impl ComboBox {
             .bg(theme.overlay)
             .border_1()
             .border_color(theme.line_strong)
-            .shadow(vec![theme::overlay_shadow(&theme)])
+            .shadow(theme::elevation_shadow(&theme, Elevation::Overlay))
             .text_body()
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

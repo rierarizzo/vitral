@@ -94,6 +94,11 @@ styled elements:
 `Card` adds a title/description area and top shine. `Border` is the general
 surface panel; its default is flex column, `M` gap, `L` padding.
 
+Elevation follows WinUI's floating depths with a two-layer shadow:
+`Elevation::Tooltip` (16) for tooltips, `Elevation::Overlay` (32) for flyouts,
+menus and ComboBox drop-downs, and `Elevation::Dialog` (128) for `ContentDialog`.
+Cards, borders and content panels stay flat with fill and stroke only.
+
 ## Motion
 
 - Motion timings live in `MotionConfig`; curves are fixed Fluent tokens.

@@ -412,24 +412,46 @@ pub fn refraction(theme: &Theme) -> Rgba {
     }
 }
 
-/// Elevation for floating surfaces; ordinary cards stay flat.
-pub fn overlay_shadow(theme: &Theme) -> BoxShadow {
-    BoxShadow {
+/// WinUI elevation level for floating surfaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Elevation {
+    /// Tooltips and the NavigationView overlay pane (16 px in WinUI).
+    Tooltip,
+    /// Flyouts, menus and ComboBox drop-downs (32 px in WinUI).
+    Overlay,
+    /// Modal dialogs (128 px in WinUI).
+    Dialog,
+}
+
+/// Two-layer shadow approximation of WinUI's `ThemeShadow` at `elevation`.
+/// GPUI has no Z-depth or shadow receivers, so cards and content stay flat.
+pub fn elevation_shadow(theme: &Theme, elevation: Elevation) -> Vec<BoxShadow> {
+    let (offset_y, blur, ambient_blur, key_alpha, ambient_alpha) = match elevation {
+        Elevation::Tooltip => (2., 8., 12., 0.10, 0.06),
+        Elevation::Overlay => (8., 24., 32., 0.16, 0.10),
+        Elevation::Dialog => (16., 48., 64., 0.20, 0.12),
+    };
+    let dark_boost = match theme.mode {
+        ThemeMode::Light => 1.,
+        ThemeMode::Dark => 2.,
+    };
+    let layer = |offset_y: Pixels, blur_radius: Pixels, alpha: f32| BoxShadow {
         color: Rgba {
             r: 0.,
             g: 0.,
             b: 0.,
-            a: match theme.mode {
-                ThemeMode::Light => 0.16,
-                ThemeMode::Dark => 0.32,
-            },
+            a: alpha * dark_boost,
         }
         .into(),
-        offset: point(px(0.), px(8.)),
-        blur_radius: px(24.),
+        offset: point(px(0.), offset_y),
+        blur_radius,
         spread_radius: px(0.),
         inset: false,
-    }
+    };
+    vec![
+        layer(px(0.), px(ambient_blur), ambient_alpha),
+        layer(px(offset_y), px(blur), key_alpha),
+    ]
 }
 
 /// The UI font Windows uses: Segoe UI Variable Text on Windows 11. DirectWrite
@@ -699,6 +721,29 @@ mod tests {
             assert!(theme.mica_alt_layer.a > 0.0);
             assert!(theme.mica_alt_layer.a < 1.0);
         }
+    }
+
+    #[test]
+    fn elevation_shadows_grow_with_depth() {
+        let light = Theme::light();
+        let tooltip = elevation_shadow(&light, Elevation::Tooltip);
+        let overlay = elevation_shadow(&light, Elevation::Overlay);
+        let dialog = elevation_shadow(&light, Elevation::Dialog);
+
+        for shadows in [&tooltip, &overlay, &dialog] {
+            assert_eq!(shadows.len(), 2);
+            assert!(shadows.iter().all(|shadow| !shadow.inset));
+            assert!(shadows.iter().all(|shadow| shadow.color.a > 0.));
+        }
+        let key = |shadows: &[BoxShadow]| shadows[1].clone();
+        assert!(key(&tooltip).offset.y.as_f32() < key(&overlay).offset.y.as_f32());
+        assert!(key(&overlay).offset.y.as_f32() < key(&dialog).offset.y.as_f32());
+        assert!(key(&tooltip).blur_radius.as_f32() < key(&overlay).blur_radius.as_f32());
+        assert!(key(&overlay).blur_radius.as_f32() < key(&dialog).blur_radius.as_f32());
+
+        let dark = Theme::dark();
+        let dark_key = elevation_shadow(&dark, Elevation::Overlay)[1].color.a;
+        assert!(dark_key > key(&overlay).color.a);
     }
 
     #[test]
