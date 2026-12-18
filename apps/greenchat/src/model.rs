@@ -616,6 +616,7 @@ impl AppModel {
         _message_id: u64,
         is_photo: bool,
         now: i64,
+        chat_visible: bool,
     ) {
         let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) else {
             return;
@@ -652,7 +653,7 @@ impl AppModel {
             reaction_emoji: None,
             reaction_count: 0,
         });
-        if self.selected_chat.as_deref() != Some(chat_id) {
+        if !chat_visible {
             chat.unread_count += 1;
         }
     }
@@ -849,7 +850,7 @@ mod tests {
             model.chat(&target).unwrap().header_subtitle(),
             "escribiendo…"
         );
-        model.complete_follow_up(&target, message_id, false, now());
+        model.complete_follow_up(&target, message_id, false, now(), true);
         assert!(!model.chat(&target).unwrap().is_typing);
         assert_eq!(
             model.chat(&target).unwrap().last_message().unwrap().status,
@@ -871,13 +872,17 @@ mod tests {
         let last = model.chat(&lanzamiento).unwrap().last_message().unwrap();
         assert_eq!(last.image_path.as_deref(), Some("Samples/moodboard.png"));
         let mateo = chat_id(&model, "Mateo Rivas").to_string();
-        model.complete_follow_up(&lanzamiento, last.id, true, now());
+        model.complete_follow_up(&lanzamiento, last.id, true, now(), true);
         // The selected chat does not gain unread; another one would.
         assert_eq!(model.chat(&lanzamiento).unwrap().unread_count, 0);
         model.select_chat(&mateo);
         let (_, msg_id) = model.send_message("Hola", now()).unwrap();
         model.select_chat(&lanzamiento);
-        model.complete_follow_up(&mateo, msg_id, false, now());
+        model.complete_follow_up(&mateo, msg_id, false, now(), false);
+        assert_eq!(model.chat(&mateo).unwrap().unread_count, 1);
+        model.select_chat(&mateo);
+        let (_, hidden_msg) = model.send_message("Hola", now()).unwrap();
+        model.complete_follow_up(&mateo, hidden_msg, false, now(), false);
         assert_eq!(model.chat(&mateo).unwrap().unread_count, 1);
     }
 
@@ -910,7 +915,7 @@ mod tests {
         for message in model.chat(&target).unwrap().messages.iter().rev().take(2) {
             assert_eq!(message.status, MessageStatus::Delivered);
         }
-        model.complete_follow_up(&target, second, false, now());
+        model.complete_follow_up(&target, second, false, now(), true);
         for message in model.chat(&target).unwrap().messages.iter().rev().take(2) {
             assert_eq!(message.status, MessageStatus::Read);
         }

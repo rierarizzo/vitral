@@ -469,11 +469,14 @@ impl GreenChat {
             let _ = this.update(cx, |this, cx| {
                 if this.reply_tokens.get(&chat_id).copied() == Some(token) {
                     this.reply_tokens.remove(&chat_id);
+                    let chat_visible = this.page == Page::Chats
+                        && this.model.selected_chat.as_deref() == Some(chat_id.as_str());
                     this.model.complete_follow_up(
                         &chat_id,
                         message_id,
                         is_photo,
                         local_time::now_minutes(),
+                        chat_visible,
                     );
                     if this.model.selected_chat.as_deref() == Some(&chat_id) {
                         this.messages_scroll.scroll_to_bottom();
