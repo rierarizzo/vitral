@@ -606,9 +606,7 @@ fn fit_scale_for(viewport_w: f32, viewport_h: f32, width: f32, height: f32) -> f
     if viewport_w <= 1. || viewport_h <= 1. || width <= 0. || height <= 0. {
         return 1.0;
     }
-    (viewport_w / width)
-        .min(viewport_h / height)
-        .clamp(MIN_SCALE, MAX_SCALE)
+    (viewport_w / width).min(viewport_h / height).min(MAX_SCALE)
 }
 
 fn load_photo(path: &Path, cx: &App) -> Result<Photo, String> {
@@ -721,6 +719,22 @@ mod tests {
         assert!((square - 0.712).abs() < 0.0001);
         assert_eq!(fit_scale_for(0., 0., 1000., 1000.), 1.0);
         assert_eq!(fit_scale_for(100000., 100000., 10., 10.), MAX_SCALE);
+        let wide = fit_scale_for(1200., 712., 20000., 10000.);
+        assert!((wide - 0.06).abs() < 0.0001);
+        assert_eq!(
+            wide,
+            displayed_image_bounds(
+                Bounds::new(point(px(0.), px(0.)), size(px(1200.), px(712.))),
+                20000.,
+                10000.,
+                true,
+                1.0,
+                point(px(0.), px(0.)),
+            )
+            .size
+            .width
+                / px(20000.)
+        );
     }
 
     #[test]
