@@ -4835,6 +4835,7 @@ version = "0.1.0-alpha.12"
 dependencies = [
  "gpui",
  "raw-window-handle",
+ "unicode-segmentation",
 ]
 
 [[package]]

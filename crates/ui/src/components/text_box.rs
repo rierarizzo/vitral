@@ -10,6 +10,8 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use unicode_segmentation::UnicodeSegmentation;
+
 use gpui::{
     App, Bounds, ClipboardItem, Context, ElementInputHandler, EntityInputHandler, FocusHandle,
     Font, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -1330,7 +1332,7 @@ fn byte_for_utf16(text: &str, utf16: usize) -> usize {
 
 fn prev_boundary(text: &str, utf16: usize) -> usize {
     let byte = byte_for_utf16(text, utf16);
-    match text[..byte].char_indices().next_back() {
+    match text[..byte].grapheme_indices(true).next_back() {
         Some((start, _)) => utf16_len(&text[..start]),
         None => 0,
     }
@@ -1338,8 +1340,8 @@ fn prev_boundary(text: &str, utf16: usize) -> usize {
 
 fn next_boundary(text: &str, utf16: usize) -> usize {
     let byte = byte_for_utf16(text, utf16);
-    match text[byte..].chars().next() {
-        Some(ch) => utf16 + ch.len_utf16(),
+    match text[byte..].graphemes(true).next() {
+        Some(grapheme) => utf16 + grapheme.encode_utf16().count(),
         None => utf16_len(text),
     }
 }
@@ -1404,6 +1406,19 @@ mod tests {
         assert_eq!(prev_boundary(text, 5), 4);
         assert_eq!(next_boundary(text, 0), 1);
         assert_eq!(next_boundary(text, 1), 2);
+    }
+
+    #[test]
+    fn grapheme_boundaries_keep_emoji_and_combining_marks_whole() {
+        let heart = "❤️a";
+        assert_eq!(next_boundary(heart, 0), 2);
+        assert_eq!(prev_boundary(heart, 2), 0);
+        let accented = "e\u{301}x";
+        assert_eq!(next_boundary(accented, 0), 2);
+        assert_eq!(prev_boundary(accented, 2), 0);
+        let family = "👨‍👩‍👧";
+        assert_eq!(next_boundary(family, 0), 8);
+        assert_eq!(prev_boundary(family, 8), 0);
     }
 
     #[test]
