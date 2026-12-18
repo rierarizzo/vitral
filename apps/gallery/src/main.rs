@@ -1504,6 +1504,7 @@ impl Gallery {
             .items(emojis.iter().map(|emoji| {
                 GridViewItem::new()
                     .size(px(50.))
+                    .accessibility_label(format!("Emoji {emoji}"))
                     .child(div().text_size(px(24.)).child(*emoji))
             }))
             .on_select(move |index, _, cx| {

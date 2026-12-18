@@ -4,14 +4,16 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, Role,
-    ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window, div, prelude::*,
+    AnyElement, App, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ParentElement,
+    RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window,
+    div, prelude::*,
 };
 
 use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
+use crate::roving;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
@@ -33,6 +35,8 @@ struct ListScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
     selections: Vec<motion::Transition>,
+    focus_handles: Vec<FocusHandle>,
+    active: Option<usize>,
 }
 
 /// One row of a [`ListView`].
@@ -42,6 +46,7 @@ pub struct ListViewItem {
     subtitle: Option<SharedString>,
     content: Option<AnyElement>,
     trailing: Option<AnyElement>,
+    accessibility_label: Option<SharedString>,
     disabled: bool,
 }
 
@@ -59,6 +64,7 @@ impl ListViewItem {
             subtitle: None,
             content: None,
             trailing: None,
+            accessibility_label: None,
             disabled: false,
         }
     }
@@ -86,6 +92,12 @@ impl ListViewItem {
 
     pub fn trailing(mut self, trailing: impl IntoElement) -> Self {
         self.trailing = Some(trailing.into_any_element());
+        self
+    }
+
+    /// Accessible label for rows whose content has no title text.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 
@@ -187,6 +199,8 @@ impl RenderOnce for ListView {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
             selections: Vec::new(),
+            focus_handles: Vec::new(),
+            active: None,
         });
         let handle = state.read(cx).handle.clone();
         let wheel_state = state.clone();
@@ -196,6 +210,22 @@ impl RenderOnce for ListView {
             smooth.advance(handle, window, cx);
         });
         let item_count = items.len();
+        let focusable: Vec<bool> = items
+            .iter()
+            .map(|item| {
+                !item.disabled
+                    && (selection_mode == ListViewSelectionMode::Single || on_item_click.is_some())
+            })
+            .collect();
+        state.update(cx, |state, cx| {
+            while state.focus_handles.len() < item_count {
+                state.focus_handles.push(cx.focus_handle());
+            }
+            state.focus_handles.truncate(item_count);
+            state.active = roving::current(selected, state.active, &focusable);
+        });
+        let focus_handles = state.read(cx).focus_handles.clone();
+        let current = state.read(cx).active;
         let m = motion::Motion::from_app(cx);
         let now = Instant::now();
         let (selection_values, selection_animating) = state.update(cx, |state, _| {
@@ -227,6 +257,10 @@ impl RenderOnce for ListView {
         });
         motion::request_frame(window, selection_animating);
 
+        let key_state = state.clone();
+        let key_enabled = focusable;
+        let key_selected = selected;
+        let key_on_select = on_select.clone();
         let mut list = div()
             .id(id.clone())
             .role(Role::List)
@@ -246,7 +280,33 @@ impl RenderOnce for ListView {
                 if moved {
                     cx.notify(view_id);
                 }
-            });
+            })
+            .on_key_down(
+                move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                    let next = {
+                        let state = key_state.read(cx);
+                        roving::target(event.keystroke.key.as_str(), state.active, &key_enabled)
+                    };
+                    let Some(next) = next else {
+                        return;
+                    };
+                    cx.stop_propagation();
+                    let handle = key_state.update(cx, |state, _| {
+                        state.active = Some(next);
+                        state.focus_handles.get(next).cloned()
+                    });
+                    if let Some(handle) = handle {
+                        window.focus(&handle, cx);
+                    }
+                    if selection_mode == ListViewSelectionMode::Single
+                        && key_selected != Some(next)
+                        && let Some(handler) = &key_on_select
+                    {
+                        handler(next, window, cx);
+                    }
+                    cx.notify(view_id);
+                },
+            );
 
         for ((ix, item), selection_amount) in items.into_iter().enumerate().zip(selection_values) {
             let ListViewItem {
@@ -255,6 +315,7 @@ impl RenderOnce for ListView {
                 subtitle,
                 content,
                 trailing,
+                accessibility_label,
                 disabled,
             } = item;
             let is_selected = selection_mode != ListViewSelectionMode::None && selected == Some(ix);
@@ -262,13 +323,18 @@ impl RenderOnce for ListView {
             let click_handler = on_item_click.clone();
             let clickable = !disabled
                 && (selection_mode == ListViewSelectionMode::Single || click_handler.is_some());
-            let label = title.clone().unwrap_or_default();
+            let label = accessibility_label
+                .or(title.clone())
+                .filter(|label| !label.is_empty());
             let mut row = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
                 .role(Role::ListItem)
-                .accessibility_label(label)
+                .when_some(label, |row, label| row.accessibility_label(label))
                 .disabled(disabled)
                 .focusable(clickable)
-                .tab_stop(clickable)
+                .when_some(focus_handles.get(ix).cloned(), |row, handle| {
+                    row.focus_handle(handle)
+                })
+                .tab_stop(clickable && current == Some(ix))
                 .aria_selected(is_selected)
                 .w_full()
                 .flex_none()

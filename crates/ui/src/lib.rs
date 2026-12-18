@@ -13,6 +13,7 @@ pub mod motion;
 pub mod patterns;
 pub mod primitives;
 pub mod radius;
+mod roving;
 pub mod scroll;
 pub mod spacing;
 pub mod theme;

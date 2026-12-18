@@ -10,8 +10,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ClickEvent, ElementId, FontWeight, IntoElement, ParentElement, Pixels,
-    RenderOnce, ScrollEvent, ScrollHandle, SharedString, Window, div, prelude::*, px, rgba,
+    AnyElement, App, ClickEvent, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent,
+    ParentElement, Pixels, RenderOnce, ScrollEvent, ScrollHandle, SharedString, Window, div,
+    prelude::*, px, rgba,
 };
 
 use crate::components::IconButton;
@@ -23,6 +24,7 @@ use crate::components::selector_bar::measured_width;
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
+use crate::roving;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
 use crate::theme::{self, Theme, TypeScale};
@@ -31,6 +33,12 @@ use crate::theme::{self, Theme, TypeScale};
 struct NavigationScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+}
+
+#[derive(Default)]
+struct NavigationFocusState {
+    handles: Vec<FocusHandle>,
+    active: Option<usize>,
 }
 
 /// How far a pane is between its 48 px rail (0) and its expanded width (1).
@@ -366,7 +374,40 @@ impl RenderOnce for NavigationView {
                 state.advance(target, axis_len, now, m.reduced, m.base)
             });
             motion::request_frame(window, indicator_animating);
-
+            let top_enabled: Vec<bool> = entries
+                .iter()
+                .map(|(item, _)| item.on_click.is_some() && !item.disabled && item.is_selectable())
+                .collect();
+            let top_actions: Vec<Option<NavigationClickHandler>> = entries
+                .iter()
+                .map(|(item, _)| item.on_click.clone())
+                .collect();
+            let top_selected = entries
+                .iter()
+                .position(|(item, _)| item.is_selected() && item.is_selectable());
+            let top_focus_state =
+                window.use_keyed_state((id.clone(), "nav-top-focus"), cx, |_, _| {
+                    NavigationFocusState::default()
+                });
+            let (top_handles, top_current) = top_focus_state.update(cx, |state, cx| {
+                while state.handles.len() < entries.len() {
+                    state.handles.push(cx.focus_handle());
+                }
+                state.handles.truncate(entries.len());
+                state.active = roving::current(top_selected, state.active, &top_enabled);
+                (state.handles.clone(), state.active)
+            });
+            let entries = entries
+                .into_iter()
+                .enumerate()
+                .map(|(ix, (item, selection))| {
+                    let item = roving_item(item, top_handles.get(ix), top_current == Some(ix));
+                    (item, selection)
+                })
+                .collect::<Vec<_>>();
+            let top_view_id = window.current_view();
+            let top_key_state = top_focus_state.clone();
+            let top_key_enabled = top_enabled;
             let mut row = div()
                 .id(ElementId::Name(format!("{id}-top-items").into()))
                 .flex_1()
@@ -375,7 +416,41 @@ impl RenderOnce for NavigationView {
                 .relative()
                 .flex()
                 .items_center()
-                .overflow_x_scroll();
+                .overflow_x_scroll()
+                .on_key_down(
+                    move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                        let focused = window.focused(cx);
+                        let next = {
+                            let state = top_key_state.read(cx);
+                            if !focused
+                                .as_ref()
+                                .is_some_and(|focused| state.handles.iter().any(|h| h == focused))
+                            {
+                                return;
+                            }
+                            roving::target(
+                                event.keystroke.key.as_str(),
+                                state.active,
+                                &top_key_enabled,
+                            )
+                        };
+                        let Some(next) = next else {
+                            return;
+                        };
+                        cx.stop_propagation();
+                        let handle = top_key_state.update(cx, |state, _| {
+                            state.active = Some(next);
+                            state.handles.get(next).cloned()
+                        });
+                        if let Some(handle) = handle {
+                            window.focus(&handle, cx);
+                        }
+                        if let Some(action) = top_actions.get(next).and_then(Clone::clone) {
+                            action(&ClickEvent::default(), window, cx);
+                        }
+                        cx.notify(top_view_id);
+                    },
+                );
             for ((item, selection), width) in entries.into_iter().zip(widths) {
                 row = row.child(item.into_top(cx, selection, width, !slide));
             }
@@ -447,6 +522,46 @@ impl RenderOnce for NavigationView {
 
         let items_id = ElementId::Name(format!("{id}-items").into());
         let view_id = window.current_view();
+        let nav_enabled: Vec<bool> = items
+            .iter()
+            .chain(footer_items.iter())
+            .map(|item| item.is_selectable() && item.on_click.is_some() && !item.disabled)
+            .collect();
+        let nav_actions: Vec<Option<NavigationClickHandler>> = items
+            .iter()
+            .chain(footer_items.iter())
+            .map(|item| item.on_click.clone())
+            .collect();
+        let main_count = items.len();
+        let nav_selected = selected_main.or_else(|| selected_footer.map(|ix| main_count + ix));
+        let nav_focus_state = window.use_keyed_state((id.clone(), "nav-focus"), cx, |_, _| {
+            NavigationFocusState::default()
+        });
+        let (nav_handles, nav_current) = nav_focus_state.update(cx, |state, cx| {
+            while state.handles.len() < main_count + footer_items.len() {
+                state.handles.push(cx.focus_handle());
+            }
+            state.handles.truncate(main_count + footer_items.len());
+            state.active = roving::current(nav_selected, state.active, &nav_enabled);
+            (state.handles.clone(), state.active)
+        });
+        let items = items
+            .into_iter()
+            .enumerate()
+            .map(|(ix, item)| roving_item(item, nav_handles.get(ix), nav_current == Some(ix)))
+            .collect::<Vec<_>>();
+        let footer_items = footer_items
+            .into_iter()
+            .enumerate()
+            .map(|(ix, item)| {
+                let combined = main_count + ix;
+                roving_item(
+                    item,
+                    nav_handles.get(combined),
+                    nav_current == Some(combined),
+                )
+            })
+            .collect::<Vec<_>>();
         let scroll_state = window.use_keyed_state((id.clone(), "navigation-scroll"), cx, |_, _| {
             NavigationScroll::default()
         });
@@ -646,7 +761,54 @@ impl RenderOnce for NavigationView {
             );
         }
 
+        let nav_key_state = nav_focus_state.clone();
+        pane = pane.on_key_down(
+            move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                let focused = window.focused(cx);
+                let next = {
+                    let state = nav_key_state.read(cx);
+                    if !focused
+                        .as_ref()
+                        .is_some_and(|focused| state.handles.iter().any(|h| h == focused))
+                    {
+                        return;
+                    }
+                    roving::target(event.keystroke.key.as_str(), state.active, &nav_enabled)
+                };
+                let Some(next) = next else {
+                    return;
+                };
+                cx.stop_propagation();
+                let handle = nav_key_state.update(cx, |state, _| {
+                    state.active = Some(next);
+                    state.handles.get(next).cloned()
+                });
+                if let Some(handle) = handle {
+                    window.focus(&handle, cx);
+                }
+                if let Some(action) = nav_actions.get(next).and_then(Clone::clone) {
+                    action(&ClickEvent::default(), window, cx);
+                }
+                cx.notify(view_id);
+            },
+        );
         pane.into_any_element()
+    }
+}
+
+fn roving_item(
+    item: NavigationViewItem,
+    handle: Option<&FocusHandle>,
+    tab_stop: bool,
+) -> NavigationViewItem {
+    if item.is_selectable()
+        && item.on_click.is_some()
+        && !item.disabled
+        && let Some(handle) = handle.cloned()
+    {
+        item.roving(handle, tab_stop)
+    } else {
+        item
     }
 }
 
@@ -880,6 +1042,8 @@ pub struct NavigationViewItem {
     indicator_animation: SelectionIndicatorAnimation,
     slide_indicator: Option<(f32, f32)>,
     selection: f32,
+    focus_handle: Option<FocusHandle>,
+    tab_stop: bool,
 }
 
 impl NavigationViewItem {
@@ -898,6 +1062,8 @@ impl NavigationViewItem {
             indicator_animation: SelectionIndicatorAnimation::Fade,
             slide_indicator: None,
             selection: 0.,
+            focus_handle: None,
+            tab_stop: true,
         }
     }
 
@@ -946,6 +1112,12 @@ impl NavigationViewItem {
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_click = Some(Rc::new(handler));
+        self
+    }
+
+    fn roving(mut self, focus_handle: FocusHandle, tab_stop: bool) -> Self {
+        self.focus_handle = Some(focus_handle);
+        self.tab_stop = tab_stop;
         self
     }
 
@@ -1016,7 +1188,10 @@ impl NavigationViewItem {
             .aria_selected(self.selected)
             .disabled(self.disabled)
             .focusable(clickable)
-            .tab_stop(clickable)
+            .when_some(self.focus_handle.clone(), |item, handle| {
+                item.focus_handle(handle)
+            })
+            .tab_stop(clickable && self.tab_stop)
             .relative()
             .flex_none()
             .flex()
@@ -1161,7 +1336,10 @@ impl RenderOnce for NavigationViewItem {
             .aria_selected(self.selected)
             .disabled(self.disabled)
             .focusable(clickable)
-            .tab_stop(clickable)
+            .when_some(self.focus_handle.clone(), |item, handle| {
+                item.focus_handle(handle)
+            })
+            .tab_stop(clickable && self.tab_stop)
             .relative()
             .flex_none()
             .flex()

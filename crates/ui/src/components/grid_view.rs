@@ -4,8 +4,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, App, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, Role, ScrollEvent,
-    ScrollHandle, StyleRefinement, Styled, Window, div, prelude::*,
+    AnyElement, App, Bounds, ElementId, FocusHandle, IntoElement, KeyDownEvent, ParentElement,
+    Pixels, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled,
+    Window, div, prelude::*,
 };
 
 use crate::components::list_view::{
@@ -14,6 +15,7 @@ use crate::components::list_view::{
 use crate::motion;
 use crate::primitives::ButtonBase;
 use crate::radius;
+use crate::roving;
 use crate::scroll::SmoothScroll;
 use crate::spacing;
 use crate::theme::{self, Theme};
@@ -22,6 +24,9 @@ struct GridScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
     selections: Vec<motion::Transition>,
+    focus_handles: Vec<FocusHandle>,
+    active: Option<usize>,
+    bounds: Vec<Bounds<Pixels>>,
 }
 
 /// One tile of a [`GridView`].
@@ -29,6 +34,7 @@ pub struct GridViewItem {
     content: Option<AnyElement>,
     width: Option<Pixels>,
     height: Option<Pixels>,
+    accessibility_label: Option<SharedString>,
     disabled: bool,
 }
 
@@ -44,6 +50,7 @@ impl GridViewItem {
             content: None,
             width: None,
             height: None,
+            accessibility_label: None,
             disabled: false,
         }
     }
@@ -71,6 +78,12 @@ impl GridViewItem {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Accessible label for tiles whose visual content has no text.
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
         self
     }
 }
@@ -169,6 +182,9 @@ impl RenderOnce for GridView {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
             selections: Vec::new(),
+            focus_handles: Vec::new(),
+            active: None,
+            bounds: Vec::new(),
         });
         let handle = state.read(cx).handle.clone();
         let wheel_state = state.clone();
@@ -178,6 +194,22 @@ impl RenderOnce for GridView {
             smooth.advance(handle, window, cx);
         });
         let item_count = items.len();
+        let focusable: Vec<bool> = items
+            .iter()
+            .map(|item| {
+                !item.disabled
+                    && (selection_mode == ListViewSelectionMode::Single || on_item_click.is_some())
+            })
+            .collect();
+        state.update(cx, |state, cx| {
+            while state.focus_handles.len() < item_count {
+                state.focus_handles.push(cx.focus_handle());
+            }
+            state.focus_handles.truncate(item_count);
+            state.active = roving::current(selected, state.active, &focusable);
+        });
+        let focus_handles = state.read(cx).focus_handles.clone();
+        let current = state.read(cx).active;
         let m = motion::Motion::from_app(cx);
         let now = Instant::now();
         let (selection_values, selection_animating) = state.update(cx, |state, _| {
@@ -209,7 +241,19 @@ impl RenderOnce for GridView {
         });
         motion::request_frame(window, selection_animating);
 
+        let key_state = state.clone();
+        let key_enabled = focusable;
+        let key_selected = selected;
+        let key_on_select = on_select.clone();
+        let bounds_state = state.clone();
         let mut tiles = div()
+            .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                bounds_state.update(cx, |state, _| {
+                    if state.bounds != bounds {
+                        state.bounds = bounds;
+                    }
+                });
+            })
             .id((id.clone(), "tiles"))
             .flex()
             .flex_wrap()
@@ -218,6 +262,37 @@ impl RenderOnce for GridView {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&handle)
+            .on_key_down(
+                move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
+                    let next = {
+                        let state = key_state.read(cx);
+                        roving::directional_target(
+                            event.keystroke.key.as_str(),
+                            state.active,
+                            &key_enabled,
+                            &state.bounds,
+                        )
+                    };
+                    let Some(next) = next else {
+                        return;
+                    };
+                    cx.stop_propagation();
+                    let handle = key_state.update(cx, |state, _| {
+                        state.active = Some(next);
+                        state.focus_handles.get(next).cloned()
+                    });
+                    if let Some(handle) = handle {
+                        window.focus(&handle, cx);
+                    }
+                    if selection_mode == ListViewSelectionMode::Single
+                        && key_selected != Some(next)
+                        && let Some(handler) = &key_on_select
+                    {
+                        handler(next, window, cx);
+                    }
+                    cx.notify(view_id);
+                },
+            )
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
                 let moved = state.update(cx, |state, cx| {
@@ -235,11 +310,18 @@ impl RenderOnce for GridView {
             let click_handler = on_item_click.clone();
             let clickable = !item.disabled
                 && (selection_mode == ListViewSelectionMode::Single || click_handler.is_some());
-            let mut tile = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
+            let tile = ButtonBase::new(ElementId::named_usize(format!("{id}-item"), ix))
                 .role(Role::ListItem)
+                .when_some(
+                    item.accessibility_label.filter(|label| !label.is_empty()),
+                    |tile, label| tile.accessibility_label(label),
+                )
                 .disabled(item.disabled)
                 .focusable(clickable)
-                .tab_stop(clickable)
+                .when_some(focus_handles.get(ix).cloned(), |tile, handle| {
+                    tile.focus_handle(handle)
+                })
+                .tab_stop(clickable && current == Some(ix))
                 .aria_selected(is_selected)
                 .flex_none()
                 .flex()
@@ -285,9 +367,11 @@ impl RenderOnce for GridView {
                             }
                         })
                 });
-            if let Some(content) = item.content {
-                tile = tile.child(content);
-            }
+            let tile = if let Some(content) = item.content {
+                tile.child(content)
+            } else {
+                tile
+            };
             tiles = tiles.child(tile);
         }
 

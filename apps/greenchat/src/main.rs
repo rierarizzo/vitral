@@ -3197,6 +3197,7 @@ impl GreenChat {
             grid = grid.item(
                 GridViewItem::new()
                     .size(px(42.))
+                    .accessibility_label(format!("Insertar {emoji}"))
                     .child(div().text_subtitle().child(emoji)),
             );
         }
