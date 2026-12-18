@@ -115,7 +115,9 @@ generality justify promoting them to `crates/ui`.
 - Apply custom palettes with `ThemeBuilder` once during app startup.
 - Use `ThemePreference::from_index` and `BackdropChoice::from_index` for settings
   combo boxes instead of duplicating index mapping.
-- Paint the root with `window_state.base_color(&theme)` or let `AppShell` do it.
+- Paint the root with `window_state.base_color(&theme)` or let `AppShell` do it;
+  over Mica the root stays transparent and the shell paints the content layer
+  (`theme.layer`, `theme.mica_alt_layer` for Mica Alt).
 - `Mica`/`Mica Alt` are opt-in on supported Windows 11 builds; the library
   already falls back to opaque when unavailable.
 

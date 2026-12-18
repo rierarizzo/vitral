@@ -3,7 +3,7 @@
 //! Mica and Mica Alt are opt-in: see `docs/usage.md` for the Windows 11 22H2
 //! requirement, the ClearType trade-off and the opaque fallback.
 
-use gpui::{Rgba, Window, WindowBackgroundAppearance};
+use gpui::{Rgba, Window, WindowBackgroundAppearance, rgba};
 
 use crate::theme::{Theme, ThemeMode};
 
@@ -96,14 +96,18 @@ fn resolve(choice: BackdropChoice, mica_supported: bool) -> WindowBackgroundAppe
     }
 }
 
-/// The root surface color for a window backdrop: translucent over Mica so the
-/// backdrop shows through, opaque otherwise.
+/// The root surface color for a window backdrop: transparent over Mica so the
+/// material shows through, the commanding layer over Mica Alt, and opaque
+/// otherwise.
 pub fn base_color(theme: &Theme, appearance: WindowBackgroundAppearance) -> Rgba {
     match appearance {
-        WindowBackgroundAppearance::MicaBackdrop | WindowBackgroundAppearance::MicaAltBackdrop => {
-            theme.backdrop_base
+        WindowBackgroundAppearance::Opaque | WindowBackgroundAppearance::Blurred => {
+            theme.background
         }
-        _ => theme.background,
+        WindowBackgroundAppearance::Transparent | WindowBackgroundAppearance::MicaBackdrop => {
+            rgba(0x00000000)
+        }
+        WindowBackgroundAppearance::MicaAltBackdrop => theme.mica_alt_layer,
     }
 }
 
@@ -222,15 +226,15 @@ mod tests {
     }
 
     #[test]
-    fn base_color_is_translucent_only_over_mica() {
+    fn base_color_keeps_mica_visible() {
         let theme = Theme::dark();
         assert_eq!(
             base_color(&theme, WindowBackgroundAppearance::MicaBackdrop),
-            theme.backdrop_base
+            rgba(0x00000000)
         );
         assert_eq!(
             base_color(&theme, WindowBackgroundAppearance::MicaAltBackdrop),
-            theme.backdrop_base
+            theme.mica_alt_layer
         );
         assert_eq!(
             base_color(&theme, WindowBackgroundAppearance::Opaque),
@@ -238,7 +242,7 @@ mod tests {
         );
         assert_eq!(
             base_color(&theme, WindowBackgroundAppearance::Transparent),
-            theme.background
+            rgba(0x00000000)
         );
     }
 }

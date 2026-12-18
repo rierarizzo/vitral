@@ -58,14 +58,15 @@ AppShell::new("app-shell", "My App")
     )
 ```
 
-- `AppShell` paints base color, title bar, optional navigation pane and content
-  column; `.title_content(...)` centers content (e.g. a search box) over the
-  whole title bar and `.right_header(...)` fills the trailing slot. Append
-  overlays (dialogs/flyouts) as extra children.
-- `Page` provides layered surface, desktop padding inside the scroll viewport,
-  section column and enter transition; pass an id that changes with page
-  identity if the transition should replay and a `ScrollHandle` when the app
-  manages scroll reset.
+- `AppShell` paints the root backdrop color (transparent over Mica, commanding
+  layer over Mica Alt, opaque otherwise), title bar, optional navigation pane
+  and content layer with its frame; `.title_content(...)` centers content (e.g.
+  a search box) over the whole title bar and `.right_header(...)` fills the
+  trailing slot. Append overlays (dialogs/flyouts) as extra children.
+- `Page` provides desktop padding inside the scroll viewport, section column and
+  enter transition over the shell's content layer; pass an id that changes with
+  page identity if the transition should replay and a `ScrollHandle` when the
+  app manages scroll reset.
 - `Section` keeps header and content grouped; `SettingsGroup` groups settings
   rows; `EmptyState` centers icon/title/message/action.
 - Use `StackPanel` for vertical/horizontal groups with `Space` gaps. For

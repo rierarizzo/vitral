@@ -159,7 +159,7 @@ mod tests {
         let expected = BackdropChoice::MicaAlt.resolved();
         assert_eq!(expected, state.backdrop().resolved());
         if expected == WindowBackgroundAppearance::MicaAltBackdrop {
-            assert_eq!(state.base_color(&theme), theme.backdrop_base);
+            assert_eq!(state.base_color(&theme), theme.mica_alt_layer);
         }
 
         state.set_preference(ThemePreference::Dark);

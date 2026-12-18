@@ -12,7 +12,7 @@ palette colors in app UI.
 
 Primary semantic tokens:
 
-- Surfaces and background: `background`, `backdrop_base`, `surface`, `layer`,
+- Surfaces and background: `background`, `surface`, `layer`, `mica_alt_layer`,
   `card`, `overlay`, `scrim`.
 - Text: `text`, `text_muted`, `text_subtle`, `text_disabled`.
 - Lines and washes: `line`, `line_strong`, `wash`, `wash_strong`.

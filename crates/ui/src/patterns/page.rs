@@ -8,10 +8,10 @@ use gpui::{
 use crate::components::ScrollViewer;
 use crate::motion;
 use crate::spacing;
-use crate::theme::Theme;
 
-/// The scrolling page area: layered surface, `XXL` content padding inside the
-/// scroll viewport, an `XXL` column for sections and the enter transition.
+/// The scrolling page area: `XXL` content padding inside the scroll viewport,
+/// an `XXL` column for sections and the enter transition. `AppShell` owns the
+/// layered content surface behind it.
 /// `id` drives the enter animation and keys the scroll state; pass a
 /// page-dependent id to replay the transition and start at the top on
 /// navigation.
@@ -50,7 +50,6 @@ impl ParentElement for Page {
 
 impl RenderOnce for Page {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let theme = *Theme::global(cx);
         let Self {
             id,
             scroll,
@@ -74,11 +73,7 @@ impl RenderOnce for Page {
                 el.opacity(t).relative().top(gpui::px((1. - t) * 6.))
             });
 
-        let mut viewer = ScrollViewer::new(scroll_id)
-            .flex_1()
-            .h_full()
-            .bg(theme.layer)
-            .child(body);
+        let mut viewer = ScrollViewer::new(scroll_id).flex_1().h_full().child(body);
         if let Some(scroll) = scroll {
             viewer = viewer.handle(scroll);
         }

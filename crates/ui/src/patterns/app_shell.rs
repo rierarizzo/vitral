@@ -6,13 +6,15 @@ use gpui::{
 };
 
 use crate::components::TitleBar;
+use crate::radius;
 use crate::theme::{Theme, UiFont as _};
 use crate::window::WindowState;
 
 /// The root of a Vitral app: resolves the backdrop base color, paints the UI
-/// font and title bar, and lays out an optional navigation pane beside the
-/// content. `title_content()` places content centered in the title bar; extra
-/// children are appended after the content area (overlays).
+/// font and title bar, lays out an optional navigation pane beside the content
+/// layer and owns the content surface. `title_content()` places content
+/// centered in the title bar; extra children are appended after the content
+/// area (overlays).
 #[derive(IntoElement)]
 pub struct AppShell {
     id: ElementId,
@@ -120,6 +122,7 @@ impl RenderOnce for AppShell {
         let base = window_state
             .map(|state| state.base_color(&theme))
             .unwrap_or(theme.background);
+        let has_nav = nav.is_some();
 
         let mut title_bar = TitleBar::new(id, title);
         if let Some(subtitle) = subtitle {
@@ -140,7 +143,7 @@ impl RenderOnce for AppShell {
 
         let mut body = div().flex().flex_1().min_h_0();
         if let Some(nav) = nav {
-            body = body.child(div().flex().flex_none().h_full().bg(base).child(nav));
+            body = body.child(div().flex().flex_none().h_full().child(nav));
         }
         if let Some(content) = content {
             body = body.child(
@@ -151,6 +154,14 @@ impl RenderOnce for AppShell {
                     .min_w_0()
                     .h_full()
                     .overflow_hidden()
+                    .bg(theme.layer)
+                    .when(has_nav, |content| {
+                        content
+                            .rounded_tl(radius::OVERLAY)
+                            .border_t_1()
+                            .border_l_1()
+                            .border_color(theme.line)
+                    })
                     .child(content),
             );
         }

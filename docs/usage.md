@@ -193,7 +193,7 @@ use vitral_ui::prelude::*;
 // Store `window_state` in the app and call this on startup, appearance changes
 // and settings changes. `theme::set_mode` keeps a custom ThemeBuilder installed.
 this.window_state.apply(window, cx);
-// Root color: translucent over Mica, opaque otherwise.
+// Root color: transparent over Mica, commanding layer over Mica Alt, opaque otherwise.
 let base = this.window_state.base_color(&theme);
 ```
 
@@ -249,8 +249,10 @@ let _sub = cx.observe_window_appearance(window, |this, window, cx| {
 });
 ```
 
-Paint the root with `window_state.base_color(&theme)` (translucent over Mica,
-opaque otherwise), and call `window_state.apply(window, cx)` after
+Paint the root with `window_state.base_color(&theme)` (transparent over Mica,
+the commanding layer over Mica Alt, opaque otherwise), or let `AppShell` paint
+it and own the content layer (`theme.layer`, rounded top-left and top/left
+border when a navigation pane is present). Call `window_state.apply(window, cx)` after
 `set_preference` / `set_backdrop`. `apply` sets the palette mode with
 `theme::set_mode`, keeps any custom `ThemeBuilder` installed, sets the window
 background and tells DWM whether the frame and Mica tint are light or dark, so
@@ -287,6 +289,10 @@ Limitations:
   `WindowOptions` or calling `window.set_background_appearance` directly skips
   the frame sync: Mica then follows the Windows appearance and looks washed out
   when the app forces the other theme. Use `backdrop::apply` instead.
+- NavigationView keeps its left modes in flow instead of overlaying the
+  content, and GPUI exposes only window-level backdrops (no per-element in-app
+  acrylic or pane shadow). Keep left pane surfaces transparent over Mica and
+  let `AppShell` paint the content layer.
 - Non-Windows platforms ignore the backdrop.
 
 ## Layout and spacing
@@ -501,9 +507,9 @@ are intentional trade-offs of the GPUI implementation:
   `EnableTransparency` registry value at call time and falls back to opaque;
   it does not react live if transparency is toggled while the app is open.
   GPUI exposes Mica and Mica Alt but not `DesktopAcrylicBackdrop`, and Mica
-  requires Windows 11 22H2+. The ClearType trade-off and the requirement to
-  paint the root with `theme.backdrop_base` remain. Non-Windows platforms ignore
-  backdrops.
+  requires Windows 11 22H2+. The ClearType trade-off and painting the root with
+  `window_state.base_color(&theme)` (or letting `AppShell` do it) remain.
+  Non-Windows platforms ignore backdrops.
 - **System integration scope**: the Windows helpers use raw FFI and do not
   listen to `WM_SETTINGCHANGE`, `WM_DWMCOLORIZATIONCOLORCHANGED` or
   `UISettings.ColorValuesChanged`. Window/taskbar icons are not exposed by

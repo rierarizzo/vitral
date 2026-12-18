@@ -61,13 +61,14 @@ pub struct Theme {
     pub mode: ThemeMode,
     /// The opaque window base.
     pub background: Rgba,
-    /// The translucent window base for a Mica or Mica Alt backdrop; paint it on the
-    /// root instead of `background`. See `docs/usage.md` for the opt-in and limits.
-    pub backdrop_base: Rgba,
     /// The frame (title bar and navigation pane); transparent, so it shows the base.
     pub surface: Rgba,
-    /// The page layer between the frame and the cards.
+    /// The content layer between the frame and the cards; WinUI's
+    /// `LayerFillColorDefault`.
     pub layer: Rgba,
+    /// The commanding layer painted over a Mica Alt base (title bar, navigation
+    /// and other commanding surfaces); WinUI's `LayerOnMicaBaseAltFillColorDefault`.
+    pub mica_alt_layer: Rgba,
     /// The fill of a card on the page layer.
     pub card: Rgba,
     /// The dimming layer behind a modal dialog.
@@ -135,10 +136,10 @@ impl Theme {
         Self {
             mode: ThemeMode::Light,
             background: rgb(0xf4f3f0),
-            backdrop_base: rgba(0xf4f3f0a6),
             surface: rgba(0x00000000),
-            layer: rgba(0xffffff70),
-            card: rgba(0xffffffd9),
+            layer: rgba(0xffffff80),
+            mica_alt_layer: rgba(0xffffffb3),
+            card: rgba(0xffffffb3),
             scrim: rgba(0x00000066),
             overlay: rgb(0xfffcfa),
             text: rgb(0x1c2026),
@@ -171,10 +172,10 @@ impl Theme {
         Self {
             mode: ThemeMode::Dark,
             background: rgb(0x181818),
-            backdrop_base: rgba(0x181818b3),
             surface: rgba(0x00000000),
-            layer: rgba(0xffffff0a),
-            card: rgba(0xffffff12),
+            layer: rgba(0x3a3a3a4c),
+            mica_alt_layer: rgba(0x3a3a3a73),
+            card: rgba(0xffffff0d),
             scrim: rgba(0x00000066),
             overlay: rgb(0x2a2a2a),
             text: rgb(0xf2f2f2),
@@ -687,16 +688,16 @@ mod tests {
         assert_eq!(light.surface.a, 0.0);
         assert_eq!(dark.surface.a, 0.0);
 
-        assert!(light.layer.a < light.card.a);
-        assert!(dark.layer.a < dark.card.a);
-        assert!(dark.card.a < light.card.a);
+        assert!(light.layer.a > 0. && light.layer.a < light.card.a);
+        assert!(dark.layer.a > 0. && dark.layer.a < 1.0);
+        assert!(dark.card.a > 0. && dark.card.a < 1.0);
     }
 
     #[test]
-    fn the_backdrop_base_is_translucent_in_both_modes() {
+    fn the_mica_alt_layer_is_translucent_in_both_modes() {
         for theme in [Theme::light(), Theme::dark()] {
-            assert!(theme.backdrop_base.a > 0.0);
-            assert!(theme.backdrop_base.a < 1.0);
+            assert!(theme.mica_alt_layer.a > 0.0);
+            assert!(theme.mica_alt_layer.a < 1.0);
         }
     }
 
@@ -714,7 +715,8 @@ mod tests {
         let dark = Theme::dark();
         for color in [
             dark.background,
-            dark.backdrop_base,
+            dark.layer,
+            dark.mica_alt_layer,
             dark.overlay,
             dark.text,
             dark.segment_thumb,

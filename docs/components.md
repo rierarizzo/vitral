@@ -49,8 +49,9 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }`. It uses
 ClearType over an opaque window background (`WindowBackgroundAppearance::Opaque`);
-with a Mica backdrop, paint the root with `theme.backdrop_base` and accept
-grayscale text antialiasing.
+with a Mica or Mica Alt backdrop, keep the root transparent over Mica (or paint
+the Mica Alt commanding layer via `AppShell`) and accept grayscale text
+antialiasing.
 
 Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
@@ -66,8 +67,8 @@ take `Space` for spacing instead of raw pixels.
 | --- | --- |
 | `StackPanel` | Single-line stack, vertical by default; `spacing(Space)` sets the gap and children are added with `.child(...)`. Mirrors WinUI's `StackPanel`. |
 | `SizeClass` / `size_class(width)` | Windows width breakpoints: `Small` ≤640 px, `Medium` 641–1007 px, `Large` ≥1008 px. |
-| `AppShell` | Root surface, `TitleBar`, optional `nav` pane and `content` area; `.window_state(...)` resolves the Mica/opaque base color and `.title_content(...)` places centered content (e.g. a search box) in the title bar. Extra children are appended after the content area for overlays. |
-| `Page` | Scrolling page: full-bleed `ScrollViewer` with `theme.layer`, `XXL` content padding that scrolls with the content, an `XXL` column for children and the enter transition. `id` drives the transition; `.scroll(handle)` attaches an app scroll handle. |
+| `AppShell` | Root surface, `TitleBar`, optional `nav` pane and content area; `.window_state(...)` resolves the Mica/opaque root color (`transparent` over Mica, `theme.mica_alt_layer` over Mica Alt) and paints the content layer (`theme.layer`, rounded top-left and top/left border when `nav` is present). `.title_content(...)` places centered content (e.g. a search box) in the title bar. Extra children are appended after the content area for overlays. |
+| `Page` | Scrolling page: full-bleed `ScrollViewer` over the shell's content layer, `XXL` content padding that scrolls with the content, an `XXL` column for children and the enter transition. `id` drives the transition; `.scroll(handle)` attaches an app scroll handle. |
 | `PageHeader` | Page title (`display_font` + title ramp) with optional `.description(...)`, at the Windows page content width. |
 | `Section` | Section title, optional `.description(...)`, optional `.action(...)` and children; keeps the header `S` from its content. |
 | `SettingsGroup` | Body-strong heading above one or more `SettingsCard`s. |
