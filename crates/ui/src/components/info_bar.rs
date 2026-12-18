@@ -135,6 +135,10 @@ impl RenderOnce for InfoBar {
         let mut row = div()
             .id(id.clone())
             .role(Role::Alert)
+            .aria_label(title.clone())
+            .when_some(message.clone(), |row, message| {
+                row.aria_description(message)
+            })
             .w_full()
             .flex()
             .items_start()

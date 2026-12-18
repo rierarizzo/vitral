@@ -1,6 +1,9 @@
 //! The page title and description block.
 
-use gpui::{App, FontWeight, IntoElement, RenderOnce, SharedString, Window, div, prelude::*};
+use gpui::{
+    App, ElementId, FontWeight, IntoElement, RenderOnce, SharedString, Text, Window, div,
+    prelude::*,
+};
 
 use crate::metrics;
 use crate::spacing::Space;
@@ -33,6 +36,10 @@ impl PageHeader {
 impl RenderOnce for PageHeader {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
+        let title_id = ElementId::Name(format!("page-header-title:{}", self.title).into());
+        let description_id = self.description.as_ref().map(|description| {
+            ElementId::Name(format!("page-header-description:{description}").into())
+        });
         div()
             .flex()
             .flex_col()
@@ -43,13 +50,17 @@ impl RenderOnce for PageHeader {
                     .display_font()
                     .text_title()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.title),
+                    .child(Text::new(title_id, self.title)),
             )
             .children(self.description.map(|description| {
                 div()
                     .text_body()
                     .text_color(theme.text_muted)
-                    .child(description)
+                    .child(Text::new(
+                        description_id
+                            .unwrap_or_else(|| ElementId::Name("page-header-description".into())),
+                        description,
+                    ))
             }))
     }
 }

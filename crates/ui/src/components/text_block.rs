@@ -1,8 +1,8 @@
 //! A read-only text element with the Windows type ramp and semantic colors.
 
 use gpui::{
-    App, IntoElement, RenderOnce, Rgba, SharedString, StyleRefinement, Styled, Window, div,
-    prelude::*,
+    App, ElementId, IntoElement, RenderOnce, Rgba, SharedString, StyleRefinement, Styled, Text,
+    Window, div, prelude::*,
 };
 
 use crate::theme::{Theme, TypeScale as _};
@@ -120,7 +120,10 @@ impl RenderOnce for TextBlock {
             refine,
         } = self;
         let text_color = color.resolve(&theme);
-        let mut text = div().text_color(text_color).child(content);
+        let text_id = ElementId::Name(format!("text-block:{content}").into());
+        let mut text = div()
+            .text_color(text_color)
+            .child(Text::new(text_id, content));
         text = match variant {
             TextVariant::Caption => text.text_caption(),
             TextVariant::Body => text.text_body(),

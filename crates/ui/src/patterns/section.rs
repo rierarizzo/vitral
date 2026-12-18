@@ -1,8 +1,8 @@
 //! A titled section with optional description and trailing action.
 
 use gpui::{
-    AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Window, div,
-    prelude::*,
+    AnyElement, App, ElementId, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString,
+    Text, Window, div, prelude::*,
 };
 
 use crate::spacing::{self, Space};
@@ -51,6 +51,10 @@ impl ParentElement for Section {
 impl RenderOnce for Section {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *Theme::global(cx);
+        let title_id = ElementId::Name(format!("section-title:{}", self.title).into());
+        let description_id = self.description.as_ref().map(|description| {
+            ElementId::Name(format!("section-description:{description}").into())
+        });
         let heading = div()
             .flex()
             .flex_col()
@@ -61,13 +65,17 @@ impl RenderOnce for Section {
                 div()
                     .text_body_large()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(self.title),
+                    .child(Text::new(title_id, self.title)),
             )
             .children(self.description.map(|description| {
                 div()
                     .text_body()
                     .text_color(theme.text_muted)
-                    .child(description)
+                    .child(Text::new(
+                        description_id
+                            .unwrap_or_else(|| ElementId::Name("section-description".into())),
+                        description,
+                    ))
             }));
         let header = div()
             .flex()
