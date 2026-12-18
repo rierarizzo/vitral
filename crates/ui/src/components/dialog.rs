@@ -243,13 +243,19 @@ impl RenderOnce for ContentDialog {
             if !has_buttons {
                 return None;
             }
-            let mut row = div().flex().items_center().justify_end().gap(spacing::XS);
+            let mut row = div()
+                .flex()
+                .w_full()
+                .items_center()
+                .justify_end()
+                .gap(spacing::S);
             if let Some(label) = secondary_label {
                 let handler = on_secondary.clone();
                 let accent = default_button == ContentDialogButton::Secondary;
                 row = row.child(
                     Button::new((id.clone(), "secondary"), label)
-                        .min_w(metrics::CONTENT_DIALOG_BUTTON_MIN_WIDTH)
+                        .flex_1()
+                        .min_w_0()
                         .max_w(metrics::CONTENT_DIALOG_BUTTON_MAX_WIDTH)
                         .variant(if accent {
                             crate::components::ButtonVariant::Accent
@@ -271,7 +277,8 @@ impl RenderOnce for ContentDialog {
                 let accent = default_button == ContentDialogButton::Close;
                 row = row.child(
                     Button::new((id.clone(), "close"), label)
-                        .min_w(metrics::CONTENT_DIALOG_BUTTON_MIN_WIDTH)
+                        .flex_1()
+                        .min_w_0()
                         .max_w(metrics::CONTENT_DIALOG_BUTTON_MAX_WIDTH)
                         .variant(if accent {
                             crate::components::ButtonVariant::Accent
@@ -294,7 +301,8 @@ impl RenderOnce for ContentDialog {
                     || default_button == ContentDialogButton::None;
                 row = row.child(
                     Button::new((id.clone(), "primary"), label)
-                        .min_w(metrics::CONTENT_DIALOG_BUTTON_MIN_WIDTH)
+                        .flex_1()
+                        .min_w_0()
                         .max_w(metrics::CONTENT_DIALOG_BUTTON_MAX_WIDTH)
                         .variant(if accent {
                             crate::components::ButtonVariant::Accent
@@ -327,9 +335,6 @@ impl RenderOnce for ContentDialog {
             .max_w_full()
             .flex()
             .flex_col()
-            .pt(metrics::CONTENT_DIALOG_PADDING_TOP)
-            .px(spacing::XXL)
-            .pb(spacing::XXL)
             .rounded(radius::OVERLAY)
             .bg(theme.overlay)
             .border_1()
@@ -403,15 +408,24 @@ impl RenderOnce for ContentDialog {
             })
             .child(
                 div()
-                    .pb(spacing::M)
-                    .text_subtitle()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text)
-                    .child(title),
-            )
-            .child(div().flex().flex_col().gap(spacing::L).children(children));
+                    .flex()
+                    .flex_col()
+                    .p(spacing::XXL)
+                    .when(footer_row.is_some(), |body| {
+                        body.border_b_1().border_color(theme.line)
+                    })
+                    .child(
+                        div()
+                            .pb(spacing::M)
+                            .text_subtitle()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text)
+                            .child(title),
+                    )
+                    .child(div().flex().flex_col().gap(spacing::L).children(children)),
+            );
         if let Some(footer) = footer_row.take() {
-            card = card.child(div().flex().justify_end().pt(spacing::XXL).child(footer));
+            card = card.child(div().flex().flex_col().p(spacing::XXL).child(footer));
         }
         card.style().refine(&refine);
         let card = card.into_any_element();

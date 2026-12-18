@@ -30,10 +30,7 @@ pub(crate) const INFO_BAR_PADDING_TOP: Pixels = px(14.);
 pub(crate) const INFO_BAR_PADDING_BOTTOM: Pixels = px(18.);
 /// WinUI `ListViewItemMinHeight`.
 pub(crate) const LIST_VIEW_ITEM_MIN_HEIGHT: Pixels = px(40.);
-/// WinUI `ContentDialogPadding` top inset (`24,18,24,24`; sides and bottom use spacing tokens).
-pub(crate) const CONTENT_DIALOG_PADDING_TOP: Pixels = px(18.);
-/// WinUI `ContentDialogButtonMinWidth` / `ContentDialogButtonMaxWidth`.
-pub(crate) const CONTENT_DIALOG_BUTTON_MIN_WIDTH: Pixels = px(130.);
+/// WinUI `ContentDialogButtonMaxWidth`.
 pub(crate) const CONTENT_DIALOG_BUTTON_MAX_WIDTH: Pixels = px(202.);
 /// Windows Community Toolkit `SettingsCardMinHeight`.
 pub(crate) const SETTINGS_CARD_MIN_HEIGHT: Pixels = px(68.);
@@ -67,8 +64,6 @@ mod tests {
         assert_eq!(INFO_BAR_PADDING_TOP, px(14.));
         assert_eq!(INFO_BAR_PADDING_BOTTOM, px(18.));
         assert_eq!(LIST_VIEW_ITEM_MIN_HEIGHT, px(40.));
-        assert_eq!(CONTENT_DIALOG_PADDING_TOP, px(18.));
-        assert_eq!(CONTENT_DIALOG_BUTTON_MIN_WIDTH, px(130.));
         assert_eq!(CONTENT_DIALOG_BUTTON_MAX_WIDTH, px(202.));
         assert_eq!(SETTINGS_CARD_MIN_HEIGHT, px(68.));
         assert_eq!(PAGE_HEADER_MAX_WIDTH, px(820.));
