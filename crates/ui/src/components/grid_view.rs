@@ -10,7 +10,8 @@ use gpui::{
 };
 
 use crate::components::list_view::{
-    ListViewItemClickHandler, ListViewSelectionHandler, ListViewSelectionMode,
+    ListViewItemClickHandler, ListViewSelectionHandler, ListViewSelectionMode, selection_amount,
+    visible_range,
 };
 use crate::motion;
 use crate::primitives::ButtonBase;
@@ -23,10 +24,13 @@ use crate::theme::{self, Theme};
 struct GridScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
-    selections: Vec<motion::Transition>,
     focus_handles: Vec<FocusHandle>,
     active: Option<usize>,
     bounds: Vec<Bounds<Pixels>>,
+    columns: usize,
+    selected: Option<usize>,
+    previous: Option<usize>,
+    selection: motion::Transition,
 }
 
 /// One tile of a [`GridView`].
@@ -181,10 +185,13 @@ impl RenderOnce for GridView {
         let state = window.use_keyed_state((id.clone(), "grid-scroll"), cx, |_, _| GridScroll {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
-            selections: Vec::new(),
             focus_handles: Vec::new(),
             active: None,
             bounds: Vec::new(),
+            columns: 1,
+            selected: None,
+            previous: None,
+            selection: motion::Transition::new(1.),
         });
         let handle = state.read(cx).handle.clone();
         let wheel_state = state.clone();
@@ -201,56 +208,120 @@ impl RenderOnce for GridView {
                     && (selection_mode == ListViewSelectionMode::Single || on_item_click.is_some())
             })
             .collect();
-        state.update(cx, |state, cx| {
-            while state.focus_handles.len() < item_count {
-                state.focus_handles.push(cx.focus_handle());
-            }
-            state.focus_handles.truncate(item_count);
-            state.active = roving::current(selected, state.active, &focusable);
-        });
-        let focus_handles = state.read(cx).focus_handles.clone();
-        let current = state.read(cx).active;
+        let gap = spacing::XXS.as_f32();
+        let uniform = items
+            .first()
+            .and_then(|first| first.width.zip(first.height))
+            .filter(|(width, height)| {
+                items
+                    .iter()
+                    .all(|item| item.width == Some(*width) && item.height == Some(*height))
+            });
+        let viewport_w = handle.bounds().size.width.as_f32();
+        let viewport_h = handle.bounds().size.height.as_f32();
+        let columns = uniform
+            .filter(|_| viewport_w > 1.)
+            .map(|(width, _)| {
+                (((viewport_w + gap) / (width.as_f32() + gap)).floor() as usize).max(1)
+            })
+            .unwrap_or(1);
         let m = motion::Motion::from_app(cx);
         let now = Instant::now();
-        let (selection_values, selection_animating) = state.update(cx, |state, _| {
-            let GridScroll { selections, .. } = state;
-            if selections.len() < item_count {
-                for ix in selections.len()..item_count {
-                    let selected_here =
-                        selection_mode != ListViewSelectionMode::None && selected == Some(ix);
-                    selections.push(motion::Transition::new(if selected_here { 1. } else { 0. }));
+        let animated_selected = (selection_mode != ListViewSelectionMode::None)
+            .then_some(selected)
+            .flatten();
+        let (selection_progress, selection_animating, focus_handles, current) =
+            state.update(cx, |state, cx| {
+                while state.focus_handles.len() < item_count {
+                    state.focus_handles.push(cx.focus_handle());
                 }
-            }
-            selections.truncate(item_count);
-            let mut any = false;
-            let values = (0..item_count)
-                .map(|ix| {
-                    let target =
-                        if selection_mode != ListViewSelectionMode::None && selected == Some(ix) {
-                            1.
-                        } else {
-                            0.
-                        };
-                    let (value, animating) =
-                        selections[ix].update(target, m.fast, motion::ease_in_out, now, m.reduced);
-                    any |= animating;
-                    value.clamp(0., 1.)
-                })
-                .collect::<Vec<_>>();
-            (values, any)
-        });
+                state.focus_handles.truncate(item_count);
+                state.bounds.truncate(item_count);
+                state.bounds.resize(item_count, Bounds::default());
+                state.columns = columns;
+                state.active = roving::current(selected, state.active, &focusable);
+                if state.selected != animated_selected {
+                    state.previous = state.selected;
+                    state.selected = animated_selected;
+                    state.selection.restart(0., 1., now);
+                }
+                let (progress, animating) = if state.previous.is_some() {
+                    let (t, animating) = state.selection.progress(now, m.fast, m.reduced);
+                    if animating {
+                        (motion::ease_in_out(t.clamp(0., 1.)), true)
+                    } else {
+                        state.previous = None;
+                        (1., false)
+                    }
+                } else {
+                    (1., false)
+                };
+                (
+                    progress,
+                    animating,
+                    state.focus_handles.clone(),
+                    state.active,
+                )
+            });
         motion::request_frame(window, selection_animating);
-
+        let selected_now = state.read(cx).selected;
+        let previous_now = state.read(cx).previous;
+        let can_virtualize = uniform.is_some() && viewport_w > 1. && viewport_h > 1.;
+        let (visible, top_spacer, bottom_spacer) = if can_virtualize {
+            let (_, height) = uniform.unwrap();
+            let height = height.as_f32();
+            let row_count = item_count.div_ceil(columns);
+            let row_heights = vec![height; row_count];
+            let scroll_top = (-handle.offset().y.as_f32()).max(0.);
+            let rows = visible_range(
+                &row_heights,
+                viewport_h,
+                scroll_top,
+                spacing::XXXL.as_f32() * 4.,
+            );
+            let start = rows.start * columns;
+            let end = (rows.end * columns).min(item_count);
+            let total_height = row_count as f32 * (height + gap) - gap;
+            let top = if rows.start > 0 {
+                rows.start as f32 * (height + gap) - gap
+            } else {
+                0.
+            };
+            let bottom = if end < item_count {
+                (total_height - rows.end as f32 * (height + gap)).max(0.)
+            } else {
+                0.
+            };
+            (start..end, top.max(0.), bottom)
+        } else {
+            (0..item_count, 0., 0.)
+        };
         let key_state = state.clone();
         let key_enabled = focusable;
         let key_selected = selected;
         let key_on_select = on_select.clone();
         let bounds_state = state.clone();
+        let measured_start = visible.start;
+        let measured_count = visible.end.saturating_sub(visible.start);
+        let has_top_spacer = visible.start > 0;
         let mut tiles = div()
             .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
+                if measured_count == 0 {
+                    return;
+                }
                 bounds_state.update(cx, |state, _| {
-                    if state.bounds != bounds {
-                        state.bounds = bounds;
+                    for (offset, bounds) in bounds.iter().enumerate() {
+                        if has_top_spacer && offset == 0 {
+                            continue;
+                        }
+                        let index = offset - usize::from(has_top_spacer);
+                        if index >= measured_count {
+                            break;
+                        }
+                        let slot = measured_start + index;
+                        if slot < state.bounds.len() && state.bounds[slot] != *bounds {
+                            state.bounds[slot] = *bounds;
+                        }
                     }
                 });
             })
@@ -266,12 +337,11 @@ impl RenderOnce for GridView {
                 move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                     let next = {
                         let state = key_state.read(cx);
-                        roving::directional_target(
-                            event.keystroke.key.as_str(),
-                            state.active,
-                            &key_enabled,
-                            &state.bounds,
-                        )
+                        let key = event.keystroke.key.as_str();
+                        roving::directional_target(key, state.active, &key_enabled, &state.bounds)
+                            .or_else(|| {
+                                roving::grid_target(key, state.active, &key_enabled, state.columns)
+                            })
                     };
                     let Some(next) = next else {
                         return;
@@ -295,16 +365,22 @@ impl RenderOnce for GridView {
             )
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
-                let moved = state.update(cx, |state, cx| {
+                let _ = state.update(cx, |state, cx| {
                     let GridScroll { handle, smooth, .. } = state;
                     smooth.on_wheel(handle, event, window, cx)
                 });
-                if moved {
-                    cx.notify(view_id);
-                }
+                cx.notify(view_id);
             });
 
-        for ((ix, item), selection_amount) in items.into_iter().enumerate().zip(selection_values) {
+        if has_top_spacer {
+            tiles = tiles.child(div().w_full().flex_none().h(gpui::px(top_spacer)));
+        }
+        for (ix, item) in items.into_iter().enumerate() {
+            if ix < visible.start || ix >= visible.end {
+                continue;
+            }
+            let selection_amount =
+                selection_amount(ix, selected_now, previous_now, selection_progress);
             let is_selected = selection_mode != ListViewSelectionMode::None && selected == Some(ix);
             let select_handler = on_select.clone();
             let click_handler = on_item_click.clone();
@@ -373,6 +449,9 @@ impl RenderOnce for GridView {
                 tile
             };
             tiles = tiles.child(tile);
+        }
+        if visible.end < item_count {
+            tiles = tiles.child(div().w_full().flex_none().h(gpui::px(bottom_spacer)));
         }
 
         let mut root = div()

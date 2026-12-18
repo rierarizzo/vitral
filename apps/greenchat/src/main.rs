@@ -905,7 +905,7 @@ impl GreenChat {
             .pb(spacing::S);
 
         for id in &visible {
-            let Some(chat) = self.model.chat(id).cloned() else {
+            let Some(chat) = self.model.chat(id) else {
                 continue;
             };
             let selected = self.model.selected_is(id);
@@ -1163,7 +1163,7 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let Some(chat) = self.model.selected().cloned() else {
+        let Some(chat) = self.model.selected() else {
             let content = div()
                 .relative()
                 .flex()
@@ -1192,7 +1192,6 @@ impl GreenChat {
             .mx(spacing::L)
             .mt(spacing::M_NUDGE);
 
-        let chat_id = chat.id.clone();
         let header = div()
             .flex()
             .items_center()
@@ -1357,7 +1356,7 @@ impl GreenChat {
             }
             messages = messages.child(render_message(
                 message,
-                &chat,
+                chat,
                 &theme,
                 &colors,
                 now,
@@ -1431,7 +1430,6 @@ impl GreenChat {
             .children(pinned)
             .child(messages)
             .child(composer_row);
-        let _ = chat_id;
         conversation.into_any_element()
     }
 }
@@ -2910,7 +2908,7 @@ impl GreenChat {
                 }
             }
             MenuKind::Conversation => {
-                if let Some(chat) = self.model.selected().cloned() {
+                if let Some(chat) = self.model.selected() {
                     let pin_label = if chat.is_pinned {
                         "Desfijar chat"
                     } else {
@@ -3114,7 +3112,7 @@ impl GreenChat {
     }
 
     fn info_content(&self, theme: &Theme, colors: &GreenChatColors) -> AnyElement {
-        let Some(chat) = self.model.selected().cloned() else {
+        let Some(chat) = self.model.selected() else {
             return div().into_any_element();
         };
         let theme = *theme;

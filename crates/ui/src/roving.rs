@@ -60,11 +60,18 @@ pub(crate) fn directional_target(
     }
     let current = current.filter(|&ix| ix < bounds.len())?;
     let origin = bounds[current];
+    if origin.size.width <= gpui::px(0.) || origin.size.height <= gpui::px(0.) {
+        return None;
+    }
     let origin_x = origin.origin.x.as_f32() + origin.size.width.as_f32() / 2.;
     let origin_y = origin.origin.y.as_f32() + origin.size.height.as_f32() / 2.;
     let mut best: Option<(f32, usize)> = None;
     for (ix, item) in bounds.iter().enumerate() {
-        if ix == current || !enabled[ix] {
+        if ix == current
+            || !enabled[ix]
+            || item.size.width <= gpui::px(0.)
+            || item.size.height <= gpui::px(0.)
+        {
             continue;
         }
         let x = item.origin.x.as_f32() + item.size.width.as_f32() / 2.;
@@ -85,6 +92,38 @@ pub(crate) fn directional_target(
         }
     }
     best.map(|(_, ix)| ix)
+}
+
+pub(crate) fn grid_target(
+    key: &str,
+    current: Option<usize>,
+    enabled: &[bool],
+    columns: usize,
+) -> Option<usize> {
+    if columns == 0 || !enabled.iter().any(|enabled| *enabled) {
+        return None;
+    }
+    match key {
+        "up" | "down" => {
+            let Some(mut ix) = current.filter(|&ix| ix < enabled.len()) else {
+                return target(key, None, enabled);
+            };
+            loop {
+                if key == "up" {
+                    ix = ix.checked_sub(columns)?;
+                } else {
+                    ix = ix.checked_add(columns)?;
+                    if ix >= enabled.len() {
+                        return None;
+                    }
+                }
+                if enabled[ix] {
+                    return Some(ix);
+                }
+            }
+        }
+        _ => target(key, current, enabled),
+    }
 }
 
 #[cfg(test)]
@@ -115,6 +154,16 @@ mod tests {
         assert_eq!(current(None, Some(1), &enabled), Some(1));
         assert_eq!(current(Some(0), Some(1), &enabled), Some(1));
         assert_eq!(current(None, None, &enabled), Some(1));
+    }
+
+    #[test]
+    fn grid_target_moves_columns_and_skips_disabled_tiles() {
+        let enabled = [true, true, true, true, false, true, true, true, true];
+        assert_eq!(grid_target("right", Some(0), &enabled, 3), Some(1));
+        assert_eq!(grid_target("down", Some(1), &enabled, 3), Some(7));
+        assert_eq!(grid_target("up", Some(7), &enabled, 3), Some(1));
+        assert_eq!(grid_target("down", Some(7), &enabled, 3), None);
+        assert_eq!(grid_target("right", None, &enabled, 3), Some(0));
     }
 
     #[test]

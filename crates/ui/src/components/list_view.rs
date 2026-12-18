@@ -1,12 +1,13 @@
 //! A vertical list with selection and item click handling, like WinUI's `ListView`.
 
+use std::ops::Range;
 use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
     AnyElement, App, ElementId, FocusHandle, FontWeight, IntoElement, KeyDownEvent, ParentElement,
     RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString, StyleRefinement, Styled, Window,
-    div, prelude::*,
+    div, prelude::*, px,
 };
 
 use crate::metrics;
@@ -34,9 +35,12 @@ pub type ListViewItemClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 's
 struct ListScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
-    selections: Vec<motion::Transition>,
     focus_handles: Vec<FocusHandle>,
     active: Option<usize>,
+    selected: Option<usize>,
+    previous: Option<usize>,
+    selection: motion::Transition,
+    measured_heights: Vec<Option<f32>>,
 }
 
 /// One row of a [`ListView`].
@@ -198,9 +202,12 @@ impl RenderOnce for ListView {
         let state = window.use_keyed_state((id.clone(), "list-scroll"), cx, |_, _| ListScroll {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
-            selections: Vec::new(),
             focus_handles: Vec::new(),
             active: None,
+            selected: None,
+            previous: None,
+            selection: motion::Transition::new(1.),
+            measured_heights: Vec::new(),
         });
         let handle = state.read(cx).handle.clone();
         let wheel_state = state.clone();
@@ -217,51 +224,122 @@ impl RenderOnce for ListView {
                     && (selection_mode == ListViewSelectionMode::Single || on_item_click.is_some())
             })
             .collect();
-        state.update(cx, |state, cx| {
-            while state.focus_handles.len() < item_count {
-                state.focus_handles.push(cx.focus_handle());
-            }
-            state.focus_handles.truncate(item_count);
-            state.active = roving::current(selected, state.active, &focusable);
-        });
-        let focus_handles = state.read(cx).focus_handles.clone();
-        let current = state.read(cx).active;
         let m = motion::Motion::from_app(cx);
         let now = Instant::now();
-        let (selection_values, selection_animating) = state.update(cx, |state, _| {
-            let ListScroll { selections, .. } = state;
-            if selections.len() < item_count {
-                for ix in selections.len()..item_count {
-                    let selected_here =
-                        selection_mode != ListViewSelectionMode::None && selected == Some(ix);
-                    selections.push(motion::Transition::new(if selected_here { 1. } else { 0. }));
+        let animated_selected = (selection_mode != ListViewSelectionMode::None)
+            .then_some(selected)
+            .flatten();
+        let (selection_progress, selection_animating, focus_handles, current) =
+            state.update(cx, |state, cx| {
+                while state.focus_handles.len() < item_count {
+                    state.focus_handles.push(cx.focus_handle());
                 }
-            }
-            selections.truncate(item_count);
-            let mut any = false;
-            let values = (0..item_count)
-                .map(|ix| {
-                    let target =
-                        if selection_mode != ListViewSelectionMode::None && selected == Some(ix) {
-                            1.
-                        } else {
-                            0.
-                        };
-                    let (value, animating) =
-                        selections[ix].update(target, m.fast, motion::ease_in_out, now, m.reduced);
-                    any |= animating;
-                    value.clamp(0., 1.)
-                })
-                .collect::<Vec<_>>();
-            (values, any)
-        });
+                state.focus_handles.truncate(item_count);
+                state.measured_heights.resize(item_count, None);
+                state.active = roving::current(selected, state.active, &focusable);
+                if state.selected != animated_selected {
+                    state.previous = state.selected;
+                    state.selected = animated_selected;
+                    state.selection.restart(0., 1., now);
+                }
+                let (progress, animating) = if state.previous.is_some() {
+                    let (t, animating) = state.selection.progress(now, m.fast, m.reduced);
+                    if animating {
+                        (motion::ease_in_out(t.clamp(0., 1.)), true)
+                    } else {
+                        state.previous = None;
+                        (1., false)
+                    }
+                } else {
+                    (1., false)
+                };
+                (
+                    progress,
+                    animating,
+                    state.focus_handles.clone(),
+                    state.active,
+                )
+            });
         motion::request_frame(window, selection_animating);
+        let selected_now = state.read(cx).selected;
+        let previous_now = state.read(cx).previous;
 
+        let heights: Vec<f32> = items
+            .iter()
+            .enumerate()
+            .map(|(ix, item)| {
+                state
+                    .read(cx)
+                    .measured_heights
+                    .get(ix)
+                    .copied()
+                    .flatten()
+                    .unwrap_or_else(|| estimated_row_height(item))
+            })
+            .collect();
+        let virtualize = items.iter().all(|item| item.content.is_none());
+        let viewport = {
+            let measured = handle.bounds().size.height.as_f32();
+            if measured > 1. {
+                measured
+            } else {
+                window.viewport_size().height.as_f32().max(480.)
+            }
+        };
+        let scroll_top = (-handle.offset().y.as_f32()).max(0.);
+        let visible = if virtualize {
+            visible_range(&heights, viewport, scroll_top, spacing::XXXL.as_f32() * 4.)
+        } else {
+            0..item_count
+        };
+        let gap = spacing::XXS.as_f32();
+        let stride_before = |end: usize| -> f32 {
+            heights[..end.min(heights.len())]
+                .iter()
+                .map(|height| height + gap)
+                .sum()
+        };
+        let total_height = (stride_before(item_count) - gap).max(0.);
+        let top_spacer = if visible.start > 0 {
+            (stride_before(visible.start) - gap).max(0.)
+        } else {
+            0.
+        };
+        let bottom_spacer = if visible.end < item_count {
+            (total_height - stride_before(visible.end)).max(0.)
+        } else {
+            0.
+        };
+        let measured_state = state.clone();
+        let measured_start = visible.start;
+        let measured_count = visible.end.saturating_sub(visible.start);
+        let has_top_spacer = visible.start > 0;
         let key_state = state.clone();
         let key_enabled = focusable;
         let key_selected = selected;
         let key_on_select = on_select.clone();
         let mut list = div()
+            .on_children_prepainted(move |bounds: Vec<gpui::Bounds<gpui::Pixels>>, _, cx| {
+                if measured_count == 0 {
+                    return;
+                }
+                measured_state.update(cx, |state, _| {
+                    for (offset, bounds) in bounds.iter().enumerate() {
+                        if has_top_spacer && offset == 0 {
+                            continue;
+                        }
+                        let index = offset - usize::from(has_top_spacer);
+                        if index >= measured_count {
+                            break;
+                        }
+                        let slot = measured_start + index;
+                        if slot >= state.measured_heights.len() {
+                            state.measured_heights.resize(slot + 1, None);
+                        }
+                        state.measured_heights[slot] = Some(bounds.size.height.as_f32());
+                    }
+                });
+            })
             .id(id.clone())
             .role(Role::List)
             .flex()
@@ -273,13 +351,11 @@ impl RenderOnce for ListView {
             .track_scroll(&handle)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = wheel_state.clone();
-                let moved = state.update(cx, |state, cx| {
+                let _ = state.update(cx, |state, cx| {
                     let ListScroll { handle, smooth, .. } = state;
                     smooth.on_wheel(handle, event, window, cx)
                 });
-                if moved {
-                    cx.notify(view_id);
-                }
+                cx.notify(view_id);
             })
             .on_key_down(
                 move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
@@ -308,7 +384,15 @@ impl RenderOnce for ListView {
                 },
             );
 
-        for ((ix, item), selection_amount) in items.into_iter().enumerate().zip(selection_values) {
+        if has_top_spacer {
+            list = list.child(div().flex_none().h(px(top_spacer)));
+        }
+        for (ix, item) in items.into_iter().enumerate() {
+            if ix < visible.start || ix >= visible.end {
+                continue;
+            }
+            let selection_amount =
+                selection_amount(ix, selected_now, previous_now, selection_progress);
             let ListViewItem {
                 leading,
                 title,
@@ -414,9 +498,71 @@ impl RenderOnce for ListView {
             }
             list = list.child(row);
         }
+        if visible.end < item_count {
+            list = list.child(div().flex_none().h(px(bottom_spacer)));
+        }
 
         list.style().refine(&refine);
         list
+    }
+}
+
+pub(crate) fn selection_amount(
+    index: usize,
+    selected: Option<usize>,
+    previous: Option<usize>,
+    progress: f32,
+) -> f32 {
+    if selected == Some(index) {
+        progress.clamp(0., 1.)
+    } else if previous == Some(index) {
+        (1. - progress).clamp(0., 1.)
+    } else {
+        0.
+    }
+}
+
+fn estimated_row_height(item: &ListViewItem) -> f32 {
+    let mut height = spacing::S.as_f32() * 2.;
+    if item.title.is_some() {
+        height += 20.;
+    }
+    if item.subtitle.is_some() {
+        height += 16.;
+    }
+    if item.title.is_some() && item.subtitle.is_some() {
+        height += spacing::XXS.as_f32();
+    }
+    height.max(metrics::LIST_VIEW_ITEM_MIN_HEIGHT.as_f32())
+}
+
+pub(crate) fn visible_range(
+    heights: &[f32],
+    viewport: f32,
+    scroll_top: f32,
+    overscan: f32,
+) -> Range<usize> {
+    if heights.is_empty() {
+        return 0..0;
+    }
+    let top = scroll_top - overscan;
+    let bottom = scroll_top + viewport + overscan;
+    let gap = spacing::XXS.as_f32();
+    let mut y = 0.;
+    let mut start = heights.len();
+    let mut end = 0;
+    for (ix, height) in heights.iter().enumerate() {
+        let row_bottom = y + *height;
+        if row_bottom >= top && y <= bottom {
+            start = start.min(ix);
+            end = ix + 1;
+        }
+        y = row_bottom + gap;
+    }
+    if start >= heights.len() {
+        0..0
+    } else {
+        start..end
     }
 }
 
@@ -440,5 +586,21 @@ mod tests {
             .item(ListViewItem::new().title("Two"));
         assert_eq!(list.items.len(), 2);
         assert_eq!(list.selection_mode, ListViewSelectionMode::None);
+    }
+
+    #[test]
+    fn visible_range_skips_columns_and_keeps_overscan() {
+        let heights = vec![54.; 100];
+        let range = visible_range(&heights, 216., 540., 0.);
+        assert_eq!(range.start, 9);
+        assert!(range.end <= 14 && range.end >= 13);
+        assert_eq!(visible_range(&[], 200., 0., 100.), 0..0);
+    }
+
+    #[test]
+    fn selection_only_animates_the_selected_and_previous_rows() {
+        assert_eq!(selection_amount(1, Some(1), Some(0), 0.25), 0.25);
+        assert_eq!(selection_amount(0, Some(1), Some(0), 0.25), 0.75);
+        assert_eq!(selection_amount(2, Some(1), Some(0), 0.25), 0.);
     }
 }
