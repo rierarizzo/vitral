@@ -365,12 +365,30 @@ fn apply_accent(theme: &mut Theme, accent: Rgba) {
     theme.signal_line = Rgba { a: 0.6, ..base };
 }
 
+fn relative_luminance(color: Rgba) -> f32 {
+    let channel = |value: f32| {
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+}
+
+fn contrast_ratio(a: Rgba, b: Rgba) -> f32 {
+    let a = relative_luminance(a);
+    let b = relative_luminance(b);
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
 fn readable_on(accent: Rgba) -> Rgba {
-    let luminance = 0.2126 * accent.r + 0.7152 * accent.g + 0.0722 * accent.b;
-    if luminance > 0.55 {
-        rgb(0x1c2026)
+    let dark = rgb(0x1c2026);
+    let light = rgb(0xffffff);
+    if contrast_ratio(accent, dark) > contrast_ratio(accent, light) {
+        dark
     } else {
-        rgb(0xffffff)
+        light
     }
 }
 
@@ -758,6 +776,10 @@ mod tests {
         let light_accent = ThemeBuilder::new().accent_color(rgb(0xffeb99)).build();
         assert_eq!(light_accent.light().on_accent, rgb(0x1c2026));
         assert_eq!(light_accent.dark().on_accent, rgb(0x1c2026));
+
+        let green = ThemeBuilder::new().accent_color(rgb(0x00a000)).build();
+        assert_eq!(green.light().on_accent, rgb(0x1c2026));
+        assert!(contrast_ratio(rgb(0x00a000), green.light().on_accent) >= 4.5);
     }
 
     #[test]
