@@ -302,12 +302,7 @@ fn spin_value(key: &str, value: f64, min: f64, max: f64, step: f64) -> Option<f6
 }
 
 fn format_spin(value: f64) -> String {
-    if (value.fract()).abs() < 1e-9 {
-        format!("{value:.0}")
-    } else {
-        let text = format!("{value:.2}");
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
-    }
+    value.to_string()
 }
 
 #[cfg(test)]
@@ -323,6 +318,9 @@ mod tests {
         assert_eq!(spin_value("a", 5., 0., 10., 1.), None);
         assert_eq!(format_spin(12.), "12");
         assert_eq!(format_spin(12.5), "12.5");
+        assert_eq!(format_spin(0.001), "0.001");
+        let value = spin_value("up", 0., 0., 1., 0.001).unwrap();
+        assert_eq!(format_spin(value), "0.001");
         assert_eq!(SpinButton::new("spin", 0.).step(f64::NAN).step, 1.);
     }
 }
