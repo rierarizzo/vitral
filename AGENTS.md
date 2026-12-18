@@ -56,8 +56,8 @@ cargo run -p greenchat
 - Update rustdoc and the relevant file in `docs/` when public API or usage
   changes; keep `skills/vitral/` references/assets aligned with public
   tokens, metrics and patterns. The skill lives in the repository root and must
-  remain client-agnostic (plain `SKILL.md`, English). Use conventional commits; never release,
-  bump versions or push unless asked.
+  remain client-agnostic (plain `SKILL.md`, English). Use conventional commits;
+  never release, bump versions or push unless asked.
 
 Detailed conventions live in [docs/architecture.md](docs/architecture.md).
 User-facing guides: [usage](docs/usage.md), [components](docs/components.md),
