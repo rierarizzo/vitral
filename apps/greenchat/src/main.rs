@@ -135,8 +135,6 @@ struct GreenChat {
     chat_list_scroll: ScrollHandle,
     page_scroll: ScrollHandle,
     scroll_page: Page,
-    scroll_selected: Option<String>,
-    scroll_message_count: usize,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -244,8 +242,6 @@ impl GreenChat {
             chat_list_scroll: ScrollHandle::new(),
             page_scroll: ScrollHandle::new(),
             scroll_page: Page::Chats,
-            scroll_selected: None,
-            scroll_message_count: 0,
             _subscriptions: vec![composer_sub, window_appearance],
         }
     }
@@ -478,8 +474,12 @@ impl GreenChat {
                         local_time::now_minutes(),
                         chat_visible,
                     );
-                    if this.model.selected_chat.as_deref() == Some(&chat_id) {
-                        this.messages_scroll.scroll_to_bottom();
+                    if chat_visible {
+                        let offset = this.messages_scroll.offset().y;
+                        let max = this.messages_scroll.max_offset().y;
+                        if near_bottom(offset, max) {
+                            this.messages_scroll.scroll_to_bottom();
+                        }
                     }
                     cx.notify();
                 }
@@ -1163,15 +1163,6 @@ impl GreenChat {
     ) -> AnyElement {
         let theme = *theme;
         let colors = *colors;
-        let scroll_key = (
-            self.model.selected_chat.clone(),
-            self.model.selected().map(|c| c.messages.len()).unwrap_or(0),
-        );
-        if self.scroll_selected != scroll_key.0 || self.scroll_message_count != scroll_key.1 {
-            self.scroll_selected = scroll_key.0;
-            self.scroll_message_count = scroll_key.1;
-            self.messages_scroll.scroll_to_bottom();
-        }
         let Some(chat) = self.model.selected().cloned() else {
             let content = div()
                 .relative()
@@ -1447,6 +1438,11 @@ impl GreenChat {
 
 fn conversation_changed(previous: Option<&str>, next: &str) -> bool {
     previous != Some(next)
+}
+
+fn near_bottom(offset_y: Pixels, max_offset_y: Pixels) -> bool {
+    let distance = max_offset_y + offset_y;
+    distance >= px(0.) && distance <= spacing::XXXL
 }
 
 fn tracked_trigger(
@@ -3395,6 +3391,13 @@ mod tests {
         assert!(!conversation_changed(Some("sofia"), "sofia"));
         assert!(conversation_changed(Some("sofia"), "tomas"));
         assert!(conversation_changed(None, "tomas"));
+    }
+
+    #[test]
+    fn incoming_replies_only_scroll_when_already_near_the_bottom() {
+        assert!(near_bottom(px(-400.), px(400.)));
+        assert!(near_bottom(px(-390.), px(400.)));
+        assert!(!near_bottom(px(-100.), px(400.)));
     }
 
     #[test]
