@@ -322,9 +322,14 @@ fn slide_value(key: &str, value: f32, step: f32) -> Option<f32> {
     })
 }
 
-/// Snaps a normalized value to the nearest step.
+/// Snaps a normalized value to the nearest step, including both endpoints.
 fn snap(value: f32, step: f32) -> f32 {
-    ((value / step).round() * step).clamp(0., 1.)
+    let value = value.clamp(0., 1.);
+    let stepped = ((value / step).round() * step).clamp(0., 1.);
+    [0., 1., stepped]
+        .into_iter()
+        .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
+        .unwrap_or(value)
 }
 
 #[cfg(test)]
@@ -348,6 +353,9 @@ mod tests {
     fn values_snap_to_the_step_and_invalid_steps_are_ignored() {
         assert!((snap(0.54, 0.1) - 0.5).abs() < 1e-5);
         assert!((snap(0.56, 0.1) - 0.6).abs() < 1e-5);
+        assert_eq!(snap(0., 0.3), 0.);
+        assert_eq!(snap(1., 0.3), 1.);
+        assert!((snap(0.91, 0.3) - 0.9).abs() < 1e-5);
         assert_eq!(RangeBase::new("step", 0.5).step(0.25).step, 0.25);
         assert_eq!(RangeBase::new("step", 0.5).step(0.).step, DEFAULT_STEP);
         assert_eq!(
