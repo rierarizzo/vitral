@@ -16,7 +16,7 @@ pub enum MessageKind {
     VoiceNote,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MessageStatus {
     Sent,
     Delivered,
@@ -597,7 +597,7 @@ impl AppModel {
     pub fn set_outgoing_status(&mut self, chat_id: &str, status: MessageStatus) {
         if let Some(chat) = self.chats.iter_mut().find(|c| c.id == chat_id) {
             for message in &mut chat.messages {
-                if message.is_outgoing() {
+                if message.is_outgoing() && message.status < status {
                     message.status = status;
                 }
             }
@@ -902,6 +902,22 @@ mod tests {
         model.archive_chat("diseno-lanzamiento");
         assert_eq!(model.selected_chat.as_deref(), Some(sofia.as_str()));
         assert_eq!(model.chat(&sofia).unwrap().unread_count, 0);
+    }
+
+    #[test]
+    fn delivered_does_not_downgrade_read_messages() {
+        let mut model = AppModel::new(now());
+        let target = chat_id(&model, "Elena Torres").to_string();
+        model.select_chat(&target);
+        let (_, first) = model.send_message("uno", now()).unwrap();
+        model.complete_follow_up(&target, first, false, now(), true);
+        let (_, second) = model.send_message("dos", now()).unwrap();
+        model.set_outgoing_status(&target, MessageStatus::Delivered);
+        let messages = &model.chat(&target).unwrap().messages;
+        let first = messages.iter().find(|m| m.id == first).unwrap();
+        let second = messages.iter().find(|m| m.id == second).unwrap();
+        assert_eq!(first.status, MessageStatus::Read);
+        assert_eq!(second.status, MessageStatus::Delivered);
     }
 
     #[test]
