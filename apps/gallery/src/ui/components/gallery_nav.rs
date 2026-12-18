@@ -13,8 +13,7 @@ pub(crate) fn gallery_nav(
 ) -> NavigationView {
     let mut nav = NavigationView::new("app-nav")
         .open(open)
-        .toggle_placement(PaneTogglePlacement::TitleBar)
-        .show_footer_when_collapsed(true);
+        .toggle_placement(PaneTogglePlacement::TitleBar);
 
     for page in [Page::Home, Page::Design, Page::About] {
         nav = nav.item(nav_item(page, selected == page, &gallery));

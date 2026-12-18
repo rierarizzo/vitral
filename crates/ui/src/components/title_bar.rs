@@ -1,9 +1,10 @@
 //! A WinUI-style title bar for client-side window decorations.
 //!
 //! Left to right: an optional leading control (a pane toggle), the app icon and title
-//! (with an optional subtitle), a drag area, an optional content slot (a search box, a tab
-//! strip), another drag area, the right header (where apps put a menu or account button)
-//! and the native caption buttons.
+//! (with an optional subtitle), a drag area, the right header (where apps put a menu or
+//! account button) and the native caption buttons. The optional `content` slot (a search
+//! box, a tab strip) floats in a non-interactive overlay centered horizontally over the
+//! whole bar, so clicks outside the content still reach the drag areas and caption buttons.
 //!
 //! Interactive parts stay siblings of the drag areas, never inside them: on Windows the
 //! system asks about the topmost area under the pointer, so a drag area around a control
@@ -63,7 +64,9 @@ impl TitleBar {
         self
     }
 
-    /// The middle slot: a search box, a tab strip, a status badge.
+    /// Centered horizontally over the whole bar in the default layout: a search box,
+    /// a tab strip, a status badge. The caller sets its width. With `centered_title(true)`
+    /// it moves next to the right header instead.
     pub fn content(mut self, content: impl IntoElement) -> Self {
         self.content = Some(content.into_any_element());
         self
@@ -158,6 +161,7 @@ impl RenderOnce for TitleBar {
 
         let mut bar = div()
             .id(id)
+            .relative()
             .w_full()
             .h(px(48.))
             .flex_none()
@@ -188,25 +192,10 @@ impl RenderOnce for TitleBar {
                     .pr(spacing::S)
                     .window_control_area(WindowControlArea::Drag)
                     .child(title_group(icon, title, subtitle, &theme)),
-            );
+            )
+            .child(drag_area("title-bar-drag-fill"));
 
-        bar = match content {
-            Some(content) => bar
-                .child(drag_area("title-bar-drag-start"))
-                .child(
-                    div()
-                        .h_full()
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .px(spacing::S)
-                        .child(content),
-                )
-                .child(drag_area("title-bar-drag-end")),
-            None => bar.child(drag_area("title-bar-drag-fill")),
-        };
-
-        bar.children(right_header.map(|right_header| {
+        bar = bar.children(right_header.map(|right_header| {
             div()
                 .h_full()
                 .flex_none()
@@ -214,8 +203,31 @@ impl RenderOnce for TitleBar {
                 .items_center()
                 .px(spacing::XS)
                 .child(right_header)
-        }))
-        .child(caption_controls(window, &theme))
+        }));
+
+        // The overlay has no handlers or occluder of its own: only the content inside
+        // it takes input, and the rest falls through to the drag areas and captions.
+        if let Some(content) = content {
+            bar = bar.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .h_full()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .px(spacing::S)
+                            .child(content),
+                    ),
+            );
+        }
+
+        bar.child(caption_controls(window, &theme))
     }
 }
 
@@ -337,5 +349,11 @@ mod tests {
             .centered_title(true);
         assert!(bar.centered_title);
         assert_eq!(bar.subtitle.as_deref(), Some("sub"));
+    }
+
+    #[test]
+    fn title_bar_stores_content() {
+        let bar = TitleBar::new("bar", "Title").content(div());
+        assert!(bar.content.is_some());
     }
 }

@@ -1155,7 +1155,6 @@ impl Gallery {
             .pane_title("Navegación")
             .width(px(220.))
             .compact_width(if compact { px(56.) } else { px(48.) })
-            .show_footer_when_collapsed(true)
             .indicator_animation(animation)
             .on_toggle(move |next, _, cx| {
                 toggle_gallery.update(cx, |this, cx| {

@@ -40,7 +40,8 @@ Guidelines:
 
 - `M` inside a group and between content areas.
 - `L` between groups and between a surface edge and its text.
-- `XXL` desktop page padding and section separation.
+- `XXL` desktop page padding (inside `Page`'s scroll viewport) and section
+  separation.
 - `XXXL` large layout margins.
 - `2`, `6`, `10` are optical/icon nudges, not general gaps.
 - Keep titles closer to their content than to the previous section.

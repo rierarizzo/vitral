@@ -11,7 +11,8 @@ use crate::window::WindowState;
 
 /// The root of a Vitral app: resolves the backdrop base color, paints the UI
 /// font and title bar, and lays out an optional navigation pane beside the
-/// content. Extra children are appended after the content area (overlays).
+/// content. `title_content()` places content centered in the title bar; extra
+/// children are appended after the content area (overlays).
 #[derive(IntoElement)]
 pub struct AppShell {
     id: ElementId,
@@ -19,6 +20,7 @@ pub struct AppShell {
     subtitle: Option<SharedString>,
     icon: Option<AnyElement>,
     leading: Option<AnyElement>,
+    title_content: Option<AnyElement>,
     right_header: Option<AnyElement>,
     nav: Option<AnyElement>,
     content: Option<AnyElement>,
@@ -35,6 +37,7 @@ impl AppShell {
             subtitle: None,
             icon: None,
             leading: None,
+            title_content: None,
             right_header: None,
             nav: None,
             content: None,
@@ -64,6 +67,12 @@ impl AppShell {
     /// A leading title-bar control, such as a navigation toggle.
     pub fn leading(mut self, leading: impl IntoElement) -> Self {
         self.leading = Some(leading.into_any_element());
+        self
+    }
+
+    /// Centered title-bar content, such as a search box or status badge.
+    pub fn title_content(mut self, content: impl IntoElement) -> Self {
+        self.title_content = Some(content.into_any_element());
         self
     }
 
@@ -101,6 +110,7 @@ impl RenderOnce for AppShell {
             subtitle,
             icon,
             leading,
+            title_content,
             right_header,
             nav,
             content,
@@ -120,6 +130,9 @@ impl RenderOnce for AppShell {
         }
         if let Some(leading) = leading {
             title_bar = title_bar.leading(leading);
+        }
+        if let Some(title_content) = title_content {
+            title_bar = title_bar.content(title_content);
         }
         if let Some(right_header) = right_header {
             title_bar = title_bar.right_header(right_header);
@@ -171,6 +184,7 @@ mod tests {
             .subtitle("Home")
             .icon(div())
             .leading(div())
+            .title_content(div())
             .right_header(div())
             .nav(div())
             .content(div());
@@ -179,6 +193,7 @@ mod tests {
         assert_eq!(shell.window_state.unwrap().backdrop(), state.backdrop());
         assert!(shell.icon.is_some());
         assert!(shell.leading.is_some());
+        assert!(shell.title_content.is_some());
         assert!(shell.right_header.is_some());
         assert!(shell.nav.is_some());
         assert!(shell.content.is_some());

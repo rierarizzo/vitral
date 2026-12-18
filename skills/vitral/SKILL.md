@@ -111,9 +111,12 @@ and reuse Vitral whenever an existing API fits.
   `cx.new` and queried/updated through their entity API.
 - `SettingsCard` already owns title/description/control layout. Do not wrap it
   in another hand-styled card; use `SettingsGroup` for groups.
-- `Page` owns its scroll page surface, `XXL` padding, column gap and enter
-  transition. Use a custom shell/page only when a layout genuinely needs it
-  (for example, a split chat view).
+- `Page` owns its scroll page surface, `XXL` content padding inside the
+  viewport, column gap and enter transition. Use a custom shell/page only when
+  a layout genuinely needs it (for example, a split chat view).
+- `AppShell::title_content(...)` centers content such as a search box over the
+  whole title bar; the caller sets its width and empty bar space still drags
+  the window.
 - Use `BoundsTracker` to measure a trigger for `Flyout::target` or
   `MenuFlyout::target`; compare bounds before triggering redundant state work.
 - Use `Theme` tokens for colors and states. WinUI slider/thumb overrides or

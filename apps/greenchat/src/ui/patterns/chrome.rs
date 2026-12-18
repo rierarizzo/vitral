@@ -19,7 +19,6 @@ impl GreenChat {
             .toggle_placement(PaneTogglePlacement::Pane)
             .compact_width(px(56.))
             .width(px(220.))
-            .show_footer_when_collapsed(true)
             .on_toggle(move |open, _, cx| {
                 let _ = nav_entity.update(cx, |this, cx| {
                     this.nav_open = open;

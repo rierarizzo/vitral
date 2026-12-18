@@ -9,8 +9,9 @@ no-ops), so most apps only need `window::open`.
 Start from `apps/template`, which uses only Vitral patterns, layout and
 controls: no `div()`, `px()`, color literals or `gpui::` imports live in app
 screen code. `AppShell` owns the window surface, title bar, navigation pane and
-content area; `Page` adds the scrolling layered page with `XXL` padding and
-section spacing; `PageHeader`, `Section`, `SettingsGroup` and `EmptyState`
+content area (`title_content(...)` centers content such as a search box in the
+title bar); `Page` adds the scrolling layered page with `XXL` content padding
+that scrolls with the content and section spacing; `PageHeader`, `Section`, `SettingsGroup` and `EmptyState`
 package the repeated content patterns:
 
 ```rust
@@ -453,7 +454,9 @@ rail (the pane width animates with `open`). `Top` renders a horizontal bar, so
 the app stacks it above the content instead of beside it.
 The pane header, custom content and footer take free-form elements
 (`pane_header()`, `pane_custom_content()`, `footer()`), and `footer_item()` can
-be called more than once.
+be called more than once. Footer items stay visible as compact icons in the
+collapsed rail and `Top` bar; use `show_footer_when_collapsed(true)` to keep a
+free-form `footer()` visible while collapsed.
 In `Top` mode pane titles and section headers are omitted; footer items join the
 bar and overflow scrolls horizontally.
 

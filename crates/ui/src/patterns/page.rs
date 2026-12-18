@@ -10,10 +10,14 @@ use crate::motion;
 use crate::spacing;
 use crate::theme::Theme;
 
-/// The scrolling page area: layered surface, desktop page padding, an `XXL`
-/// column for sections and the enter transition. `id` drives the enter
-/// animation and keys the scroll state; pass a page-dependent id to replay the
-/// transition and start at the top on navigation.
+/// The scrolling page area: layered surface, `XXL` content padding inside the
+/// scroll viewport, an `XXL` column for sections and the enter transition.
+/// `id` drives the enter animation and keys the scroll state; pass a
+/// page-dependent id to replay the transition and start at the top on
+/// navigation.
+///
+/// The viewport is full-bleed, so scrolled content clips at the page edges
+/// instead of a fixed padding frame.
 #[derive(IntoElement)]
 pub struct Page {
     id: ElementId,
@@ -56,6 +60,8 @@ impl RenderOnce for Page {
         let scroll_id = (id.clone(), "vitral-page");
         let body = div()
             .w_full()
+            .px(spacing::XXL)
+            .py(spacing::XXL)
             .child(
                 div()
                     .flex()
@@ -72,7 +78,6 @@ impl RenderOnce for Page {
             .flex_1()
             .h_full()
             .bg(theme.layer)
-            .p(crate::spacing::XXL)
             .child(body);
         if let Some(scroll) = scroll {
             viewer = viewer.handle(scroll);

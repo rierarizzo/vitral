@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `AppShell::title_content(...)` places centered content such as a search box
+  over the whole title bar.
+
+### Changed
+
+- `TitleBar::content(...)` is centered horizontally over the full title bar in
+  a non-interactive overlay, so empty bar space still drags the window and
+  caption buttons keep working.
+- `Page` moves its `XXL` padding inside the scroll viewport, so scrolled
+  content clips at the page edges with no fixed empty frame.
+- `NavigationView` keeps `footer_item()` entries visible as compact icons in the
+  collapsed `LeftCompact` rail and `Top` bar, matching WinUI 3;
+  `show_footer_when_collapsed()` now only opts a free-form `footer()` into the
+  collapsed pane.
+
 ## [0.1.0-alpha.14] - 2026-12-18
 
 ### Added

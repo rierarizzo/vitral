@@ -94,6 +94,11 @@ fn items_visible(mode: PaneDisplayMode, fraction: f32) -> bool {
     mode != PaneDisplayMode::LeftMinimal || fraction > 0.001
 }
 
+/// Footer items follow the visible pane as compact icons, like WinUI `FooterMenuItems`.
+fn footer_items_visible(mode: PaneDisplayMode, fraction: f32) -> bool {
+    items_visible(mode, fraction)
+}
+
 /// Lays out `widths` left to right: each `(left, width)` and the total axis length.
 fn top_item_positions(widths: &[f32]) -> (Vec<(f32, f32)>, f32) {
     let mut x = 0.;
@@ -232,14 +237,16 @@ impl NavigationView {
         self
     }
 
-    /// Keeps the footer visible while the pane is collapsed.
+    /// Keeps a free-form `footer()` visible while the pane is collapsed.
+    /// `footer_item()` entries already stay visible as compact icons.
     pub fn show_footer_when_collapsed(mut self, show: bool) -> Self {
         self.footer_when_collapsed = show;
         self
     }
 
     /// A footer `NavigationViewItem`, like WinUI's `FooterMenuItems`. Can be called
-    /// more than once; the items follow the pane's collapsed/expanded layout.
+    /// more than once; the items follow the pane's collapsed/expanded layout and stay
+    /// visible as compact icons in the collapsed rail.
     pub fn footer_item(mut self, item: NavigationViewItem) -> Self {
         self.footer_items.push(item);
         self
@@ -723,7 +730,7 @@ impl RenderOnce for NavigationView {
         }
 
         let mut footer_rows: Vec<AnyElement> = Vec::new();
-        if show_items && (footer_when_collapsed || f > 0.001) {
+        if footer_items_visible(display_mode, f) {
             for (item, selection) in footer_items.into_iter().zip(footer_selection_values) {
                 footer_rows.push(
                     div()
@@ -945,6 +952,14 @@ mod tests {
             closed_pane_width(PaneDisplayMode::LeftCompact, px(48.)),
             px(48.)
         );
+    }
+
+    #[test]
+    fn footer_items_stay_in_the_collapsed_rail() {
+        assert!(footer_items_visible(PaneDisplayMode::LeftCompact, 0.));
+        assert!(footer_items_visible(PaneDisplayMode::Top, 0.));
+        assert!(!footer_items_visible(PaneDisplayMode::LeftMinimal, 0.));
+        assert!(footer_items_visible(PaneDisplayMode::LeftMinimal, 0.5));
     }
 
     #[test]
