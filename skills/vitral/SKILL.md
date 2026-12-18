@@ -102,9 +102,10 @@ and reuse Vitral whenever an existing API fits.
 - `TextBlock` defaults to primary text color and wrapping. Set `.variant()` and
   `.color(TextColor::...)` explicitly when the surrounding context should not
   decide the color. Do not set raw `text_size`/`line_height` pairs for labels.
-- `IconButton` requires an accessible label; its glyph size is fixed by the
-  component. Use `Button` variants for text actions and `Tooltip`/`.tooltip`
-  for extra hints.
+- `IconButton` and `IconToggleButton` require an accessible label; their glyph
+  size is fixed by the component. Use `IconToggleButton` for icon-only on/off
+  states with controlled `.checked(bool)` and `.on_change(bool, ...)`, `Button`
+  variants for text actions and `Tooltip`/`.tooltip` for extra hints.
 - Controlled controls take state through builders and report changes through
   callbacks; call `cx.notify()` after updating app state. Entity-backed controls
   (`TextBox`, `ComboBox`, `DropDownButton`, `AutoSuggestBox`) are created with
@@ -120,7 +121,10 @@ and reuse Vitral whenever an existing API fits.
 - Use `BoundsTracker` to measure a trigger for `Flyout::target` or
   `MenuFlyout::target`; compare bounds before triggering redundant state work.
 - Use `Theme` tokens for colors and states. WinUI slider/thumb overrides or
-  bespoke surfaces are exceptions and should be documented.
+  bespoke surfaces are exceptions and should be documented. For slim playback
+  or volume bars use `Slider::appearance(SliderAppearance::Media)`: the thumb
+  stays hidden at rest and appears on hover, focus or drag, and the full
+  control height remains interactive.
 - Put off-ramp WinUI metrics in `metrics.rs` with the WinUI resource name in a
   doc comment; keep on-ramp values on `spacing::*`/`Space`.
 - Use `with_animation` or `motion::Transition` for motion and respect GPUI's

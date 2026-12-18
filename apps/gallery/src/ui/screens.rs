@@ -326,7 +326,7 @@ impl Gallery {
             Page::Progress => self.progress_samples(theme),
             Page::Navigation => self.navigation_samples(theme, cx),
             Page::TitleBar => self.title_bar_samples(theme),
-            Page::IconButton => self.icon_button_samples(theme),
+            Page::IconButton => self.icon_button_samples(theme, cx),
             Page::DropDown => self.drop_down_samples(theme),
             Page::MenuFlyout => self.menu_flyout_samples(theme, cx),
             Page::ContextFlyout => self.context_flyout_samples(theme, cx),
@@ -533,6 +533,28 @@ impl Gallery {
                     }),
             );
 
+        let media_slider = div()
+            .flex()
+            .flex_col()
+            .gap(spacing::S_NUDGE)
+            .w_full()
+            .max_w(px(420.))
+            .child(
+                Slider::new("media-volume", self.gain)
+                    .appearance(SliderAppearance::Media)
+                    .label("Volumen")
+                    .step(0.05)
+                    .on_change({
+                        let gallery = cx.entity();
+                        move |value, _, cx| {
+                            gallery.update(cx, |this, cx| {
+                                this.gain = value;
+                                cx.notify();
+                            });
+                        }
+                    }),
+            );
+
         div()
             .flex()
             .flex_col()
@@ -543,6 +565,7 @@ impl Gallery {
                 "Colores y paso personalizados",
                 styled_slider,
             ))
+            .child(example(theme, "Aspecto Media", media_slider))
             .into_any_element()
     }
 
@@ -1469,7 +1492,9 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn icon_button_samples(&mut self, theme: &Theme) -> AnyElement {
+    fn icon_button_samples(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let checked = self.icon_toggle;
+        let gallery = cx.entity();
         let buttons = div()
             .flex()
             .flex_wrap()
@@ -1498,6 +1523,22 @@ impl Gallery {
             .child(
                 IconButton::new("icon-disabled", "\u{E74E}", "Guardar")
                     .variant(ButtonVariant::Accent)
+                    .disabled(true),
+            )
+            .child(
+                IconToggleButton::new("icon-toggle-play", "\u{E768}", "Reproducción")
+                    .checked(checked)
+                    .tooltip("Reproducción")
+                    .on_change(move |next, _, cx| {
+                        gallery.update(cx, |this, cx| {
+                            this.icon_toggle = next;
+                            cx.notify();
+                        });
+                    }),
+            )
+            .child(
+                IconToggleButton::new("icon-toggle-disabled", "\u{E8EE}", "Repetir")
+                    .checked(true)
                     .disabled(true),
             );
 

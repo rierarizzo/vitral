@@ -5,9 +5,9 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
-    App, Bounds, BoxShadow, DispatchPhase, ElementId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Rgba, Role, StyleRefinement, Styled, Window, WindowId, canvas, div, fill,
-    point, prelude::*, px, size,
+    App, Bounds, BoxShadow, DispatchPhase, ElementId, FocusHandle, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Rgba, Role, StyleRefinement, Styled, Window, WindowId,
+    canvas, div, fill, point, prelude::*, px, size,
 };
 
 use crate::metrics;
@@ -24,6 +24,7 @@ const DEFAULT_STEP: f32 = 0.01;
 
 struct RangeState {
     transition: motion::Transition,
+    focus: FocusHandle,
 }
 
 /// What a range control runs with the new position, 0 (left) to 1 (right).
@@ -44,6 +45,7 @@ pub struct RangeBase {
     thumb_border_color: Rgba,
     dot_color: Rgba,
     focus_ring: Option<BoxShadow>,
+    media: bool,
     refine: StyleRefinement,
 }
 
@@ -62,6 +64,7 @@ impl RangeBase {
             thumb_border_color: Rgba::default(),
             dot_color: Rgba::default(),
             focus_ring: None,
+            media: false,
             refine: StyleRefinement::default(),
         }
     }
@@ -119,6 +122,13 @@ impl RangeBase {
         self.focus_ring = Some(ring);
         self
     }
+
+    /// Draws a slim media track whose thumb stays hidden until the control is
+    /// hovered, focused or dragged.
+    pub fn media(mut self, media: bool) -> Self {
+        self.media = media;
+        self
+    }
 }
 
 impl Styled for RangeBase {
@@ -142,9 +152,11 @@ impl RenderOnce for RangeBase {
                 .is_some_and(|(last_window, last_id)| *last_window == window_id && last_id == &id)
         });
         let m = motion::Motion::from_app(cx);
-        let state = window.use_keyed_state((id.clone(), "range-value"), cx, |_, _| RangeState {
+        let state = window.use_keyed_state((id.clone(), "range-value"), cx, |_, cx| RangeState {
             transition: motion::Transition::new(value),
+            focus: cx.focus_handle().tab_stop(true),
         });
+        let focus = state.read(cx).focus.clone();
         let now = Instant::now();
         let (shown_value, animating) = state.update(cx, |state, _| {
             if dragging_now {
@@ -165,6 +177,8 @@ impl RenderOnce for RangeBase {
         let thumb_color = self.thumb_color;
         let thumb_border_color = self.thumb_border_color;
         let dot_color = self.dot_color;
+        let media = self.media;
+        let focus_for_paint = focus.clone();
 
         let mut el = div()
             .id(id.clone())
@@ -183,6 +197,7 @@ impl RenderOnce for RangeBase {
                 el = el.focus_visible(move |style| style.shadow(vec![ring]));
             }
             el = el
+                .track_focus(&focus)
                 .focusable()
                 .tab_stop(true)
                 .on_key_down(move |event, window, cx| {
@@ -212,30 +227,37 @@ impl RenderOnce for RangeBase {
                     let dot_size = if active { DOT + 2. } else { DOT };
                     let left = bounds.origin.x + px(KNOB / 2.);
                     let width = (bounds.size.width - px(KNOB)).max(px(1.));
+                    // A 4 px track's pill radius is half its height; paint_quad does
+                    // not clamp the larger radius::PILL token.
+                    let track_corner = px(TRACK / 2.);
                     let track =
                         Bounds::new(point(left, mid - px(TRACK / 2.)), size(width, px(TRACK)));
-                    window.paint_quad(fill(track, track_color).corner_radii(px(TRACK / 2.)));
+                    window.paint_quad(fill(track, track_color).corner_radii(track_corner));
 
                     let filled = Bounds::new(track.origin, size(width * shown_value, px(TRACK)));
-                    window.paint_quad(fill(filled, fill_color).corner_radii(px(TRACK / 2.)));
+                    window.paint_quad(fill(filled, fill_color).corner_radii(track_corner));
 
-                    let x = left + width * shown_value;
-                    let knob = Bounds::new(
-                        point(x - px(knob_size / 2.), mid - px(knob_size / 2.)),
-                        size(px(knob_size), px(knob_size)),
-                    );
-                    window.paint_quad(
-                        fill(knob, thumb_color)
-                            .corner_radii(px(knob_size / 2.))
-                            .border_widths(px(1.))
-                            .border_color(thumb_border_color),
-                    );
+                    let show_thumb =
+                        thumb_visible(media, hovered, focus_for_paint.is_focused(window), dragging);
+                    if show_thumb {
+                        let x = left + width * shown_value;
+                        let knob = Bounds::new(
+                            point(x - px(knob_size / 2.), mid - px(knob_size / 2.)),
+                            size(px(knob_size), px(knob_size)),
+                        );
+                        window.paint_quad(
+                            fill(knob, thumb_color)
+                                .corner_radii(px(knob_size / 2.))
+                                .border_widths(px(1.))
+                                .border_color(thumb_border_color),
+                        );
 
-                    let center = Bounds::new(
-                        point(x - px(dot_size / 2.), mid - px(dot_size / 2.)),
-                        size(px(dot_size), px(dot_size)),
-                    );
-                    window.paint_quad(fill(center, dot_color).corner_radii(px(dot_size / 2.)));
+                        let center = Bounds::new(
+                            point(x - px(dot_size / 2.), mid - px(dot_size / 2.)),
+                            size(px(dot_size), px(dot_size)),
+                        );
+                        window.paint_quad(fill(center, dot_color).corner_radii(px(dot_size / 2.)));
+                    }
 
                     if disabled {
                         return;
@@ -311,6 +333,12 @@ impl RenderOnce for RangeBase {
     }
 }
 
+/// Whether the thumb shows for the current state: always in the standard
+/// appearance, and only on hover, focus or drag in the media appearance.
+fn thumb_visible(media: bool, hovered: bool, focused: bool, dragging: bool) -> bool {
+    !media || hovered || focused || dragging
+}
+
 /// The value a range key moves to, or None for other keys.
 fn slide_value(key: &str, value: f32, step: f32) -> Option<f32> {
     Some(match key {
@@ -335,6 +363,15 @@ fn snap(value: f32, step: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_hides_the_thumb_only_at_rest() {
+        assert!(thumb_visible(false, false, false, false));
+        assert!(!thumb_visible(true, false, false, false));
+        assert!(thumb_visible(true, true, false, false));
+        assert!(thumb_visible(true, false, true, false));
+        assert!(thumb_visible(true, false, false, true));
+    }
 
     #[test]
     fn keys_move_the_range_and_stop_at_the_ends() {

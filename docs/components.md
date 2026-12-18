@@ -11,7 +11,7 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `ToggleSwitch` | Labeled toggle with disabled state; `accessibility_label()` sets a separate accessible name for an icon-only or unlabeled switch. |
 | `ToggleButton` | Button that keeps a checked state. |
 | `HyperlinkButton` | Inline text link with focus and press feedback. |
-| `Slider` | Horizontal slider; `label()` sets its accessible name, `track_color()` / `fill_color()` / `thumb_color()` / `thumb_border_color()` / `dot_color()` override the theme, and `step()` sets the keyboard increment and pointer snapping (default 0.01). |
+| `Slider` | Horizontal slider; `label()` sets its accessible name, `track_color()` / `fill_color()` / `thumb_color()` / `thumb_border_color()` / `dot_color()` override the theme, and `step()` sets the keyboard increment and pointer snapping (default 0.01). `appearance(SliderAppearance::Media)` draws a slim 4 px pill track with the thumb hidden at rest and shown on hover, focus or drag; the full 32 px height stays interactive. |
 | `SpinButton` | Numeric input with up/down buttons and arrow keys. |
 | `TextBox` | Input with IME, selection and clipboard support; `frameless()`, `height()`, `leading_icon()`, `on_text_changed()`, `on_submit()`, and multiline mode via `accepts_return(true)` + `max_height()`. |
 | `AutoSuggestBox` | Search field with query icon, text-change events and query submit. |
@@ -44,6 +44,7 @@ Primitives live in `vitral_ui::primitives`; public controls live in
 | `FontIcon` | Segoe Fluent Icons symbol. |
 | `Tooltip` | Text bubble surface; buttons use `.tooltip("...")` directly. Button tooltips show after WinUI's 800 ms mouse hover delay, hide on press and on leave, and paint below popups (`Popup` priority 100 vs tooltip 50) so an open menu never shares the screen with a stale tooltip. |
 | `IconButton` | Icon-only button, 32 px by default; `variant()`, `size()` and `tooltip()` configure it; requires an accessible label in `new`. |
+| `IconToggleButton` | Icon-only toggle button, 32 px by default; controlled `checked()` state with `on_change(bool, ...)`, plus `disabled()`, `size()` and `tooltip()`; requires an accessible label in `new` and uses the toggle accent palette when checked. |
 | `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }`. It uses

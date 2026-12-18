@@ -54,6 +54,7 @@ builders. Names keep WinUI's meaning (`checked` for `IsChecked`, `on` for `IsOn`
 ```rust
 CheckBox::new("thumbnails", "Show thumbnails").checked(self.thumbnails)
 ToggleButton::new("bold", "Bold").checked(self.bold)
+IconToggleButton::new("play", "\u{E768}", "Play").checked(self.playing)
 ToggleSwitch::new("animations").on(self.animations).label("Animations")
 ```
 
@@ -97,8 +98,12 @@ IconButton::new("play", "\u{E768}", "Play")
 
 When a control has no visible label, set its accessible name separately instead
 of drawing one: `ToggleSwitch::new("sound").accessibility_label("Turn sound on or off")`.
+`IconToggleButton` takes its required accessible label as the third `new`
+argument and reports the next checked state through `on_change(bool, ...)`.
 `Slider` color overrides and `step()` are optional; the Vitral theme and 0.01
-step are the defaults.
+step are the defaults. Use `.appearance(SliderAppearance::Media)` for a slim
+playback or volume bar whose thumb appears on hover, focus or drag while the
+full control height stays interactive.
 
 ## Selection
 
@@ -505,15 +510,17 @@ are intentional trade-offs of the GPUI implementation:
   `.columns(...)` for equal columns. `ItemsJustification`,
   `MaximumRowsOrColumns` and `Orientation` are not implemented.
 - **Slider**: horizontal only; no tick marks, orientation or thumb tooltip.
-  `step()` sets keyboard movement and pointer snapping. Color overrides cover
-  track/fill/thumb/border/dot only.
+  `appearance(SliderAppearance::Media)` omits the thumb at rest for slim media
+  bars and shows it on hover, focus or drag. `step()` sets keyboard movement and
+  pointer snapping. Color overrides cover track/fill/thumb/border/dot only.
 - **ToggleSwitch**: only a visible `label()` and a separate
   `accessibility_label()`; WinUI's `Header`, `OnContent` and `OffContent` are
   not implemented.
 - **Tooltip**: text-only through GPUI's tooltip hook; no custom placement or
   delay API, and buttons accept one tooltip text.
-- **Buttons and cards**: `IconButton` keeps a fixed 16 px glyph and requires a
-  FontIcon glyph; arbitrary content buttons use GPUI composition. WinUI has no
+- **Buttons and cards**: `IconButton` and `IconToggleButton` keep a fixed 16 px
+  glyph and require a FontIcon glyph; arbitrary content buttons use GPUI
+  composition. WinUI has no
   `Card` control; Vitral's `Card` includes its own surface styling and top
   shine, while raw WinUI-style border cards are composed with `div()`.
 - **Access keys**: `AccessKey`/mnemonics are not implemented; use app-level key

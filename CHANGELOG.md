@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [Unreleased]
+
+### Added
+
+- `IconToggleButton`: an icon-only toggle button with controlled `checked()`
+  state, `on_change(bool, ...)`, tooltip, disabled state and the toggle accent
+  palette when checked.
+- `SliderAppearance` and `Slider::appearance(...)`: `Media` draws a slim 4 px
+  pill track with the thumb hidden at rest and revealed on hover, focus or
+  drag, keeping the full control height interactive; `Standard` is the default.
+
 ## [0.1.0-alpha.15] - 2026-12-18
 
 ### Added

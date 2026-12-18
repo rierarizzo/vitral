@@ -16,8 +16,8 @@ controls, patterns and composition patterns, and to replace duplicated UI.
 | Surface panel / basic card | `Border`, `Card` |
 | Single-line layout / gaps | `StackPanel` with `Space` |
 | Text label | `TextBlock`, `TextVariant`, `TextColor` |
-| Action buttons | `Button`, `IconButton`, `ToggleButton`, `HyperlinkButton` |
-| Form input | `TextBox`, `AutoSuggestBox`, `ComboBox`, `CheckBox`, `RadioButton`, `ToggleSwitch`, `Slider`, `SpinButton` |
+| Action buttons | `Button`, `IconButton`, `IconToggleButton`, `ToggleButton`, `HyperlinkButton` |
+| Form input | `TextBox`, `AutoSuggestBox`, `ComboBox`, `CheckBox`, `RadioButton`, `ToggleSwitch`, `Slider` (`SliderAppearance::Media` for slim media bars), `SpinButton` |
 | Lists and grids | `ListView`, `GridView`, `ItemsRepeater`, `ScrollViewer` |
 | Navigation | `NavigationView`, `NavigationViewItem`, `SelectorBar`, `PipsPager`, `BreadcrumbBar`, `Expander` |
 | Status and feedback | `InfoBadge`, `InfoBar`, `ProgressBar`, `ProgressRing` |
@@ -27,6 +27,12 @@ controls, patterns and composition patterns, and to replace duplicated UI.
 
 Check the live `crates/ui/src/components.rs`, `patterns.rs`, `layout.rs` and
 `primitives.rs` for the current export list when the crate source is available.
+
+Use `IconToggleButton::new(id, glyph, label)` for icon-only checked states
+(play, mute, repeat, favorite): it requires the accessible label, takes
+controlled `.checked(bool)` and reports the next state through `.on_change(bool, ...)`.
+Use `Slider::appearance(SliderAppearance::Media)` for playback/volume bars; the
+slim track hides its thumb at rest and reveals it on hover, focus or drag.
 
 ## Screen composition
 

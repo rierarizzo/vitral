@@ -13,11 +13,23 @@ use crate::theme::{self, Theme};
 /// What a slider runs with the new position, 0 (left) to 1 (right).
 pub type SlideHandler = Rc<dyn Fn(f32, &mut Window, &mut App) + 'static>;
 
+/// How a [`Slider`] draws its track and thumb.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SliderAppearance {
+    /// WinUI slider with a visible 18 px thumb and ring.
+    #[default]
+    Standard,
+    /// Slim 4 px pill track with the thumb hidden at rest, shown on hover,
+    /// focus and drag. The full 32 px control height remains interactive.
+    Media,
+}
+
 /// A slider at `value` (0 to 1). The caller sets the width.
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,
     value: f32,
+    appearance: SliderAppearance,
     label: Option<SharedString>,
     on_change: Option<SlideHandler>,
     track_color: Option<Rgba>,
@@ -34,6 +46,7 @@ impl Slider {
         Self {
             id: id.into(),
             value,
+            appearance: SliderAppearance::default(),
             label: None,
             on_change: None,
             track_color: None,
@@ -44,6 +57,12 @@ impl Slider {
             step: None,
             refine: StyleRefinement::default(),
         }
+    }
+
+    /// Picks the standard WinUI look or the slim media bar.
+    pub fn appearance(mut self, appearance: SliderAppearance) -> Self {
+        self.appearance = appearance;
+        self
     }
 
     /// The accessible name announced for the slider.
@@ -109,7 +128,8 @@ impl RenderOnce for Slider {
             .thumb_color(self.thumb_color.unwrap_or(theme.overlay))
             .thumb_border_color(self.thumb_border_color.unwrap_or(theme.line_strong))
             .dot_color(self.dot_color.unwrap_or(theme.accent))
-            .focus_ring(theme::focus_ring(&theme));
+            .focus_ring(theme::focus_ring(&theme))
+            .media(self.appearance == SliderAppearance::Media);
         if let Some(label) = self.label {
             el = el.accessibility_label(label);
         }
@@ -128,6 +148,14 @@ impl RenderOnce for Slider {
 mod tests {
     use super::*;
     use gpui::rgb;
+
+    #[test]
+    fn slider_defaults_to_standard_and_accepts_media_appearance() {
+        let slider = Slider::new("volume", 0.5);
+        assert_eq!(slider.appearance, SliderAppearance::Standard);
+        let media = Slider::new("volume", 0.5).appearance(SliderAppearance::Media);
+        assert_eq!(media.appearance, SliderAppearance::Media);
+    }
 
     #[test]
     fn slider_overrides_keep_their_values_and_default_to_the_theme() {
