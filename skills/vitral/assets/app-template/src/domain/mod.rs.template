@@ -1,0 +1,23 @@
+//! Pure domain models for the app.
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Home,
+    Settings,
+}
+
+impl Page {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Home => "Home",
+            Self::Settings => "Settings",
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Home => 0,
+            Self::Settings => 1,
+        }
+    }
+}

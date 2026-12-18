@@ -1,0 +1,3 @@
+disallowed-methods = [
+  { path = "gpui::Window::request_animation_frame", reason = "Schedule manual animation frames through vitral_ui::motion or SmoothScroll." },
+]

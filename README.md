@@ -65,6 +65,48 @@ cargo test --workspace
 - [Architecture](docs/architecture.md): contribution rules and design boundaries.
 - [References](docs/references.md): WinUI, Fluent 2 and Windows guidance.
 
+## Agent skills
+
+Vitral ships a portable [Agent Skill](https://agentskills.io/specification) in
+[`skills/vitral/`](skills/vitral/SKILL.md) that teaches coding agents to
+build consistent Vitral apps and custom components, reuse Vitral when possible
+and follow WinUI 3 + Fluent 2 design rules even when the app lives outside this
+repository.
+
+Install it into any app project with the
+[`skills`](https://github.com/vercel-labs/skills) CLI; cloning this repository is
+not required:
+
+```bash
+npx skills add rierarizzo/vitral --skill vitral
+```
+
+Project-local installation is the default (`.agents/skills/vitral` with
+links for supported agents). Useful options:
+
+```bash
+# Target a specific supported agent
+npx skills add rierarizzo/vitral --skill vitral -a opencode
+
+# Install globally instead of per project
+npx skills add rierarizzo/vitral --skill vitral -g
+
+# Copy files when symlinks are unavailable
+npx skills add rierarizzo/vitral --skill vitral --copy
+
+# Pin the skill to the same release tag used by vitral-ui
+npx skills add rierarizzo/vitral@v<version> --skill vitral
+
+# Update installed skills later
+npx skills update
+```
+
+The skill is plain `SKILL.md` + references/assets and does not depend on
+OpenCode. `npx skills` supports OpenCode, Claude Code, Codex, Cursor and other
+Agent Skills clients; for clients without the CLI, copy
+`skills/vitral/` into that client's project or global skills directory.
+Requires Node.js 22.20 or later.
+
 ## License
 
 Licensed under either of [MIT License](LICENSE-MIT) or

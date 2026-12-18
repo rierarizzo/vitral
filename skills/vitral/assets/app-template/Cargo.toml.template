@@ -1,0 +1,14 @@
+[package]
+name = "{{crate_name}}"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[dependencies]
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+vitral-ui = { git = "https://github.com/rierarizzo/vitral", tag = "{{vitral_tag}}" }
+
+[lints.clippy]
+disallowed_methods = "deny"

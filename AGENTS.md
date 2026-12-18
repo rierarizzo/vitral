@@ -54,7 +54,9 @@ cargo run -p greenchat
 - Global setters refresh open windows; apps using System theme observe window
   appearance themselves.
 - Update rustdoc and the relevant file in `docs/` when public API or usage
-  changes; test observable behavior. Use conventional commits; never release,
+  changes; keep `skills/vitral/` references/assets aligned with public
+  tokens, metrics and patterns. The skill lives in the repository root and must
+  remain client-agnostic (plain `SKILL.md`, English). Use conventional commits; never release,
   bump versions or push unless asked.
 
 Detailed conventions live in [docs/architecture.md](docs/architecture.md).

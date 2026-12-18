@@ -21,6 +21,8 @@ state.
 - `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
 - `crates/ui/src/components/`: public styled controls.
 - `apps/template`: canonical Vitral app; the reference for agents and new apps.
+- `skills/vitral/`: portable Agent Skill (English) for building consistent
+  Vitral apps and custom components outside this repository.
 - `apps/`: screen-specific composition and sample data only; `gallery`,
   `greenchat` and `photos` are control showcases, not templates.
 
@@ -88,6 +90,9 @@ VisualStateManager equivalent.
 
 - Update rustdoc on any public item and the relevant file in `docs/` when public
   API or usage changes.
+- When public tokens, metrics, components or patterns change, keep the
+  fallback references and app template in `skills/vitral/` aligned with the
+  source and docs.
 - Test observable behavior next to the helper or component that owns it.
 - Keep changes consistent with the surrounding code.
 - Use conventional commits when committing (`feat(ui): ...`, `fix(ui): ...`).
