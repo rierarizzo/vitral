@@ -5,7 +5,7 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, ExternalPaths, FocusHandle, Image, ImageFormat,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, PathPromptOptions,
     Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, SharedString, Subscription,
-    Window, div, point, prelude::*, px, size,
+    SvgRenderer, Window, div, point, prelude::*, px, size,
 };
 use gpui_platform::application;
 use vitral_ui::prelude::*;
@@ -31,6 +31,7 @@ struct Photo {
 struct PhotosApp {
     photo: Option<Photo>,
     error: Option<SharedString>,
+    load_token: u64,
     zoom: f32,
     fit: bool,
     pan: Point<Pixels>,
@@ -63,6 +64,7 @@ impl PhotosApp {
         let mut app = Self {
             photo: None,
             error: None,
+            load_token: 0,
             zoom: 1.0,
             fit: true,
             pan: point(px(0.), px(0.)),
@@ -103,27 +105,43 @@ impl PhotosApp {
     }
 
     fn open_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        match load_photo(&path, cx) {
-            Ok(photo) => {
-                self.photo = Some(photo);
-                self.error = None;
-                self.fit = true;
-                self.zoom = 1.0;
-                self.pan = point(px(0.), px(0.));
-                self.dragging = None;
-                self.menu_open = false;
-            }
-            Err(message) => {
-                self.photo = None;
-                self.error = Some(message.into());
-                self.fit = true;
-                self.zoom = 1.0;
-                self.pan = point(px(0.), px(0.));
-                self.dragging = None;
-                self.menu_open = false;
-            }
-        }
-        cx.notify();
+        self.load_token = self.load_token.wrapping_add(1);
+        let token = self.load_token;
+        let owner = cx.entity().downgrade();
+        let svg_renderer = cx.svg_renderer();
+        cx.spawn(async move |_, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { load_photo(&path, svg_renderer) })
+                .await;
+            let _ = owner.update(cx, |this, cx| {
+                if !should_apply_load(this.load_token, token) {
+                    return;
+                }
+                match result {
+                    Ok(photo) => {
+                        this.photo = Some(photo);
+                        this.error = None;
+                        this.fit = true;
+                        this.zoom = 1.0;
+                        this.pan = point(px(0.), px(0.));
+                        this.dragging = None;
+                        this.menu_open = false;
+                    }
+                    Err(message) => {
+                        this.photo = None;
+                        this.error = Some(message.into());
+                        this.fit = true;
+                        this.zoom = 1.0;
+                        this.pan = point(px(0.), px(0.));
+                        this.dragging = None;
+                        this.menu_open = false;
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn pick_file(&mut self, cx: &mut Context<Self>) {
@@ -609,14 +627,18 @@ fn fit_scale_for(viewport_w: f32, viewport_h: f32, width: f32, height: f32) -> f
     (viewport_w / width).min(viewport_h / height).min(MAX_SCALE)
 }
 
-fn load_photo(path: &Path, cx: &App) -> Result<Photo, String> {
+fn should_apply_load(current: u64, request: u64) -> bool {
+    current == request
+}
+
+fn load_photo(path: &Path, svg_renderer: SvgRenderer) -> Result<Photo, String> {
     let (format, label) = validate_image_path(path)?;
     let bytes =
         std::fs::read(path).map_err(|error| format!("No se pudo leer la imagen: {error}"))?;
     let size_bytes = bytes.len() as u64;
     let image = Image::from_bytes(format, bytes);
     let render = image
-        .to_image_data(cx.svg_renderer())
+        .to_image_data(svg_renderer)
         .map_err(|error| format!("No se pudo decodificar la imagen: {error}"))?;
     let dimensions = render.size(0);
     let name = path
@@ -697,6 +719,12 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_image_loads_are_ignored() {
+        assert!(should_apply_load(3, 3));
+        assert!(!should_apply_load(4, 3));
+    }
 
     #[test]
     fn zoom_slider_round_trips_log_scale() {
