@@ -1,7 +1,7 @@
 //! Pure app state and behavior, independent of GPUI.
 
-use crate::sample;
-use crate::time;
+use crate::domain::sample;
+use crate::domain::time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -755,7 +755,7 @@ mod tests {
     use super::*;
 
     fn now() -> i64 {
-        time::now_minutes()
+        crate::infrastructure::clock::now_minutes()
     }
 
     fn chat_id<'a>(model: &'a AppModel, name: &str) -> &'a str {

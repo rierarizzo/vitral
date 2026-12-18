@@ -1,7 +1,7 @@
 //! In-memory sample data mirroring the original GreenChat demo.
 
-use crate::model::*;
-use crate::time;
+use crate::domain::model::*;
+use crate::domain::time;
 
 pub fn current_user() -> UserProfile {
     UserProfile {

@@ -1,11 +1,5 @@
 //! Local-time helpers for sample timestamps and Spanish labels.
 
-/// Minutes since 1970-01-01 00:00 in local time.
-pub fn now_minutes() -> i64 {
-    let (y, m, d, h, min) = local_now();
-    days_from_civil(y, m, d) * 1440 + h as i64 * 60 + min as i64
-}
-
 /// Local date and time components of `now_minutes()`.
 pub fn today_start_minutes(now: i64) -> i64 {
     now - now.rem_euclid(1440)
@@ -100,7 +94,7 @@ fn strip_accent(ch: char) -> Option<char> {
     Some(plain)
 }
 
-fn split(minutes: i64) -> (i32, u32, u32, u32, u32) {
+pub(crate) fn split(minutes: i64) -> (i32, u32, u32, u32, u32) {
     let day = minutes.div_euclid(1440);
     let rem = minutes.rem_euclid(1440);
     let (y, m, d) = civil_from_days(day);
@@ -154,7 +148,7 @@ fn month_full(month: u32) -> &'static str {
     NAMES[(month.saturating_sub(1) as usize).min(11)]
 }
 
-fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+pub(crate) fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
     let y = if m <= 2 { y - 1 } else { y } as i64;
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
@@ -176,54 +170,6 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = if m <= 2 { y + 1 } else { y };
     (y as i32, m as u32, d as u32)
-}
-
-#[cfg(windows)]
-fn local_now() -> (i32, u32, u32, u32, u32) {
-    #[repr(C)]
-    struct SystemTime {
-        year: u16,
-        month: u16,
-        day_of_week: u16,
-        day: u16,
-        hour: u16,
-        minute: u16,
-        second: u16,
-        milliseconds: u16,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetLocalTime(lp_system_time: *mut SystemTime);
-    }
-    let mut st = SystemTime {
-        year: 0,
-        month: 0,
-        day_of_week: 0,
-        day: 0,
-        hour: 0,
-        minute: 0,
-        second: 0,
-        milliseconds: 0,
-    };
-    // SAFETY: GetLocalTime fills the SYSTEMTIME struct we own.
-    unsafe { GetLocalTime(&mut st) };
-    (
-        st.year as i32,
-        st.month as u32,
-        st.day as u32,
-        st.hour as u32,
-        st.minute as u32,
-    )
-}
-
-#[cfg(not(windows))]
-fn local_now() -> (i32, u32, u32, u32, u32) {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let minutes = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64 / 60)
-        .unwrap_or(0);
-    split(minutes)
 }
 
 #[cfg(test)]

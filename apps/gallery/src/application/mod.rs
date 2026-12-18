@@ -1,0 +1,321 @@
+//! Gallery application state and state transitions.
+
+#[cfg(feature = "profiler")]
+use std::time::Instant;
+
+use gpui::{Bounds, Context, Entity, Pixels, ScrollHandle, Subscription, Window, px};
+use vitral_ui::prelude::*;
+
+use crate::domain::Page;
+
+pub struct Gallery {
+    pub(crate) page: Page,
+    pub(crate) theme_combo: Entity<ComboBox>,
+    pub(crate) backdrop_combo: Entity<ComboBox>,
+    pub(crate) window_state: WindowState,
+    pub(crate) nav_open: bool,
+    pub(crate) window_width: Pixels,
+    pub(crate) _window_bounds: Subscription,
+    pub(crate) _window_appearance: Subscription,
+    pub(crate) menu: Entity<DropDownButton>,
+    pub(crate) demo_menu: Entity<DropDownButton>,
+    pub(crate) combo: Entity<ComboBox>,
+    pub(crate) clicks: usize,
+    pub(crate) link_clicks: usize,
+    pub(crate) thumbnails: bool,
+    pub(crate) radio: usize,
+    pub(crate) toggle_button: bool,
+    pub(crate) auto_save: bool,
+    pub(crate) info_bar_open: bool,
+    pub(crate) pips_page: usize,
+    pub(crate) breadcrumb: usize,
+    pub(crate) spin_value: f64,
+    pub(crate) expander_open: bool,
+    pub(crate) opacity: f32,
+    pub(crate) gain: f32,
+    pub(crate) view: usize,
+    pub(crate) name: Entity<TextBox>,
+    pub(crate) search: Entity<TextBox>,
+    pub(crate) frameless: Entity<TextBox>,
+    pub(crate) multiline: Entity<TextBox>,
+    pub(crate) auto_suggest: Entity<AutoSuggestBox>,
+    pub(crate) auto_suggest_text: String,
+    pub(crate) list_selected: Option<usize>,
+    pub(crate) grid_selected: Option<usize>,
+    pub(crate) menu_flyout_open: bool,
+    pub(crate) menu_flyout_bounds: Bounds<Pixels>,
+    pub(crate) flyout_open: bool,
+    pub(crate) flyout_bounds: Bounds<Pixels>,
+    pub(crate) selector_tab: usize,
+    pub(crate) selector_animation: SelectionIndicatorAnimation,
+    pub(crate) demo_nav_open: bool,
+    pub(crate) demo_nav_selected: usize,
+    pub(crate) demo_nav_mode: PaneDisplayMode,
+    pub(crate) demo_nav_placement: PaneTogglePlacement,
+    pub(crate) demo_nav_animation: SelectionIndicatorAnimation,
+    pub(crate) demo_nav_compact: bool,
+    pub(crate) dialog_open: bool,
+    pub(crate) scroll: ScrollHandle,
+    pub(crate) scroll_page: Page,
+    #[cfg(feature = "profiler")]
+    pub(crate) profile_next: Option<Instant>,
+}
+
+impl Gallery {
+    pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let name = cx.new(|cx| {
+            let mut field = TextBox::new(cx, "Tu nombre");
+            field.set_text("Ada Lovelace");
+            field
+        });
+        let search = cx.new(|cx| TextBox::new(cx, "Buscar componentes"));
+        let frameless = cx.new(|cx| {
+            TextBox::new(cx, "Escribe un mensaje…")
+                .frameless()
+                .height(px(38.))
+        });
+        let multiline = cx.new(|cx| {
+            TextBox::new(cx, "Escribe una nota…")
+                .accepts_return(true)
+                .max_height(px(120.))
+        });
+        let suggest_gallery = cx.entity().downgrade();
+        let auto_suggest = cx.new(|cx| {
+            AutoSuggestBox::new(cx, "Buscar componentes").on_text_changed(move |text, _, cx| {
+                let _ = suggest_gallery.update(cx, |this, cx| {
+                    this.auto_suggest_text = text.to_string();
+                    cx.notify();
+                });
+            })
+        });
+
+        let gallery = cx.entity().downgrade();
+        let window_width = window.bounds().size.width;
+        let menu = cx.new(|cx| {
+            let toggle_nav = gallery.clone();
+            let settings = gallery.clone();
+            let about = gallery;
+            DropDownButton::new(cx)
+                .item(
+                    MenuFlyoutItem::new("Alternar navegación")
+                        .accelerator("Ctrl+B")
+                        .on_click(move |_, _, cx| {
+                            let _ = toggle_nav.update(cx, |this, cx| {
+                                this.toggle_nav(cx);
+                            });
+                        }),
+                )
+                .item(
+                    MenuFlyoutItem::new("Ajustes")
+                        .accelerator("Ctrl+,")
+                        .on_click(move |_, _, cx| {
+                            let _ = settings.update(cx, |this, cx| {
+                                this.show_page(Page::Settings, cx);
+                            });
+                        }),
+                )
+                .item(MenuFlyoutSeparator)
+                .item(
+                    MenuFlyoutItem::new("Acerca de Vitral")
+                        .accelerator("F1")
+                        .on_click(move |_, _, cx| {
+                            let _ = about.update(cx, |this, cx| {
+                                this.show_page(Page::About, cx);
+                            });
+                        }),
+                )
+                .item(MenuFlyoutSeparator)
+                .item(
+                    MenuFlyoutItem::new("Salir")
+                        .accelerator("Alt+F4")
+                        .danger(true)
+                        .on_click(|_, window, _| window.remove_window()),
+                )
+        });
+
+        let demo_menu = cx.new(|cx| {
+            DropDownButton::new(cx)
+                .label("Abrir menú")
+                .item(MenuFlyoutItem::new("Nueva ventana").accelerator("Ctrl+N"))
+                .item(MenuFlyoutItem::new("Abrir carpeta").accelerator("Ctrl+O"))
+                .item(MenuFlyoutSeparator)
+                .item(MenuFlyoutItem::new("Propiedades").accelerator("Alt+Enter"))
+        });
+
+        let combo_gallery = cx.entity().downgrade();
+        let combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Framework")
+                .placeholder("Elige un framework")
+                .items(["WinUI 3", "Fluent 2", "GPUI", "Rust"])
+                .initial_selected(Some(0))
+                .on_select(move |_, _, cx| {
+                    let _ = combo_gallery.update(cx, |_, cx| cx.notify());
+                })
+        });
+
+        let theme_gallery = cx.entity().downgrade();
+        let theme_combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Tema de la aplicación")
+                .items(["Usar el tema del sistema", "Claro", "Oscuro"])
+                .initial_selected(Some(0))
+                .width(px(236.))
+                .on_select(move |index, window, cx| {
+                    let _ = theme_gallery.update(cx, |this, cx| {
+                        this.apply_theme_choice(index, window, cx);
+                    });
+                })
+        });
+
+        let backdrop_gallery = cx.entity().downgrade();
+        let backdrop_combo = cx.new(|cx| {
+            ComboBox::new(cx)
+                .label("Fondo de ventana")
+                .items(["Usar ajuste del sistema", "Sólido", "Mica", "Mica Alt"])
+                .initial_selected(Some(1))
+                .width(px(236.))
+                .on_select(move |index, window, cx| {
+                    let _ = backdrop_gallery.update(cx, |this, cx| {
+                        this.apply_backdrop_choice(index, window, cx);
+                    });
+                })
+        });
+
+        let window_bounds = cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
+            let width = window.bounds().size.width;
+            if this.window_width != width {
+                this.window_width = width;
+                cx.notify();
+            }
+        });
+        let mut window_state = WindowState::new(ThemePreference::System, BackdropChoice::Solid);
+        window_state.apply(window, cx);
+        let window_appearance =
+            cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
+                this.window_state.apply(window, cx);
+                cx.notify();
+            });
+        #[cfg(feature = "profiler")]
+        let profile_next = crate::infrastructure::profiling::init_profile(window);
+        #[cfg(feature = "profiler")]
+        let profile_auto = std::env::var_os("VITRAL_PROFILE_AUTO").is_some();
+        #[cfg(feature = "profiler")]
+        let initial_page = if profile_auto {
+            Page::AllControls
+        } else {
+            Page::Home
+        };
+        #[cfg(not(feature = "profiler"))]
+        let initial_page = Page::Home;
+
+        let gallery = Self {
+            page: initial_page,
+            theme_combo,
+            nav_open: true,
+            window_width,
+            backdrop_combo,
+            window_state,
+            _window_bounds: window_bounds,
+            _window_appearance: window_appearance,
+            menu,
+            demo_menu,
+            combo,
+            clicks: 0,
+            link_clicks: 0,
+            thumbnails: true,
+            radio: 0,
+            toggle_button: false,
+            auto_save: false,
+            info_bar_open: true,
+            pips_page: 1,
+            breadcrumb: 2,
+            spin_value: 12.,
+            expander_open: true,
+            opacity: 0.72,
+            gain: 0.35,
+            view: 0,
+            name,
+            search,
+            frameless,
+            multiline,
+            auto_suggest,
+            auto_suggest_text: String::new(),
+            list_selected: Some(0),
+            grid_selected: Some(3),
+            menu_flyout_open: false,
+            menu_flyout_bounds: Bounds::default(),
+            flyout_open: false,
+            flyout_bounds: Bounds::default(),
+            selector_tab: 0,
+            selector_animation: SelectionIndicatorAnimation::Slide,
+            demo_nav_open: true,
+            demo_nav_selected: 0,
+            demo_nav_mode: PaneDisplayMode::LeftCompact,
+            demo_nav_placement: PaneTogglePlacement::Pane,
+            demo_nav_animation: SelectionIndicatorAnimation::Slide,
+            demo_nav_compact: true,
+            dialog_open: false,
+            scroll: ScrollHandle::new(),
+            scroll_page: Page::Home,
+            #[cfg(feature = "profiler")]
+            profile_next,
+        };
+        #[cfg(feature = "profiler")]
+        if profile_auto {
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(1200))
+                        .await;
+                    if this
+                        .update(cx, |this, cx| {
+                            this.toggle_nav(cx);
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        gallery
+    }
+
+    pub(crate) fn apply_theme_choice(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.window_state
+            .set_preference(ThemePreference::from_index(index));
+        self.window_state.apply(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn apply_backdrop_choice(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.window_state
+            .set_backdrop(BackdropChoice::from_index(index));
+        self.window_state.apply(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.menu_flyout_open = false;
+        self.flyout_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_nav(&mut self, cx: &mut Context<Self>) {
+        self.nav_open = !self.nav_open;
+        cx.notify();
+    }
+}
