@@ -7,55 +7,40 @@
 use std::time::Instant;
 
 use gpui::{
-    Anchor, AnyElement, Bounds, ClickEvent, Context, ElementId, FocusHandle, IntoElement,
-    KeyDownEvent, MouseButton, ParentElement, Pixels, Render, Role, ScrollEvent, ScrollHandle,
-    SharedString, Window, div, point, prelude::*, px,
+    Anchor, Bounds, ClickEvent, Context, FocusHandle, IntoElement, MouseButton, Pixels, Render,
+    Role, SharedString, Window, div, point, prelude::*, px,
 };
 
 use crate::components::FontIcon;
-use crate::components::menu_flyout::{
-    MenuFlyoutItem, attached_corner, initial_highlight, menu_item_row, menu_separator,
-    menu_surface, step_highlight,
-};
+use crate::components::menu_flyout::{MenuFlyout, MenuFlyoutItem};
 use crate::metrics;
 use crate::motion::{self, Motion, PressState};
-use crate::primitives::Popup;
 use crate::radius;
-use crate::scroll::SmoothScroll;
 use crate::spacing;
-use crate::theme::{self, Theme, TypeScale};
+use crate::theme::{self, TypeScale};
 
 /// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
 pub struct DropDownButton {
-    focus: FocusHandle,
     button_focus: FocusHandle,
     label: Option<SharedString>,
     icon: SharedString,
     items: Vec<MenuFlyoutItem>,
     open: bool,
-    /// The item arrow keys have reached while the menu is open.
-    highlighted: Option<usize>,
     button_bounds: Bounds<Pixels>,
     anchor: Anchor,
-    scroll: ScrollHandle,
-    smooth_scroll: SmoothScroll,
     press: PressState,
 }
 
 impl DropDownButton {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            focus: cx.focus_handle(),
             button_focus: cx.focus_handle().tab_stop(true),
             label: None,
             icon: SharedString::new_static("\u{E712}"),
             items: Vec::new(),
             open: false,
-            highlighted: None,
             button_bounds: Bounds::default(),
             anchor: Anchor::TopRight,
-            scroll: ScrollHandle::new(),
-            smooth_scroll: SmoothScroll::new(),
             press: PressState::new(),
         }
     }
@@ -85,7 +70,6 @@ impl DropDownButton {
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.open = false;
-        self.highlighted = None;
         window.focus(&self.button_focus, cx);
         cx.notify();
     }
@@ -98,13 +82,7 @@ impl Render for DropDownButton {
         let now = Instant::now();
         let (press, press_animating) = self.press.update(now, m.reduced);
         motion::request_frame(window, press_animating);
-        let DropDownButton {
-            scroll,
-            smooth_scroll,
-            ..
-        } = self;
-        smooth_scroll.advance(scroll, window, cx);
-        let theme = *Theme::global(cx);
+        let theme = *theme::Theme::global(cx);
         let entity_id = cx.entity_id();
         let open = self.open;
         let label = self.label.clone();
@@ -165,12 +143,7 @@ impl Render for DropDownButton {
                     return;
                 }
                 this.open = true;
-                let enabled: Vec<bool> =
-                    this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
-                this.highlighted =
-                    initial_highlight(&enabled, matches!(event, ClickEvent::Keyboard(_)));
-                this.scroll.scroll_to_item(0);
-                window.focus(&this.focus, cx);
+                window.focus(&this.button_focus, cx);
                 cx.notify();
             }));
 
@@ -188,16 +161,13 @@ impl Render for DropDownButton {
             button = button.child(FontIcon::new(icon).size(px(16.)));
         }
 
-        let size = window.bounds().size;
         let anchor = self.anchor;
         let button_bounds = self.button_bounds;
-        let menu = self.render_menu(theme, entity_id, size.height - spacing::L, cx);
-
-        let bounds_entity = cx.entity().downgrade();
+        let size_entity = cx.entity().downgrade();
         let button = div()
             .on_children_prepainted(move |bounds: Vec<Bounds<Pixels>>, _, cx| {
                 if let Some(bounds) = bounds.first().copied() {
-                    let _ = bounds_entity.update(cx, |this, _| this.button_bounds = bounds);
+                    let _ = size_entity.update(cx, |this, _| this.button_bounds = bounds);
                 }
             })
             .child(button);
@@ -206,97 +176,17 @@ impl Render for DropDownButton {
             .relative()
             .child(button)
             .child(
-                Popup::new(("dropdown-popup", entity_id))
+                MenuFlyout::new(("dropdown-popup", entity_id))
                     .open(open)
-                    .attach(button_bounds, attached_corner(anchor))
+                    .target(button_bounds)
                     .anchor(anchor)
                     .offset(point(px(0.), px(6.)))
+                    .items(self.items.clone())
                     .on_dismiss(move |window, cx| {
                         let _ = entity.update(cx, |this, cx| this.close(window, cx));
-                    })
-                    .content(menu),
+                    }),
             )
             .into_any_element()
-    }
-}
-
-impl DropDownButton {
-    fn render_menu(
-        &self,
-        theme: Theme,
-        entity_id: gpui::EntityId,
-        max_height: Pixels,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let focus = self.focus.clone();
-        let mut menu = menu_surface(("menu-flyout", entity_id), px(220.), max_height, &theme)
-            .track_scroll(&self.scroll)
-            .on_scroll(cx.listener(|this, event: &ScrollEvent, window, cx| {
-                if this.smooth_scroll.on_wheel(&this.scroll, event, window, cx) {
-                    cx.notify();
-                }
-            }))
-            .track_focus(&focus)
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                match event.keystroke.key.as_str() {
-                    "escape" => this.close(window, cx),
-                    "up" | "down" => {
-                        let enabled: Vec<bool> =
-                            this.items.iter().map(MenuFlyoutItem::is_enabled).collect();
-                        if let Some(next) = step_highlight(
-                            &enabled,
-                            this.highlighted,
-                            event.keystroke.key == "down",
-                        ) {
-                            this.highlighted = Some(next);
-                            this.scroll.scroll_to_item(next);
-                            cx.notify();
-                        }
-                    }
-                    "enter" => {
-                        let handler = this
-                            .highlighted
-                            .and_then(|ix| this.items.get(ix))
-                            .and_then(|item| item.on_click.clone());
-                        this.close(window, cx);
-                        if let Some(handler) = handler {
-                            handler(&ClickEvent::default(), window, cx);
-                        }
-                    }
-                    "tab" => {
-                        this.close(window, cx);
-                        return;
-                    }
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }));
-
-        let highlighted = self.highlighted;
-        for (ix, item) in self.items.iter().enumerate() {
-            if item.label.is_none() {
-                menu = menu.child(menu_separator(&theme));
-                continue;
-            }
-            let handler = item.on_click.clone();
-            let mut row = menu_item_row(
-                ElementId::named_usize(format!("menu-item-{entity_id:?}"), ix),
-                item,
-                highlighted == Some(ix),
-                &theme,
-            );
-            if !item.disabled {
-                row = row.on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    this.close(window, cx);
-                    if let Some(handler) = &handler {
-                        handler(event, window, cx);
-                    }
-                }));
-            }
-            menu = menu.child(row);
-        }
-
-        menu.into_any_element()
     }
 }
 
@@ -305,13 +195,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn arrows_skip_separators_and_wrap() {
-        let rows = [true, false, true];
-        assert_eq!(step_highlight(&rows, None, true), Some(0));
-        assert_eq!(step_highlight(&rows, Some(0), true), Some(2));
-        assert_eq!(step_highlight(&rows, Some(2), true), Some(0));
-        assert_eq!(step_highlight(&rows, Some(0), false), Some(2));
-        assert_eq!(step_highlight(&rows, Some(2), false), Some(0));
-        assert_eq!(step_highlight(&[false, false], None, true), None);
+    fn a_dropdown_keeps_submenu_items_for_its_menu() {
+        let item = MenuFlyoutItem::new("Zoom").submenu([
+            MenuFlyoutItem::new("In").accelerator("Ctrl++"),
+            MenuFlyoutItem::new("Out").accelerator("Ctrl+-"),
+        ]);
+        let children = item.children.as_ref().unwrap();
+        assert_eq!(children.len(), 2);
+        assert_eq!(children[0].label.as_deref(), Some("In"));
     }
 }
