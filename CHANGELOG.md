@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.19] - 2026-12-18
+
+### Added
+
+- WinUI 3-style overlay scrollbars in `ScrollViewer`, `ListView`, `GridView`,
+  `ComboBox`, `MenuFlyout` and the `NavigationView` pane: a 12 px lane inset
+  1 px, a translucent 2 px resting thumb that expands to 6 px on hover or drag,
+  a 30 px minimum thumb, pointer dragging, track paging and auto-hide after 2 s.
+  Bars appear while scrolling, hovering the edge lane or dragging; the
+  `NavigationView` pane hides its bar while collapsed.
+
+### Changed
+
+- `NavigationView` `Top` mode draws no horizontal scrollbar, matching WinUI 3's
+  hidden bar (its overflow More menu is not implemented yet).
+
 ## [0.1.0-alpha.18] - 2026-12-18
 
 ### Added
