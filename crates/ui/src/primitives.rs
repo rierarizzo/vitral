@@ -7,6 +7,7 @@ mod bounds_tracker;
 mod button_base;
 mod popup;
 mod range_base;
+pub(crate) mod scrollbar;
 mod toggle_button;
 
 pub use bounds_tracker::{BoundsHandler, BoundsTracker};

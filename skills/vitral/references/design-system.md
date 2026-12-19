@@ -78,6 +78,14 @@ styled elements:
   `metrics::COMPACT_CONTROL_HEIGHT = 24 px` (`ButtonSize::Small`).
 - Other WinUI metrics live in `metrics.rs` and are crate-private; follow the
   component's public sizing API rather than copying values into app code.
+- Scrollable components draw WinUI-style overlay scrollbars automatically:
+  12 px lane inset 1 px from the viewport edge, 2 px resting thumb expanding to
+  6 px on hover/drag, 30 px minimum thumb length. The bar is hidden by default
+  and appears while scrolling, while the pointer is over its origin edge lane,
+  or while dragging; it fades out 2 s after. The translucent bar overlays
+  content, so keep interactive content out of the lane's 12 px edge. The
+  `NavigationView` pane hides the scrollbar while collapsed and its `Top` bar
+  has none.
 - Use `Border` (`Surface` + `CornerRadius` + `Space` padding) and `Card` before
   hand-drawing panels.
 

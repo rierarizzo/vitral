@@ -18,7 +18,7 @@ state.
 - `crates/ui/src/metrics.rs`: WinUI 3 control and component metrics.
 - `crates/ui/src/motion.rs`: timings, easing and internal transition helper.
 - `crates/ui/src/scroll.rs`: smooth scrolling configuration and spring.
-- `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility).
+- `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility), including the shared overlay scrollbar.
 - `crates/ui/src/components/`: public styled controls.
 - `apps/template`: canonical Vitral app; the reference for agents and new apps.
 - `skills/vitral/`: portable Agent Skill (English) for building consistent

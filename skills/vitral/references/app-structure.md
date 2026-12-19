@@ -106,7 +106,8 @@ generality justify promoting them to `crates/ui`.
   when preferences change. Observe window appearance when the app offers a
   System theme option.
 - Use `ScrollHandle`s for programmatic scrolling (`scroll_to_bottom`, reset to
-  top on page change) and attach them to `ScrollViewer`/`Page`.
+  top on page change) and attach them to `ScrollViewer`/`Page`. Scrollable
+  controls draw their overlay scrollbar; no app setup is needed.
 - Spawn async work with `cx.spawn`; update the owning entity through its weak
   handle and guard stale async results with a token when needed.
 

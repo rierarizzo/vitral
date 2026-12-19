@@ -5,18 +5,22 @@ use gpui::{
     StyleRefinement, Styled, Window, div, prelude::*,
 };
 
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::scroll::SmoothScroll;
+use crate::theme::Theme;
 
 struct ViewportState {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+    bar: Scrollbar,
 }
 
 /// A vertical scroll container. Pass a `ScrollHandle` when the app needs to
 /// scroll programmatically; otherwise the viewport keeps its own handle.
 ///
 /// Size it like any other element (`h`, `flex_1`, `size_full`) so the viewport
-/// has a bounded height to scroll within.
+/// has a bounded height to scroll within. The overlay scrollbar starts hidden
+/// and appears while scrolling or when the pointer reaches the viewport edge.
 #[derive(IntoElement)]
 pub struct ScrollViewer {
     id: ElementId,
@@ -64,6 +68,7 @@ impl RenderOnce for ScrollViewer {
             window.use_keyed_state((id.clone(), "scroll-viewer"), cx, |_, _| ViewportState {
                 handle: handle.clone().unwrap_or_default(),
                 smooth: SmoothScroll::new(),
+                bar: Scrollbar::new(),
             });
         let handle = handle.unwrap_or_else(|| state.read(cx).handle.clone());
         let wheel_handle = handle.clone();
@@ -72,6 +77,17 @@ impl RenderOnce for ScrollViewer {
         state.update(cx, |state, cx| {
             state.smooth.advance(&handle, window, cx);
         });
+        let bar = state.read(cx).bar.clone();
+        let bar_paint = bar.prepare(&handle, ScrollbarAxis::Vertical, window, cx);
+        let theme = *Theme::global(cx);
+        let overlay = scrollbar_element(
+            (id.clone(), "scrollbar"),
+            ScrollbarAxis::Vertical,
+            bar.clone(),
+            handle.clone(),
+            bar_paint,
+            theme,
+        );
 
         let viewport = div()
             .id(id)
@@ -92,11 +108,13 @@ impl RenderOnce for ScrollViewer {
             })
             .children(children);
         let mut root = div()
+            .relative()
             .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(viewport);
+            .child(viewport)
+            .child(overlay);
         root.style().refine(&refine);
         root
     }

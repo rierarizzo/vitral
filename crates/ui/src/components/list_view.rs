@@ -13,6 +13,7 @@ use gpui::{
 use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::radius;
 use crate::roving;
 use crate::scroll::SmoothScroll;
@@ -35,6 +36,7 @@ pub type ListViewItemClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App) + 's
 struct ListScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+    bar: Scrollbar,
     focus_handles: Vec<FocusHandle>,
     active: Option<usize>,
     selected: Option<usize>,
@@ -202,6 +204,7 @@ impl RenderOnce for ListView {
         let state = window.use_keyed_state((id.clone(), "list-scroll"), cx, |_, _| ListScroll {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
+            bar: Scrollbar::new(),
             focus_handles: Vec::new(),
             active: None,
             selected: None,
@@ -216,6 +219,8 @@ impl RenderOnce for ListView {
             let ListScroll { handle, smooth, .. } = state;
             smooth.advance(handle, window, cx);
         });
+        let bar = state.read(cx).bar.clone();
+        let bar_paint = bar.prepare(&handle, ScrollbarAxis::Vertical, window, cx);
         let item_count = items.len();
         let focusable: Vec<bool> = items
             .iter()
@@ -502,8 +507,23 @@ impl RenderOnce for ListView {
             list = list.child(div().flex_none().h(px(bottom_spacer)));
         }
 
-        list.style().refine(&refine);
-        list
+        let overlay = scrollbar_element(
+            (id.clone(), "scrollbar"),
+            ScrollbarAxis::Vertical,
+            bar,
+            handle,
+            bar_paint,
+            theme,
+        );
+        let mut root = div()
+            .relative()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .child(list)
+            .child(overlay);
+        root.style().refine(&refine);
+        root
     }
 }
 

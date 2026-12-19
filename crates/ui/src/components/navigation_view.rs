@@ -24,6 +24,7 @@ use crate::components::selector_bar::measured_width;
 use crate::metrics;
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::radius;
 use crate::roving;
 use crate::scroll::SmoothScroll;
@@ -34,6 +35,7 @@ use crate::theme::{self, Theme, TypeScale};
 struct NavigationScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+    bar: Scrollbar,
 }
 
 #[derive(Default)]
@@ -574,10 +576,19 @@ impl RenderOnce for NavigationView {
             NavigationScroll::default()
         });
         scroll_state.update(cx, |state, cx| {
-            let NavigationScroll { handle, smooth } = state;
+            let NavigationScroll { handle, smooth, .. } = state;
             smooth.advance(handle, window, cx);
         });
         let scroll_handle = scroll_state.read(cx).handle.clone();
+        let pane_expanded = target > 0.5;
+        let nav_bar = scroll_state.read(cx).bar.clone();
+        let nav_bar_paint = if pane_expanded {
+            nav_bar.prepare(&scroll_handle, ScrollbarAxis::Vertical, window, cx)
+        } else {
+            nav_bar.reset();
+            Default::default()
+        };
+        let nav_bar_handle = scroll_handle.clone();
         let scroll_wheel_state = scroll_state.clone();
 
         let mut cursor = spacing::S.as_f32();
@@ -663,13 +674,13 @@ impl RenderOnce for NavigationView {
 
         let show_items = items_visible(display_mode, f);
         let body: AnyElement = if show_items {
-            div()
+            let scroll_body = div()
                 .id(items_id)
                 .track_scroll(&scroll_handle)
                 .on_scroll(move |event: &ScrollEvent, window, cx| {
                     let state = scroll_wheel_state.clone();
                     let moved = state.update(cx, |state, cx| {
-                        let NavigationScroll { handle, smooth } = state;
+                        let NavigationScroll { handle, smooth, .. } = state;
                         smooth.on_wheel(handle, event, window, cx)
                     });
                     if moved {
@@ -698,7 +709,26 @@ impl RenderOnce for NavigationView {
                                 selection,
                             )
                         }),
+                );
+            // WinUI keeps the pane scrollbar out of the compact rail.
+            let overlay = pane_expanded.then(|| {
+                scrollbar_element(
+                    (id.clone(), "nav-scrollbar"),
+                    ScrollbarAxis::Vertical,
+                    nav_bar,
+                    nav_bar_handle,
+                    nav_bar_paint,
+                    theme,
                 )
+            });
+            div()
+                .relative()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .child(scroll_body)
+                .children(overlay)
                 .into_any_element()
         } else {
             div().flex_1().min_h_0().into_any_element()

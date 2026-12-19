@@ -57,6 +57,17 @@ Component names follow WinUI 3. Keyboard focus and activation follow Windows
 conventions: Tab moves focus, Enter/Space activates, arrows navigate controls and
 menus, and Escape closes overlays.
 
+Scrollable controls (`ScrollViewer`, `ListView`, `GridView`, `ComboBox`,
+`MenuFlyout` and the `NavigationView` pane) draw WinUI 3-style overlay
+scrollbars: a 12 px lane inset 1 px, a 2 px resting thumb that expands to 6 px
+on hover/drag, a 30 px minimum thumb, pointer dragging and track paging. The bar
+auto-hides by default: it appears while the viewport scrolls, while the pointer
+is over its edge lane, or while dragging, and fades out 2 s after. The thumb is
+translucent and overlays content, so leave the viewport edge clear when controls
+must stay clickable there. The `NavigationView` pane hides its scrollbar while
+collapsed to the compact rail, and the `Top` bar has no scrollbar, as in WinUI 3
+(WinUI moves overflowing items into a More menu).
+
 Floating surfaces use two-layer `BoxShadow` approximations of WinUI's
 `ThemeShadow` via `theme::elevation_shadow`: tooltips at 16, flyouts, menus and
 `ComboBox` drop-downs at 32, and `ContentDialog` at 128. Cards and content

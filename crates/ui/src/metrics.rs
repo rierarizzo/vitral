@@ -34,6 +34,18 @@ pub(crate) const LIST_VIEW_ITEM_MIN_HEIGHT: Pixels = px(40.);
 pub(crate) const CONTENT_DIALOG_BUTTON_MAX_WIDTH: Pixels = px(202.);
 /// Windows Community Toolkit `SettingsCardMinHeight`.
 pub(crate) const SETTINGS_CARD_MIN_HEIGHT: Pixels = px(68.);
+/// WinUI `ScrollBarSize`: overlay lane and hit target width.
+pub(crate) const SCROLLBAR_LANE: Pixels = px(12.);
+/// WinUI `ScrollViewerScrollBarMargin`: inset between viewport edge and lane.
+pub(crate) const SCROLLBAR_MARGIN: Pixels = px(1.);
+/// WinUI `ScrollBarVerticalThumbMinWidth` / `HorizontalThumbMinHeight` (visible part).
+pub(crate) const SCROLLBAR_THUMB_REST: Pixels = px(2.);
+/// Visible thumb width once `ScrollBar` is expanded (12 px rect minus 6 px stroke).
+pub(crate) const SCROLLBAR_THUMB_EXPANDED: Pixels = px(6.);
+/// WinUI `ScrollBarVerticalThumbMinHeight` / `HorizontalThumbMinWidth`.
+pub(crate) const SCROLLBAR_THUMB_MIN: Pixels = px(30.);
+/// WinUI `ScrollBarCornerRadius`.
+pub(crate) const SCROLLBAR_RADIUS: Pixels = px(3.);
 
 // Vitral pattern geometry (not WinUI resources).
 
@@ -66,6 +78,12 @@ mod tests {
         assert_eq!(LIST_VIEW_ITEM_MIN_HEIGHT, px(40.));
         assert_eq!(CONTENT_DIALOG_BUTTON_MAX_WIDTH, px(202.));
         assert_eq!(SETTINGS_CARD_MIN_HEIGHT, px(68.));
+        assert_eq!(SCROLLBAR_LANE, px(12.));
+        assert_eq!(SCROLLBAR_MARGIN, px(1.));
+        assert_eq!(SCROLLBAR_THUMB_REST, px(2.));
+        assert_eq!(SCROLLBAR_THUMB_EXPANDED, px(6.));
+        assert_eq!(SCROLLBAR_THUMB_MIN, px(30.));
+        assert_eq!(SCROLLBAR_RADIUS, px(3.));
         assert_eq!(PAGE_HEADER_MAX_WIDTH, px(820.));
         assert_eq!(EMPTY_STATE_ICON_SIZE, px(64.));
         assert_eq!(EMPTY_STATE_GLYPH_SIZE, px(24.));

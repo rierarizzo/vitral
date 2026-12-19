@@ -11,6 +11,7 @@ use gpui::{
 
 use crate::components::FontIcon;
 use crate::metrics;
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::primitives::{ButtonBase, Popup, PopupMotion};
 use crate::radius;
 use crate::scroll::SmoothScroll;
@@ -116,25 +117,20 @@ impl From<MenuFlyoutSeparator> for MenuFlyoutItem {
 /// Shared menu surface used by `MenuFlyout` and `DropDownButton`.
 pub(crate) fn menu_surface(
     id: impl Into<ElementId>,
-    width: Pixels,
     max_height: Pixels,
     theme: &Theme,
 ) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Menu)
-        .w(width)
+        .w_full()
         .max_h(max_height)
+        .flex_none()
         .flex()
         .flex_col()
         .px(spacing::XS)
         .py(spacing::XXS)
         .overflow_y_scroll()
-        .rounded(radius::OVERLAY)
-        .bg(theme.overlay)
-        .border_1()
-        .border_color(theme.line_strong)
-        .shadow(theme::elevation_shadow(theme, Elevation::Overlay))
         .text_body()
         .text_color(theme.text)
         .on_mouse_down(MouseButton::Left, |_, _, cx| {
@@ -297,6 +293,7 @@ struct MenuState {
     highlighted: Option<usize>,
     scroll: ScrollHandle,
     smooth: SmoothScroll,
+    bar: Scrollbar,
     was_open: bool,
     submenu: Option<usize>,
     row_bounds: Vec<Bounds<Pixels>>,
@@ -442,6 +439,7 @@ impl RenderOnce for MenuFlyout {
             highlighted: None,
             scroll: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
+            bar: Scrollbar::new(),
             was_open: false,
             submenu: None,
             row_bounds: Vec::new(),
@@ -494,6 +492,8 @@ impl RenderOnce for MenuFlyout {
         }
         let scroll = state.read(cx).scroll.clone();
         let highlighted = state.read(cx).highlighted;
+        let bar = state.read(cx).bar.clone();
+        let bar_paint = bar.prepare(&scroll, ScrollbarAxis::Vertical, window, cx);
 
         let max_height = window.bounds().size.height - spacing::L;
         let state_for_keys = state.clone();
@@ -510,7 +510,7 @@ impl RenderOnce for MenuFlyout {
             Some((ix, children, bounds))
         });
 
-        let mut menu = menu_surface((id.clone(), "surface"), width, max_height, &theme)
+        let mut menu = menu_surface((id.clone(), "surface"), max_height, &theme)
             .track_scroll(&scroll)
             .on_scroll(move |event: &ScrollEvent, window, cx| {
                 let state = state_for_wheel.clone();
@@ -732,6 +732,28 @@ impl RenderOnce for MenuFlyout {
                 }) as MenuDismissHandler)
             }
         };
+        let overlay = scrollbar_element(
+            (base_id.clone(), "scrollbar"),
+            ScrollbarAxis::Vertical,
+            bar,
+            scroll,
+            bar_paint,
+            theme,
+        );
+        let menu = div()
+            .relative()
+            .w(width)
+            .max_h(max_height)
+            .flex()
+            .flex_col()
+            .rounded(radius::OVERLAY)
+            .bg(theme.overlay)
+            .border_1()
+            .border_color(theme.line_strong)
+            .shadow(theme::elevation_shadow(&theme, Elevation::Overlay))
+            .overflow_hidden()
+            .child(menu)
+            .child(overlay);
         let mut popup = Popup::new((id, "popup"))
             .open(open)
             .anchor(anchor)

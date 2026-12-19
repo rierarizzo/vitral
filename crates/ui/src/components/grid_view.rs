@@ -15,6 +15,7 @@ use crate::components::list_view::{
 };
 use crate::motion;
 use crate::primitives::ButtonBase;
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::radius;
 use crate::roving;
 use crate::scroll::SmoothScroll;
@@ -24,6 +25,7 @@ use crate::theme::{self, Theme};
 struct GridScroll {
     handle: ScrollHandle,
     smooth: SmoothScroll,
+    bar: Scrollbar,
     focus_handles: Vec<FocusHandle>,
     active: Option<usize>,
     bounds: Vec<Bounds<Pixels>>,
@@ -185,6 +187,7 @@ impl RenderOnce for GridView {
         let state = window.use_keyed_state((id.clone(), "grid-scroll"), cx, |_, _| GridScroll {
             handle: ScrollHandle::new(),
             smooth: SmoothScroll::new(),
+            bar: Scrollbar::new(),
             focus_handles: Vec::new(),
             active: None,
             bounds: Vec::new(),
@@ -200,6 +203,8 @@ impl RenderOnce for GridView {
             let GridScroll { handle, smooth, .. } = state;
             smooth.advance(handle, window, cx);
         });
+        let bar = state.read(cx).bar.clone();
+        let bar_paint = bar.prepare(&handle, ScrollbarAxis::Vertical, window, cx);
         let item_count = items.len();
         let focusable: Vec<bool> = items
             .iter()
@@ -454,14 +459,24 @@ impl RenderOnce for GridView {
             tiles = tiles.child(div().w_full().flex_none().h(gpui::px(bottom_spacer)));
         }
 
+        let overlay = scrollbar_element(
+            (id.clone(), "scrollbar"),
+            ScrollbarAxis::Vertical,
+            bar,
+            handle,
+            bar_paint,
+            theme,
+        );
         let mut root = div()
             .id(id)
             .role(Role::List)
+            .relative()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(tiles);
+            .child(tiles)
+            .child(overlay);
         root.style().refine(&refine);
         root
     }

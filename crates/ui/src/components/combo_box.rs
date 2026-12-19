@@ -15,6 +15,7 @@ use crate::components::selection_indicator::{
 };
 use crate::metrics;
 use crate::motion::{self, Motion, PressState};
+use crate::primitives::scrollbar::{Scrollbar, ScrollbarAxis, scrollbar_element};
 use crate::primitives::{ButtonBase, Popup};
 use crate::radius;
 use crate::scroll::SmoothScroll;
@@ -54,6 +55,7 @@ pub struct ComboBox {
     width: Pixels,
     scroll: ScrollHandle,
     smooth_scroll: SmoothScroll,
+    scroll_bar: Scrollbar,
     press: PressState,
     open_progress: motion::Transition,
     indicator: IndicatorState,
@@ -76,6 +78,7 @@ impl ComboBox {
             width: px(220.),
             scroll: ScrollHandle::new(),
             smooth_scroll: SmoothScroll::new(),
+            scroll_bar: Scrollbar::new(),
             press: PressState::new(),
             open_progress: motion::Transition::new(0.),
             indicator: IndicatorState::new(None),
@@ -320,7 +323,14 @@ impl Render for ComboBox {
             self.center_item,
         );
         let at = point(self.button_bounds.origin.x, geometry.top);
-        let list = self.render_list(theme, entity_id, geometry.height, indicator_rect, cx);
+        let list = self.render_list(
+            theme,
+            entity_id,
+            geometry.height,
+            indicator_rect,
+            window,
+            cx,
+        );
         let entity = cx.entity().downgrade();
         let bounds_entity = cx.entity().downgrade();
         let button = div()
@@ -353,15 +363,19 @@ impl ComboBox {
         entity_id: gpui::EntityId,
         height: Pixels,
         indicator: Option<(f32, f32)>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let focus = self.focus.clone();
         let hover = theme.wash;
+        let bar = self.scroll_bar.clone();
+        let bar_paint = bar.prepare(&self.scroll, ScrollbarAxis::Vertical, window, cx);
         let mut list = div()
             .id(("combo-list", entity_id))
             .role(Role::ListBox)
-            .w(self.width)
-            .h(height)
+            .w_full()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
             .gap(spacing::XXS)
@@ -374,11 +388,6 @@ impl ComboBox {
                     cx.notify();
                 }
             }))
-            .rounded(radius::OVERLAY)
-            .bg(theme.overlay)
-            .border_1()
-            .border_color(theme.line_strong)
-            .shadow(theme::elevation_shadow(&theme, Elevation::Overlay))
             .text_body()
             .track_focus(&focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -475,7 +484,29 @@ impl ComboBox {
             }
             list = list.child(row.child(item.clone()));
         }
-        list.into_any_element()
+        let overlay = scrollbar_element(
+            ("combo-scrollbar", entity_id),
+            ScrollbarAxis::Vertical,
+            bar,
+            self.scroll.clone(),
+            bar_paint,
+            theme,
+        );
+        div()
+            .relative()
+            .w(self.width)
+            .h(height)
+            .flex()
+            .flex_col()
+            .rounded(radius::OVERLAY)
+            .bg(theme.overlay)
+            .border_1()
+            .border_color(theme.line_strong)
+            .shadow(theme::elevation_shadow(&theme, Elevation::Overlay))
+            .overflow_hidden()
+            .child(list)
+            .child(overlay)
+            .into_any_element()
     }
 }
 
