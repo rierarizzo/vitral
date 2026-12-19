@@ -31,6 +31,14 @@ struct RangeState {
 pub type RangeBaseHandler = Rc<dyn Fn(f32, &mut Window, &mut App) + 'static>;
 
 /// An unstyled horizontal range primitive at `value` (0 to 1).
+///
+/// ```no_run
+/// use vitral_ui::primitives::RangeBase;
+///
+/// let _range = RangeBase::new("volume", 0.5)
+///     .accessibility_label("Volume")
+///     .on_change(|_value, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct RangeBase {
     id: ElementId,

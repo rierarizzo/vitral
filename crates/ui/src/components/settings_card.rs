@@ -15,11 +15,13 @@ use crate::theme::{Theme, TypeScale};
 
 /// A settings row on a raised card, with an optional icon and trailing control.
 ///
-/// ```ignore
-/// SettingsCard::new("window-backdrop")
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _card = SettingsCard::new("window-backdrop")
 ///     .title("Window background")
 ///     .description("Follow Windows transparency settings.")
-///     .control(backdrop_combo);
+///     .control(TextBlock::new("Mica"));
 /// ```
 #[derive(IntoElement)]
 pub struct SettingsCard {

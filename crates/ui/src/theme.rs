@@ -260,14 +260,16 @@ impl ThemeSet {
 
 /// Builds a light/dark pair on top of Vitral's default colors.
 ///
-/// ```ignore
-/// use vitral_ui::gpui::rgb;
+/// ```no_run
+/// use vitral_ui::gpui::{App, rgb};
 /// use vitral_ui::theme::ThemeBuilder;
 ///
-/// ThemeBuilder::new()
-///     .light(|theme| theme.accent = rgb(0x0c7a63))
-///     .dark(|theme| theme.accent = rgb(0x6ad9bf))
-///     .apply(cx);
+/// fn apply_theme(cx: &mut App) {
+///     ThemeBuilder::new()
+///         .light(|theme| theme.accent = rgb(0x0c7a63))
+///         .dark(|theme| theme.accent = rgb(0x6ad9bf))
+///         .apply(cx);
+/// }
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct ThemeBuilder {
@@ -513,10 +515,12 @@ fn apply_type_scale(
 
 /// Applies a style from the Windows 11 type ramp: size, line height and weight.
 ///
-/// ```ignore
+/// ```no_run
+/// use vitral_ui::gpui::div;
 /// use vitral_ui::prelude::*;
 ///
-/// div().text_body().text_color(theme.text)
+/// let theme = Theme::dark();
+/// let _label = div().text_body().text_color(theme.text);
 /// ```
 pub trait TypeScale: Styled + Sized {
     /// Caption: 12 / 16, regular. Secondary labels and annotations.

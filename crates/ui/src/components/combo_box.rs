@@ -41,6 +41,25 @@ const MAX_ROWS_ABOVE: usize = 7;
 /// than the pointer, with the selected item centered on the faceplate and the
 /// surrounding items above and below it. Its selected-row accent indicator
 /// slides between items with the same animation as `NavigationView`.
+///
+/// Entity-backed: create it with `cx.new`; `selected()` reports the choice and
+/// `set_selected()` changes it programmatically without firing `on_select`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// struct Demo;
+///
+/// fn build(cx: &mut Context<Demo>) -> Entity<ComboBox> {
+///     cx.new(|cx| {
+///         ComboBox::new(cx)
+///             .label("Theme")
+///             .items(["System", "Light", "Dark"])
+///             .initial_selected(Some(0))
+///             .on_select(|_index, _, _| {})
+///     })
+/// }
+/// ```
 pub struct ComboBox {
     focus: FocusHandle,
     button_focus: FocusHandle,

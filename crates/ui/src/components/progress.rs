@@ -21,6 +21,13 @@ struct ProgressState {
 }
 
 /// A horizontal progress bar; `value` runs from 0 to 1, or indeterminate.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _bar = ProgressBar::new("upload", 0.4);
+/// let _busy = ProgressBar::indeterminate("loading");
+/// ```
 #[derive(IntoElement)]
 pub struct ProgressBar {
     id: ElementId,

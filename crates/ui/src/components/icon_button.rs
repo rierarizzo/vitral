@@ -24,12 +24,15 @@ pub type IconHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 /// A square icon button, 32 px by default. `label` is the accessible name read by
 /// screen readers.
 ///
-/// ```ignore
-/// IconButton::new("save", "\u{E74E}", "Save")
+/// ```no_run
+/// use vitral_ui::gpui::px;
+/// use vitral_ui::prelude::*;
+///
+/// let _button = IconButton::new("save", "\u{E74E}", "Save")
 ///     .variant(ButtonVariant::Accent)
 ///     .size(px(40.))
 ///     .tooltip("Save")
-///     .on_click(cx.listener(|this, _, _, cx| { ... }));
+///     .on_click(|_, _, _| {});
 /// ```
 #[derive(IntoElement)]
 pub struct IconButton {

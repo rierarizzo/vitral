@@ -33,11 +33,14 @@ pub enum IconToggleButtonAppearance {
 /// A square toggle button with only an icon, 32 px by default. `label` is the
 /// accessible name read by screen readers.
 ///
-/// ```ignore
-/// IconToggleButton::new("play", "\u{E768}", "Play")
-///     .checked(self.playing)
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _button = IconToggleButton::new("play", "\u{E768}", "Play")
+///     .checked(true)
+///     .appearance(IconToggleButtonAppearance::Ghost)
 ///     .tooltip("Play")
-///     .on_change(cx.listener(|this, checked, _, cx| { ... }));
+///     .on_change(|_checked, _, _| {});
 /// ```
 #[derive(IntoElement)]
 pub struct IconToggleButton {

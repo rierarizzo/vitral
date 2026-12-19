@@ -33,6 +33,17 @@ struct InfoBarState {
 }
 
 /// A full-width status banner with an optional action and close button.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _bar = InfoBar::new("sync-status", "Sync failed")
+///     .severity(InfoBarSeverity::Error)
+///     .message("Check your connection and try again.")
+///     .action(Button::new("retry", "Retry"))
+///     .open(true)
+///     .on_close(|_, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct InfoBar {
     id: ElementId,

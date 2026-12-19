@@ -15,6 +15,15 @@ use crate::window::WindowState;
 /// layer and owns the content surface. `title_content()` places content
 /// centered in the title bar; extra children are appended after the content
 /// area (overlays).
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _shell = AppShell::new("notes-shell", "Notes")
+///     .subtitle("Home")
+///     .icon(BrandMark::new())
+///     .content(PageHeader::new("Home"));
+/// ```
 #[derive(IntoElement)]
 pub struct AppShell {
     id: ElementId,

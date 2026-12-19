@@ -62,6 +62,15 @@ impl FlyoutPlacementMode {
 pub type FlyoutDismissHandler = Rc<dyn Fn(&mut Window, &mut App) + 'static>;
 
 /// A controlled flyout painted above the window.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _flyout = Flyout::new("filters")
+///     .open(false)
+///     .content(TextBlock::new("Filters"))
+///     .on_dismiss(|_, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct Flyout {
     id: ElementId,

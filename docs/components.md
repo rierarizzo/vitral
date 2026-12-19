@@ -3,6 +3,37 @@
 Primitives live in `vitral_ui::primitives`; public controls live in
 `vitral_ui::components` and are re-exported by `vitral_ui::prelude`.
 
+For layout and screen composition use [patterns](#layout-and-patterns); for
+anything missing, follow [custom components](custom-components.md). Full usage
+recipes and state rules live in [usage](usage.md), and tokens in
+[design system](design-system.md). The main public controls have rustdoc with
+compile-checked examples; the source modules document every builder.
+
+## Choosing UI
+
+| Need | Use |
+| --- | --- |
+| App shell, title bar, window base color | `AppShell` |
+| Scrolling page with standard padding and transitions | `Page` |
+| Page title and description | `PageHeader` |
+| Titled content section with optional action | `Section` |
+| Settings group and rows | `SettingsGroup`, `SettingsCard` |
+| Empty/no-content state | `EmptyState` |
+| Surface panel / card | `Border`, `Card` |
+| Stack layout and gaps | `StackPanel` + `Space` |
+| Read-only text | `TextBlock` (`TextVariant`, `TextColor`) |
+| Action buttons | `Button`, `IconButton`, `IconToggleButton`, `ToggleButton`, `HyperlinkButton` |
+| Form input | `TextBox`, `AutoSuggestBox`, `ComboBox`, `CheckBox`, `RadioButton`, `ToggleSwitch`, `Slider`, `SpinButton` |
+| Lists, grids, repetition | `ListView`, `GridView`, `ItemsRepeater`, `ScrollViewer` |
+| Navigation | `NavigationView`, `SelectorBar`, `PipsPager`, `BreadcrumbBar`, `Expander` |
+| Status and feedback | `InfoBadge`, `InfoBar`, `ProgressBar`, `ProgressRing` |
+| Menus, flyouts, dialogs | `DropDownButton`, `MenuFlyout`, `ContextFlyout`, `Flyout`, `ContentDialog` |
+| Icons, avatars, brand | `FontIcon`, `PersonPicture`, `BrandMark` |
+| Measure a trigger for overlays | `BoundsTracker` |
+| Build new control behavior | `ButtonBase`, `ToggleButton`, `RangeBase`, `Popup` |
+
+## Controls
+
 | | |
 | --- | --- |
 | `Button` | Accent, standard, subtle, danger, danger outline; regular (32 px, default) or small (24 px compact); `tooltip()` shows a text tooltip. |
@@ -94,9 +125,22 @@ take `Space` for spacing instead of raw pixels.
 
 ## Primitives
 
-`vitral_ui::primitives` (re-exported in the prelude) holds app-facing behavior
-primitives that are not styled controls:
+`vitral_ui::primitives` holds app-facing behavior primitives that are not
+styled controls. They own interaction, focus and accessibility semantics;
+visual style stays in the components that compose them. `BoundsTracker` and
+`PopupMotion` are re-exported by the prelude; the base primitives are imported
+from `vitral_ui::primitives`.
 
 | | |
 | --- | --- |
-| `BoundsTracker` | Wraps a trigger element and reports its painted `Bounds<Pixels>` so apps can anchor a `Flyout` or `MenuFlyout` with `target()`. |
+| `BoundsTracker` | Wraps a trigger element and reports its painted `Bounds<Pixels>` so apps can anchor a `Flyout` or `MenuFlyout` with `target()`. Compare stored bounds before updating state. |
+| `ButtonBase` | Clickable base with focus, pointer/keyboard activation, disabled state, role, accessibility label, tooltip and hover/press/focus styles. Used by buttons, list rows, tiles and similar controls. |
+| `ToggleButton` | Controlled on/off base with focus/keyboard activation, accessible toggled state and `on_change(bool, ...)`. Used by check boxes, radio buttons, switches and toggles. |
+| `RangeBase` | Normalized `0..1` horizontal range behavior: pointer drag, keyboard arrows, step, disabled state, accessible label and styling hooks. Used by sliders and similar range controls. |
+| `Popup` | Controlled anchored popup overlay with light dismiss, Escape handling, popup priority and enter/exit motion (`PopupMotion::Fade` or `SlideDown`). Used by menus, flyouts and combo boxes. |
+| `PopupMotion` | Popup entrance style: `Fade` (default) or `SlideDown` for title-bar menus. |
+
+Foundation helpers for smooth scrolling live in `vitral_ui::scroll`
+(`ScrollConfig`, `set_config`, `set_enabled`, `SmoothScroll`); configure global
+timings after `init`. Component authors should read the source under
+`crates/ui/src/primitives/` for the exact builder methods.

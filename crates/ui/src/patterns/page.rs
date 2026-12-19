@@ -18,6 +18,14 @@ use crate::spacing;
 ///
 /// The viewport is full-bleed, so scrolled content clips at the page edges
 /// instead of a fixed padding frame.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _page = Page::new("notes-page")
+///     .child(PageHeader::new("Home").description("Recent notes."))
+///     .child(Section::new("Recent").child(TextBlock::new("Nothing yet.")));
+/// ```
 #[derive(IntoElement)]
 pub struct Page {
     id: ElementId,

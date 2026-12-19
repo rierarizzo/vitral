@@ -9,6 +9,12 @@ use crate::radius;
 use crate::theme::{self, Theme};
 
 /// A circular avatar showing up to two initials.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _avatar = PersonPicture::new("Ada Lovelace").badge_number(3);
+/// ```
 #[derive(IntoElement)]
 pub struct PersonPicture {
     display_name: SharedString,

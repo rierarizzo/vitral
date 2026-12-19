@@ -102,6 +102,18 @@ impl GridViewItem {
 /// positions in `items` for the current render, including disabled tiles; map
 /// stable model ids to the current index before rendering when items are
 /// filtered or reordered.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _grid = GridView::new("tiles")
+///     .selected(None)
+///     .items([
+///         GridViewItem::new().child(TextBlock::new("One")),
+///         GridViewItem::new().child(TextBlock::new("Two")),
+///     ])
+///     .on_select(|_index, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct GridView {
     id: ElementId,

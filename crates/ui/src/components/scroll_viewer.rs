@@ -21,6 +21,14 @@ struct ViewportState {
 /// Size it like any other element (`h`, `flex_1`, `size_full`) so the viewport
 /// has a bounded height to scroll within. The overlay scrollbar starts hidden
 /// and appears while scrolling or when the pointer reaches the viewport edge.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _viewer = ScrollViewer::new("details")
+///     .h_full()
+///     .child(TextBlock::new("Scrollable content"));
+/// ```
 #[derive(IntoElement)]
 pub struct ScrollViewer {
     id: ElementId,

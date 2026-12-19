@@ -24,6 +24,13 @@ struct BreadcrumbState {
 }
 
 /// A horizontal path of crumbs; the last one is the current page.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _crumbs = BreadcrumbBar::new("path", ["Home", "Documents", "Report"])
+///     .on_click(|_index, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct BreadcrumbBar {
     id: ElementId,

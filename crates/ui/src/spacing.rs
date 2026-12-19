@@ -10,10 +10,12 @@
 //! [`Space`] instead of raw pixels, so callers can only use the composition
 //! steps of the ramp and never the optical nudges.
 //!
-//! ```ignore
+//! ```no_run
 //! use vitral_ui::prelude::*;
 //!
-//! StackPanel::vertical().spacing(Space::M).child(card)
+//! let _stack = StackPanel::vertical()
+//!     .spacing(Space::M)
+//!     .child(TextBlock::new("Item"));
 //! ```
 
 use gpui::{Pixels, px};

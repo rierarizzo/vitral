@@ -9,6 +9,12 @@ use gpui::{IntoElement, Pixels, RenderOnce, SharedString, Window, div, prelude::
 pub const SYMBOL_FONT: &str = "Segoe Fluent Icons";
 
 /// A symbol from Segoe Fluent Icons, sized like WinUI's `FontIcon`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _icon = FontIcon::new("\u{E80F}");
+/// ```
 #[derive(IntoElement)]
 pub struct FontIcon {
     glyph: SharedString,

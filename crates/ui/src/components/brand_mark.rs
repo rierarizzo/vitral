@@ -7,6 +7,12 @@ use crate::theme::{self, Theme};
 
 /// Vitral's brand mark: four panes of glass in the theme's copper accent and
 /// refracted teal.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _mark = BrandMark::new();
+/// ```
 #[derive(Default, IntoElement)]
 pub struct BrandMark;
 

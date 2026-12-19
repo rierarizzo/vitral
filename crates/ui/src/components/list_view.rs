@@ -120,6 +120,18 @@ impl ListViewItem {
 /// rows. If the app filters or reorders items, keep a stable item id in its
 /// model, translate it to the current index before rendering, and translate
 /// the callback index back through that render's item list.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _list = ListView::new("notes")
+///     .selected(Some(0))
+///     .items([
+///         ListViewItem::new().title("First note").subtitle("Edited today"),
+///         ListViewItem::new().title("Second note"),
+///     ])
+///     .on_select(|_index, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct ListView {
     id: ElementId,

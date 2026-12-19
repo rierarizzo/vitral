@@ -18,6 +18,20 @@ struct SuggestHandlers {
 }
 
 /// A text field with a search icon, text-change notifications and a query submit.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// struct Demo;
+///
+/// fn build(cx: &mut Context<Demo>) -> Entity<AutoSuggestBox> {
+///     cx.new(|cx| {
+///         AutoSuggestBox::new(cx, "Search")
+///             .on_text_changed(|_query, _, _| {})
+///             .on_query_submitted(|_query, _, _| {})
+///     })
+/// }
+/// ```
 pub struct AutoSuggestBox {
     input: Entity<TextBox>,
     handlers: Rc<RefCell<SuggestHandlers>>,

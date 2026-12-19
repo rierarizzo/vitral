@@ -1,0 +1,8 @@
+# {{project-name}} Agent Rules
+
+- Read Vitral's [agent guide](https://github.com/rierarizzo/vitral/blob/master/docs/agent-guide.md) and API docs (`cargo doc -p vitral-ui --no-deps --open`) before changing UI.
+- Use Vitral patterns, layout, controls and semantic tokens first; no raw palette colors, `rgb()`, literal text sizes or off-ramp gaps in screens.
+- Keep layers separate: `domain/` pure, `application/` state, `infrastructure/` adapters, `ui/` rendering.
+- For missing UI, create an app-local primitive/component/pattern under `src/ui/` following [custom components](https://github.com/rierarizzo/vitral/blob/master/docs/custom-components.md); never edit the `vitral-ui` dependency.
+- Preserve focus, keyboard behavior and accessible names; respect reduced motion and keep dependencies to `gpui`, `gpui_platform` and `vitral-ui`.
+- Validate with `cargo fmt --all -- --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.

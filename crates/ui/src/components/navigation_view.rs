@@ -140,6 +140,22 @@ pub type NavigationToggleHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'sta
 pub type NavigationClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// A navigation pane: a pane title, items and a footer, expanded or collapsed.
+/// The app owns `open` and `selected` and updates them from callbacks.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _nav = NavigationView::new("nav")
+///     .pane_title("Notes")
+///     .open(true)
+///     .item(
+///         NavigationViewItem::new("home", "Home")
+///             .icon(FontIcon::new("\u{E80F}"))
+///             .selected(true)
+///             .on_click(|_, _, _| {}),
+///     )
+///     .footer_item(NavigationViewItem::new("settings", "Settings"));
+/// ```
 #[derive(IntoElement)]
 pub struct NavigationView {
     id: ElementId,

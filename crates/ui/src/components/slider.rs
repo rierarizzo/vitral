@@ -25,6 +25,15 @@ pub enum SliderAppearance {
 }
 
 /// A slider at `value` (0 to 1). The caller sets the width.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _slider = Slider::new("volume", 0.5)
+///     .appearance(SliderAppearance::Media)
+///     .label("Volume")
+///     .on_change(|_value, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct Slider {
     id: ElementId,

@@ -310,6 +310,20 @@ fn restore_menu_focus(state: &gpui::Entity<MenuState>, window: &mut Window, cx: 
 }
 
 /// A controlled menu painted above the window at a point.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _menu = MenuFlyout::new("view-menu")
+///     .open(false)
+///     .item(
+///         MenuFlyoutItem::new("Refresh")
+///             .accelerator("F5")
+///             .on_click(|_, _, _| {}),
+///     )
+///     .item(MenuFlyoutItem::new("Settings"))
+///     .separator();
+/// ```
 #[derive(IntoElement)]
 pub struct MenuFlyout {
     id: ElementId,
@@ -813,6 +827,15 @@ impl RenderOnce for MenuFlyout {
 }
 
 /// A right-click context menu around an element.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _menu = ContextFlyout::new("note-row", TextBlock::new("Right-click me"))
+///     .item(MenuFlyoutItem::new("Copy"))
+///     .separator()
+///     .item(MenuFlyoutItem::new("Delete").danger(true));
+/// ```
 #[derive(IntoElement)]
 pub struct ContextFlyout {
     id: ElementId,

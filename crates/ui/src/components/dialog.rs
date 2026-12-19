@@ -68,6 +68,18 @@ fn restore_focus(state: &Entity<DialogState>, window: &mut Window, cx: &mut App)
 }
 
 /// A controlled modal dialog painted above the window.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _dialog = ContentDialog::new("delete-note", "Delete note?")
+///     .open(true)
+///     .primary_label("Delete")
+///     .close_label("Cancel")
+///     .child(TextBlock::new("This cannot be undone."))
+///     .on_primary(|_, _| {})
+///     .on_dismiss(|_, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct ContentDialog {
     id: ElementId,

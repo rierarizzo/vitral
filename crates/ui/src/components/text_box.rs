@@ -46,6 +46,20 @@ pub type TextChangedHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 pub type TextSubmitHandler = Rc<dyn Fn(&str, &mut Window, &mut App) + 'static>;
 
 /// A text field. Build it with `cx.new(|cx| TextBox::new(cx, "Placeholder"))`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// struct Demo;
+///
+/// fn build(cx: &mut Context<Demo>) -> Entity<TextBox> {
+///     cx.new(|cx| {
+///         TextBox::new(cx, "Search notes")
+///             .on_text_changed(|_text, _, _| {})
+///             .on_submit(|_text, _, _| {})
+///     })
+/// }
+/// ```
 pub struct TextBox {
     text: String,
     /// The selected range in UTF-16 units; an empty range is a caret.

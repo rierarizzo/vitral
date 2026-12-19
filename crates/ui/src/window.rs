@@ -13,6 +13,16 @@ use crate::theme::{self, Theme, ThemeMode, ThemePreference};
 
 /// Settings for opening an app window: centered bounds, transparent title bar
 /// and the initial backdrop.
+///
+/// ```no_run
+/// use vitral_ui::gpui::px;
+/// use vitral_ui::prelude::*;
+///
+/// let _config = WindowConfig::new("Notes")
+///     .size(px(1200.), px(800.))
+///     .min_size(px(640.), px(480.))
+///     .backdrop(BackdropChoice::MicaAlt);
+/// ```
 #[derive(Clone, Debug)]
 pub struct WindowConfig {
     title: SharedString,
@@ -52,6 +62,20 @@ impl WindowConfig {
 }
 
 /// Per-window theme preference and backdrop state.
+///
+/// Start with `WindowState::new(ThemePreference::System, BackdropChoice::System)`,
+/// call `apply(window, cx)` on startup and after preference/backdrop changes, and
+/// observe window appearance when following the System theme.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// fn apply_state(window: &mut Window, cx: &mut App, state: &mut WindowState) {
+///     state.apply(window, cx);
+/// }
+///
+/// let _state = WindowState::new(ThemePreference::System, BackdropChoice::System);
+/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct WindowState {
     preference: ThemePreference,
@@ -116,6 +140,22 @@ impl WindowState {
 
 /// Opens a centered window with Vitral initialized and transparent title bar,
 /// using the resolved backdrop from the start (no opaque flash before Mica).
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// struct NotesApp;
+///
+/// impl Render for NotesApp {
+///     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+///         AppShell::new("notes", "Notes").content(PageHeader::new("Home"))
+///     }
+/// }
+///
+/// fn launch(cx: &mut App) {
+///     window::open(cx, WindowConfig::new("Notes"), |_, _| NotesApp);
+/// }
+/// ```
 pub fn open<V: Render + 'static>(
     cx: &mut App,
     config: WindowConfig,

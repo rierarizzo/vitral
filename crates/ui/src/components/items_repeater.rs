@@ -85,7 +85,21 @@ impl UniformGridLayout {
     }
 }
 
-/// Repeats arbitrary children in a wrapping layout.
+/// Repeats arbitrary children in a wrapping layout. Compute `columns` from the
+/// available width with [`UniformGridLayout::columns_for_width`] for equal
+/// columns.
+///
+/// ```no_run
+/// use vitral_ui::gpui::px;
+/// use vitral_ui::prelude::*;
+///
+/// let layout = UniformGridLayout::new().min_item_width(px(160.));
+/// let columns = layout.columns_for_width(px(640.));
+/// let _grid = ItemsRepeater::new("tiles")
+///     .layout(layout)
+///     .columns(columns)
+///     .item(TextBlock::new("One"));
+/// ```
 #[derive(IntoElement)]
 pub struct ItemsRepeater {
     id: ElementId,

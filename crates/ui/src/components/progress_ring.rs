@@ -13,6 +13,12 @@ const DOTS: usize = 12;
 const PERIOD: Duration = Duration::from_millis(1000);
 
 /// A circular loading spinner made of fading dots.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _spinner = ProgressRing::new("loading");
+/// ```
 #[derive(IntoElement)]
 pub struct ProgressRing {
     id: ElementId,

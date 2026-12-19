@@ -26,11 +26,13 @@ pub type ToggleSwitchHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>
 
 /// A switch with an optional label.
 ///
-/// ```ignore
-/// ToggleSwitch::new("animations")
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _switch = ToggleSwitch::new("animations")
 ///     .on(true)
 ///     .label("Animations")
-///     .on_change(cx.listener(|this, on, _, cx| { ... }));
+///     .on_change(|_on, _, _| {});
 /// ```
 #[derive(IntoElement)]
 pub struct ToggleSwitch {

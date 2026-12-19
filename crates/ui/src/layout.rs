@@ -16,6 +16,15 @@ use crate::spacing::Space;
 /// The panel does not constrain children along the stacking direction; wrap
 /// content in a [`crate::components::ScrollViewer`] or [`crate::patterns::Page`]
 /// for scrolling.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _stack = StackPanel::vertical()
+///     .spacing(Space::M)
+///     .child(TextBlock::new("First"))
+///     .child(TextBlock::new("Second"));
+/// ```
 #[derive(IntoElement)]
 pub struct StackPanel {
     horizontal: bool,

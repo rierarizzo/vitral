@@ -24,7 +24,16 @@ struct ExpanderState {
 /// What an [`Expander`] runs when its header is toggled.
 pub type ExpanderHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
-/// A section that shows or hides its content.
+/// A section that shows or hides its content. The app owns `open` and updates it from `on_toggle`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _expander = Expander::new("advanced", "Advanced")
+///     .open(false)
+///     .content(TextBlock::new("Details"))
+///     .on_toggle(|_open, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct Expander {
     id: ElementId,

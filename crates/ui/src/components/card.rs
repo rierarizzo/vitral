@@ -10,6 +10,15 @@ use crate::spacing;
 use crate::theme::{Theme, TypeScale};
 
 /// A card.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _card = Card::new()
+///     .title("Recent")
+///     .description("Items you opened last.")
+///     .child(TextBlock::new("Nothing yet."));
+/// ```
 #[derive(Default, IntoElement)]
 pub struct Card {
     title: Option<SharedString>,

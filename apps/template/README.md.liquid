@@ -1,0 +1,33 @@
+# {{project-name}}
+
+A Windows-first desktop app built with [Vitral UI](https://github.com/rierarizzo/vitral).
+
+```powershell
+cargo run
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+## Structure
+
+```text
+src/
+├── main.rs          # window launch through window::open
+├── domain/          # pure models and rules
+├── application/     # app state and state transitions
+├── infrastructure/  # window config and platform adapters
+└── ui/              # rendering with Vitral patterns and controls
+```
+
+Follow Vitral's structure, components, design system and custom-component rules:
+use existing patterns and controls first, semantic `Theme` tokens,
+`Space`/`spacing::*` for spacing and `radius::*` for corners, and build missing
+UI as app-local primitives/components/patterns under `ui/`.
+
+Read the Vitral repository guides for details:
+[agent guide](https://github.com/rierarizzo/vitral/blob/master/docs/agent-guide.md),
+[app structure](https://github.com/rierarizzo/vitral/blob/master/docs/app-structure.md),
+[components](https://github.com/rierarizzo/vitral/blob/master/docs/components.md),
+[design system](https://github.com/rierarizzo/vitral/blob/master/docs/design-system.md) and
+[custom components](https://github.com/rierarizzo/vitral/blob/master/docs/custom-components.md).

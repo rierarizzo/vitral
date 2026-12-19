@@ -47,10 +47,12 @@ pub enum ButtonSize {
 
 /// A text button.
 ///
-/// ```ignore
-/// Button::new("open", "Open folder")
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _button = Button::new("open", "Open folder")
 ///     .variant(ButtonVariant::Accent)
-///     .on_click(cx.listener(|this, _, _, cx| { ... }));
+///     .on_click(|_, _, _| {});
 /// ```
 #[derive(IntoElement)]
 pub struct Button {

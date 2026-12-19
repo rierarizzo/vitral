@@ -9,6 +9,17 @@ use crate::spacing::{self, Space};
 use crate::theme::TypeScale as _;
 
 /// A settings section: a body-strong heading above one or more `SettingsCard`s.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _group = SettingsGroup::new("Appearance").child(
+///     SettingsCard::new("theme")
+///         .title("App theme")
+///         .description("Follow Windows or choose Light or Dark.")
+///         .control(TextBlock::new("System")),
+/// );
+/// ```
 #[derive(IntoElement)]
 pub struct SettingsGroup {
     title: SharedString,

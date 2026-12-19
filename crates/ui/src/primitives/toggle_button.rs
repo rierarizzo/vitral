@@ -13,6 +13,16 @@ use crate::motion::{self, Motion, PressState};
 type ChangeHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// An unstyled controlled on/off control with focus, keyboard and accessibility behavior.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+/// use vitral_ui::primitives::ToggleButton;
+///
+/// let _toggle = ToggleButton::new("custom-toggle", true)
+///     .accessibility_label("Favorite")
+///     .on_change(|_checked, _, _| {})
+///     .child(TextBlock::new("Favorite"));
+/// ```
 #[derive(IntoElement)]
 pub struct ToggleButton {
     id: ElementId,

@@ -58,10 +58,12 @@ impl TextColor {
 
 /// A read-only run of text, like WinUI's `TextBlock`.
 ///
-/// ```ignore
-/// TextBlock::new("3:42")
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _text = TextBlock::new("3:42")
 ///     .variant(TextVariant::Caption)
-///     .color(TextColor::Muted)
+///     .color(TextColor::Muted);
 /// ```
 #[derive(IntoElement)]
 pub struct TextBlock {

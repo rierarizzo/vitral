@@ -12,6 +12,15 @@ use crate::spacing::{self, Space};
 use crate::theme::{Theme, TypeScale as _, accent_soft};
 
 /// A centered empty state for a screen, panel or list with no content.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _empty = EmptyState::new("No archived items")
+///     .glyph("\u{E7B8}")
+///     .message("Items you archive will appear here.")
+///     .action(Button::new("restore", "View recent"));
+/// ```
 #[derive(IntoElement)]
 pub struct EmptyState {
     title: SharedString,

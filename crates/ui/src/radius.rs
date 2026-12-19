@@ -5,10 +5,10 @@
 //! cards. Circles and pills use [`PILL`]. Components use these tokens, and app
 //! surfaces should use them too so custom chrome matches the controls.
 //!
-//! ```ignore
+//! ```no_run
 //! use vitral_ui::prelude::*;
 //!
-//! div().rounded(radius::OVERLAY).bg(theme.card)
+//! let _panel = Border::new().corner(CornerRadius::Overlay);
 //! ```
 
 use gpui::{Pixels, px};

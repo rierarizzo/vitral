@@ -23,6 +23,14 @@ struct RadioState {
 }
 
 /// A radio button. The app keeps the group's checked state and updates it from `on_change`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _radio = RadioButton::new("compact", "Compact")
+///     .checked(true)
+///     .on_change(|_checked, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct RadioButton {
     id: ElementId,

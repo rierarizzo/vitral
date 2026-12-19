@@ -85,6 +85,21 @@ fn dismiss_tooltip(state: &Entity<TooltipState>, view_id: EntityId, cx: &mut App
 type PressHandler = Rc<dyn Fn(bool, &mut Window, &mut App) + 'static>;
 
 /// An unstyled pressable element with focus, keyboard and accessibility behavior.
+///
+/// Compose a custom clickable control from it instead of hand-wiring focus,
+/// disabled state, pointer/keyboard activation and hover/press styling.
+///
+/// ```no_run
+/// use vitral_ui::gpui::Role;
+/// use vitral_ui::prelude::*;
+/// use vitral_ui::primitives::ButtonBase;
+///
+/// let _tile = ButtonBase::new("custom-tile")
+///     .role(Role::Button)
+///     .accessibility_label("Open note")
+///     .on_click(|_, _, _| {})
+///     .child(TextBlock::new("Open note"));
+/// ```
 #[derive(IntoElement)]
 pub struct ButtonBase {
     id: ElementId,

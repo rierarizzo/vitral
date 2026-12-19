@@ -20,6 +20,14 @@ use crate::spacing;
 use crate::theme::{Theme, TypeScale};
 
 /// A custom title bar. Use it with `TitlebarOptions { appears_transparent: true, .. }`.
+/// `AppShell` composes it for normal apps; use `TitleBar` directly only in a
+/// custom shell.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _bar = TitleBar::new("main", "Notes").subtitle("Home");
+/// ```
 #[derive(IntoElement)]
 pub struct TitleBar {
     id: ElementId,

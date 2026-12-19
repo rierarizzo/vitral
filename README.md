@@ -12,6 +12,11 @@ A Windows-first UI toolkit for Rust, built directly on
 
 WinUI-inspired surfaces and interactions with Vitral's own glass-and-light identity.
 
+Vitral is a personal toolkit for my own Rust apps. I maintain the core while
+coding agents compose the interfaces on top of it using this repository's
+components, patterns and documentation. It is public in case it is useful to
+others, but its scope follows my needs.
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE-MIT)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE-APACHE)
 
@@ -58,54 +63,22 @@ cargo run -p photos -- path\to\image.png
 cargo test --workspace
 ```
 
+Create a separate app from the template with
+[`cargo-generate`](https://cargo-generate.github.io/cargo-generate/):
+
+```bash
+cargo generate --git https://github.com/rierarizzo/vitral.git apps/template --name my-app
+```
+
 ## Documentation
 
 - [Usage](docs/usage.md): composing screens, state, selection, themes, spacing, motion and scroll.
-- [Components](docs/components.md): control list, patterns and keyboard conventions.
+- [Components](docs/components.md): control list, patterns, primitives and keyboard conventions.
+- [Design system](docs/design-system.md): tokens, typography, spacing, surfaces, motion and accessibility.
+- [App structure](docs/app-structure.md): layers, files and entry point.
+- [Custom components](docs/custom-components.md): building missing UI the Vitral way.
 - [Architecture](docs/architecture.md): contribution rules and design boundaries.
 - [References](docs/references.md): WinUI, Fluent 2 and Windows guidance.
-
-## Agent skills
-
-Vitral ships a portable [Agent Skill](https://agentskills.io/specification) in
-[`skills/vitral/`](skills/vitral/SKILL.md) that teaches coding agents to
-build consistent Vitral apps and custom components, reuse Vitral when possible
-and follow WinUI 3 + Fluent 2 design rules even when the app lives outside this
-repository.
-
-Install it into any app project with the
-[`skills`](https://github.com/vercel-labs/skills) CLI; cloning this repository is
-not required:
-
-```bash
-npx skills add rierarizzo/vitral --skill vitral
-```
-
-Project-local installation is the default (`.agents/skills/vitral` with
-links for supported agents). Useful options:
-
-```bash
-# Target a specific supported agent
-npx skills add rierarizzo/vitral --skill vitral -a opencode
-
-# Install globally instead of per project
-npx skills add rierarizzo/vitral --skill vitral -g
-
-# Copy files when symlinks are unavailable
-npx skills add rierarizzo/vitral --skill vitral --copy
-
-# Pin the skill to the same release tag used by vitral-ui
-npx skills add rierarizzo/vitral@v<version> --skill vitral
-
-# Update installed skills later
-npx skills update
-```
-
-The skill is plain `SKILL.md` + references/assets and does not depend on
-OpenCode. `npx skills` supports OpenCode, Claude Code, Codex, Cursor and other
-Agent Skills clients; for clients without the CLI, copy
-`skills/vitral/` into that client's project or global skills directory.
-Requires Node.js 22.20 or later.
 
 ## License
 

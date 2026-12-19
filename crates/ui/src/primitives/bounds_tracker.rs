@@ -11,6 +11,13 @@ pub type BoundsHandler = Rc<dyn Fn(Bounds<Pixels>, &mut Window, &mut App) + 'sta
 ///
 /// Use it as the target of a flyout or menu: measure the trigger element, store
 /// the bounds, then pass them to `Flyout::target` or `MenuFlyout::target`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _trigger = BoundsTracker::new(|_bounds, _, _| {})
+///     .child(Button::new("menu", "Open menu"));
+/// ```
 #[derive(IntoElement)]
 pub struct BoundsTracker {
     on_bounds: BoundsHandler,

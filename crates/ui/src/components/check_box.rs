@@ -22,7 +22,15 @@ struct CheckState {
     transition: motion::Transition,
 }
 
-/// A check box.
+/// A check box: the app owns `checked` and updates it from `on_change`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _check = CheckBox::new("thumbnails", "Show thumbnails")
+///     .checked(true)
+///     .on_change(|_checked, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct CheckBox {
     id: ElementId,

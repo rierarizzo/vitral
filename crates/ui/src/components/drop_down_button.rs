@@ -20,6 +20,24 @@ use crate::spacing;
 use crate::theme::{self, TypeScale};
 
 /// A button with an optional label that opens a menu of [`MenuFlyoutItem`]s.
+///
+/// Entity-backed: create it with `cx.new`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// struct Demo;
+///
+/// fn build(cx: &mut Context<Demo>) -> Entity<DropDownButton> {
+///     cx.new(|cx| {
+///         DropDownButton::new(cx)
+///             .label("Sort")
+///             .icon("\u{E8CB}")
+///             .item(MenuFlyoutItem::new("Name").on_click(|_, _, _| {}))
+///             .item(MenuFlyoutItem::new("Date modified"))
+///     })
+/// }
+/// ```
 pub struct DropDownButton {
     button_focus: FocusHandle,
     label: Option<SharedString>,

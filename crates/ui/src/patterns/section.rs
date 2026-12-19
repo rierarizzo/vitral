@@ -10,6 +10,15 @@ use crate::theme::{Theme, TypeScale as _};
 
 /// A content section: header row (title, optional description, optional
 /// action) kept closer to its content than to the previous section.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _section = Section::new("Recent")
+///     .description("Items you opened last.")
+///     .action(Button::new("clear", "Clear"))
+///     .child(Card::new().child(TextBlock::new("Nothing yet.")));
+/// ```
 #[derive(IntoElement)]
 pub struct Section {
     title: SharedString,

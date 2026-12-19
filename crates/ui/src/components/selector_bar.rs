@@ -94,6 +94,15 @@ impl From<SharedString> for SelectorBarItem {
 /// Selection is controlled by the app through [`selected`](Self::selected),
 /// which is a position in `items` for the current render. Unlike list controls,
 /// `SelectorBar` always expects one selected item and defaults to index `0`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _tabs = SelectorBar::new("filters", ["All", "Unread"])
+///     .appearance(SelectorBarAppearance::Tabs)
+///     .selected(0)
+///     .on_select(|_index, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct SelectorBar {
     id: ElementId,

@@ -2,10 +2,14 @@
 
 Vitral is a small Windows-first design system for GPUI, not a runtime or a
 WinUI port. Apps compose screens with Vitral's patterns and layout primitives;
-raw GPUI layout is an escape hatch inside `crates/ui` or an app's `custom/`
-module. Only `gpui` and `gpui_platform` (plus `raw-window-handle` for platform
-interop) are dependencies; do not add another dependency for layout, styling or
-state.
+raw GPUI layout is an escape hatch inside `crates/ui` or an app-local
+component. Only `gpui` and `gpui_platform` (plus `raw-window-handle` for
+platform interop) are dependencies; do not add another dependency for layout,
+styling or state.
+
+App-building workflow for coding agents: [agent guide](agent-guide.md), [app
+structure](app-structure.md), [custom components](custom-components.md),
+[components](components.md) and [design system](design-system.md).
 
 ## Boundaries
 
@@ -21,8 +25,6 @@ state.
 - `crates/ui/src/primitives/`: reusable behavior (focus, keyboard, accessibility), including the shared overlay scrollbar.
 - `crates/ui/src/components/`: public styled controls.
 - `apps/template`: canonical Vitral app; the reference for agents and new apps.
-- `skills/vitral/`: portable Agent Skill (English) for building consistent
-  Vitral apps and custom components outside this repository.
 - `apps/`: screen-specific composition and sample data only; `gallery`,
   `greenchat` and `photos` are control showcases, not templates.
 
@@ -33,8 +35,11 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 Vitral's `patterns` (`AppShell`, `Page`, `PageHeader`, `Section`,
 `SettingsGroup`, `EmptyState`) and `layout` (`StackPanel`, `SizeClass`), using
 `Space` for stack gaps. Raw GPUI (`div()`, `px()`, colors) belongs in
-`crates/ui` or an app's `custom/` module, not in screen code; `gallery`,
-`greenchat` and `photos` show controls with custom code and are not templates.
+`crates/ui` or a focused app-local component under `src/ui/`, not in screen
+code; `gallery`, `greenchat` and `photos` show controls with custom code and
+are not templates. When Vitral lacks a primitive, component or pattern, build
+it under the app's `src/ui/` following
+[custom components](custom-components.md) instead of hand-styling screens.
 Do not build a declarative grid, attached-property system or
 VisualStateManager equivalent.
 
@@ -90,9 +95,15 @@ VisualStateManager equivalent.
 
 - Update rustdoc on any public item and the relevant file in `docs/` when public
   API or usage changes.
-- When public tokens, metrics, components or patterns change, keep the
-  fallback references and app template in `skills/vitral/` aligned with the
-  source and docs.
+  During a version bump/release, update the `vitral-ui` tag in
+  `apps/template/Cargo.toml.liquid` to the release tag so generated apps pin a
+  matching version.
+- When public tokens, metrics, components or patterns change, update `docs/`
+  (including `design-system.md` and `components.md` when applicable) and
+  `apps/template` to match the source.
+- Keep doc examples compile-checked: `cargo test --doc -p vitral-ui`.
+- When adding or changing custom-UI guidance, keep `custom-components.md`,
+  `app-structure.md` and `agent-guide.md` aligned.
 - Test observable behavior next to the helper or component that owns it.
 - Keep changes consistent with the surrounding code.
 - Use conventional commits when committing (`feat(ui): ...`, `fix(ui): ...`).

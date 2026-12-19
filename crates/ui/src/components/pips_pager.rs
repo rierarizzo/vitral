@@ -29,6 +29,14 @@ struct PagerState {
 ///
 /// Selection is controlled by the app through [`selected`](Self::selected),
 /// a zero-based page index in `0..count`, and defaults to page `0`.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _pager = PipsPager::new("onboarding", 3)
+///     .selected(0)
+///     .on_select(|_page, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct PipsPager {
     id: ElementId,

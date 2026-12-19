@@ -27,6 +27,12 @@ pub(crate) fn tooltip_bubble(text: SharedString, theme: &Theme) -> Div {
 
 /// A text tooltip bubble. Vitral buttons accept text directly with `.tooltip()`;
 /// use this view when an element needs a custom GPUI tooltip builder.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _tooltip = Tooltip::new("Save changes");
+/// ```
 pub struct Tooltip {
     text: SharedString,
 }

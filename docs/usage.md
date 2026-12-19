@@ -4,6 +4,22 @@ Call `vitral_ui::init(cx)` once before opening a window and import
 `vitral_ui::prelude::*`. `window::open` calls `init` for you (later calls are
 no-ops), so most apps only need `window::open`.
 
+New to Vitral? Coding agents should start with the [agent guide](agent-guide.md),
+[app structure](app-structure.md) and [design system](design-system.md). This
+file is the recipe collection for screens, state, selection, themes, windows,
+layout, typography, motion and scroll.
+
+- [Composing a screen](#composing-a-screen)
+- [State and construction](#state-and-construction)
+- [Selection](#selection)
+- [Settings cards](#settings-cards)
+- [Themes](#themes)
+- [Windows, themes and backdrop (Mica)](#windows-themes-and-backdrop-mica)
+- [Layout and spacing](#layout-and-spacing)
+- [Typography](#typography)
+- [Motion and scroll](#motion-and-scroll)
+- [Known limitations](#known-limitations)
+
 ## Composing a screen
 
 Start from `apps/template`, which uses only Vitral patterns, layout and

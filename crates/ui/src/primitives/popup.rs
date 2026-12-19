@@ -45,6 +45,16 @@ struct PopupState {
 }
 
 /// A controlled popup painted above the window, with a click-catching backdrop.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+/// use vitral_ui::primitives::Popup;
+///
+/// let _popup = Popup::new("filters")
+///     .open(false)
+///     .content(TextBlock::new("Filters"))
+///     .on_dismiss(|_, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct Popup {
     id: ElementId,

@@ -11,6 +11,12 @@ use crate::theme::{DisplayFont as _, Theme, TypeScale as _};
 
 /// A page title with an optional muted description, at the Windows page
 /// content width.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _header = PageHeader::new("Home").description("Recent notes and activity.");
+/// ```
 #[derive(IntoElement)]
 pub struct PageHeader {
     title: SharedString,

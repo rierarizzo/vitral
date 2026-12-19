@@ -18,6 +18,13 @@ use crate::theme::{self, Theme, TypeScale};
 pub type LinkHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
 
 /// A text link with button focus and keyboard behavior.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _link = HyperlinkButton::new("docs", "Documentation")
+///     .on_click(|_, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct HyperlinkButton {
     id: ElementId,

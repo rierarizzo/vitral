@@ -23,10 +23,12 @@ struct ToggleState {
 
 /// A toggle button: a regular button whose checked state stays on.
 ///
-/// ```ignore
-/// ToggleButton::new("bold", "Bold")
-///     .checked(self.bold)
-///     .on_change(cx.listener(|this, checked, _, cx| { ... }));
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _button = ToggleButton::new("bold", "Bold")
+///     .checked(true)
+///     .on_change(|_checked, _, _| {});
 /// ```
 #[derive(IntoElement)]
 pub struct ToggleButton {

@@ -25,6 +25,17 @@ struct SpinPress {
 pub type SpinHandler = Rc<dyn Fn(f64, &mut Window, &mut App) + 'static>;
 
 /// A numeric input with up/down buttons and arrow-key support.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _spin = SpinButton::new("columns", 3.0)
+///     .min(1.0)
+///     .max(8.0)
+///     .step(1.0)
+///     .label("Columns")
+///     .on_change(|_value, _, _| {});
+/// ```
 #[derive(IntoElement)]
 pub struct SpinButton {
     id: ElementId,

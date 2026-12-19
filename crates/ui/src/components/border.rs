@@ -64,6 +64,15 @@ impl CornerRadius {
 /// Fill, border and radius come from closed semantic choices so app code never
 /// needs raw colors or pixel values. `Styled` is available for layout sizing
 /// (`.w_full()`, `.flex_1()`).
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _panel = Border::new()
+///     .surface(Surface::Subtle)
+///     .padding(Space::L)
+///     .child(TextBlock::new("Status"));
+/// ```
 #[derive(IntoElement)]
 pub struct Border {
     surface: Surface,

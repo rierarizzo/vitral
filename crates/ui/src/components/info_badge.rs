@@ -20,6 +20,12 @@ pub enum InfoBadgeVariant {
 }
 
 /// A small label.
+///
+/// ```no_run
+/// use vitral_ui::prelude::*;
+///
+/// let _badge = InfoBadge::new("3").variant(InfoBadgeVariant::Accent);
+/// ```
 #[derive(IntoElement)]
 pub struct InfoBadge {
     label: SharedString,
