@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.20] - 2026-12-19
+
+### Added
+
+- Agent-facing guides in `docs/` (`agent-guide.md`, `app-structure.md`,
+  `custom-components.md` and `design-system.md`) and a crate-level rustdoc
+  contract in `crates/ui/src/lib.rs` with compile-checked examples.
+- `apps/template` as a `cargo-generate` template that creates standalone apps
+  with their own `Cargo.toml`, `.gitignore`, `clippy.toml`, README and
+  `AGENTS.md`.
+
+### Changed
+
+- Rustdoc examples across the public API are compile-checked by
+  `cargo test --doc`, and the docs now link agents to the template and guides.
+- Missing-UI guidance treats `motion::Transition` as internal to `crates/ui`;
+  app components use declarative `with_animation` with public easing curves.
+
+### Removed
+
+- Portable `vitral` Agent Skill in `skills/vitral/`; its durable guidance now
+  lives in `docs/`, the crate rustdoc and the generated app template.
+
 ## [0.1.0-alpha.19] - 2026-12-18
 
 ### Added
