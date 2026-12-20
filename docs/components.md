@@ -14,6 +14,7 @@ compile-checked examples; the source modules document every builder.
 | Need | Use |
 | --- | --- |
 | App shell, title bar, window base color | `AppShell` |
+| Full-window ambient gradient | `AppShell` + `GradientBackdrop` |
 | Scrolling page with standard padding and transitions | `Page` |
 | Page title and description | `PageHeader` |
 | Titled content section with optional action | `Section` |
@@ -77,6 +78,7 @@ compile-checked examples; the source modules document every builder.
 | `IconButton` | Icon-only button, 32 px by default; `variant()`, `size()` and `tooltip()` configure it; requires an accessible label in `new`. |
 | `IconToggleButton` | Icon-only toggle button, 32 px by default; controlled `checked()` state with `on_change(bool, ...)`, plus `disabled()`, `size()`, `tooltip()` and `appearance(IconToggleButtonAppearance)`; `Filled` (default) fills with accent when checked and `Ghost` colors only the checked glyph; requires an accessible label in `new`. |
 | `BrandMark` | Vitral's four-pane logo mark, colored by the current theme. |
+| `GradientBackdrop` | Animated ambient gradient for `AppShell::background`: `GradientPalette::from_hex(base, [three lights])` and `new(id, dark, light)`. Three soft light washes drift slowly over the base; it picks the active theme's palette and crossfades slowly on palette or theme changes, and the drift stops under reduced motion. Keep it mounted and toggle `visible(bool)` to fade the gradient in and out instead of mounting or removing it abruptly. Pair an opaque backdrop with `BackdropChoice::Solid`: the layer is opaque, so Mica is hidden while a transparent window still disables ClearType. |
 
 `TitleBar` needs `TitlebarOptions { appears_transparent: true, .. }`. It uses
 ClearType over an opaque window background (`WindowBackgroundAppearance::Opaque`);
@@ -114,7 +116,7 @@ take `Space` for spacing instead of raw pixels.
 | --- | --- |
 | `StackPanel` | Single-line stack, vertical by default; `spacing(Space)` sets the gap and children are added with `.child(...)`. Mirrors WinUI's `StackPanel`. |
 | `SizeClass` / `size_class(width)` | Windows width breakpoints: `Small` ≤640 px, `Medium` 641–1007 px, `Large` ≥1008 px. |
-| `AppShell` | Root surface, `TitleBar`, optional `nav` pane and content area; `.window_state(...)` resolves the Mica/opaque root color (`transparent` over Mica, `theme.mica_alt_layer` over Mica Alt) and paints the content layer (`theme.layer`, rounded top-left and top/left border when `nav` is present). `.title_content(...)` places centered content (e.g. a search box) in the title bar. Extra children are appended after the content area for overlays. |
+| `AppShell` | Root surface, `TitleBar`, optional `nav` pane and content area; `.window_state(...)` resolves the Mica/opaque root color (`transparent` over Mica, `theme.mica_alt_layer` over Mica Alt) and paints the content layer (`theme.layer`, rounded top-left and top/left border when `nav` is present). `.background(...)` paints a full-window layer (an animated gradient, image or video frame) over the root color and behind the transparent title bar and navigation pane, showing through the translucent content layer. `.title_content(...)` places centered content (e.g. a search box) in the title bar. Extra children are appended after the content area for overlays. |
 | `Page` | Scrolling page: full-bleed `ScrollViewer` over the shell's content layer, `XXL` content padding that scrolls with the content, an `XXL` column for children and the enter transition. `id` drives the transition; `.scroll(handle)` attaches an app scroll handle. |
 | `PageHeader` | Page title (`display_font` + title ramp) with optional `.description(...)`, at the Windows page content width. |
 | `Section` | Section title, optional `.description(...)`, optional `.action(...)` and children; keeps the header `S` from its content. |

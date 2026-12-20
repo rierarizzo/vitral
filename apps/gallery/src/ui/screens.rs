@@ -11,7 +11,8 @@ use vitral_ui::theme::{self, Theme};
 use crate::application::Gallery;
 use crate::domain::Page;
 use crate::ui::components::{
-    control_grid, icon_tile, light_sample, principle, progress_row, radius_sample, swatch, type_row,
+    ALBUM_GRADIENTS, control_grid, icon_tile, light_sample, principle, progress_row, radius_sample,
+    swatch, type_row,
 };
 use crate::ui::patterns::{example, welcome};
 
@@ -76,6 +77,7 @@ impl Gallery {
             Page::Home => self.home_page(theme, cx),
             Page::AllControls => self.all_controls_page(theme, cx),
             Page::Design => self.design_page(theme),
+            Page::Gradient => self.gradient_page(theme, cx),
             Page::About => self.about_page(theme),
             Page::Settings => self.settings_page(theme, cx),
             page => self.control_page(page, theme, cx),
@@ -108,6 +110,66 @@ impl Gallery {
                     .description(Page::AllControls.description()),
             )
             .child(control_grid(theme, cx.entity().downgrade()))
+            .into_any_element()
+    }
+
+    fn set_gradient_palette(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index == self.gradient_palette || index >= ALBUM_GRADIENTS.len() {
+            return;
+        }
+        self.gradient_palette = index;
+        cx.notify();
+    }
+
+    fn gradient_page(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let album = &ALBUM_GRADIENTS[self.gradient_palette];
+        let picker = SelectorBar::new(
+            "gradient-album",
+            ALBUM_GRADIENTS.iter().map(|album| album.name),
+        )
+        .selected(self.gradient_palette)
+        .on_select({
+            let gallery = cx.entity();
+            move |index, _, cx| {
+                gallery.update(cx, |this, cx| this.set_gradient_palette(index, cx));
+            }
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(spacing::XXL)
+            .w_full()
+            .child(
+                PageHeader::new(Page::Gradient.title()).description(Page::Gradient.description()),
+            )
+            .child(example(
+                theme,
+                "Fondo de ventana",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(spacing::M)
+                    .max_w(px(420.))
+                    .child(
+                        TextBlock::new("Álbum")
+                            .variant(TextVariant::Caption)
+                            .color(TextColor::Muted),
+                    )
+                    .child(picker)
+                    .child(
+                        Card::new()
+                            .title(album.name)
+                            .description(album.artist)
+                            .child(
+                                TextBlock::new(
+                                    "El fondo llena la ventana y cambia con un fundido suave.",
+                                )
+                                .variant(TextVariant::Caption)
+                                .color(TextColor::Muted)
+                                .whitespace_normal(),
+                            ),
+                    ),
+            ))
             .into_any_element()
     }
 
@@ -906,9 +968,9 @@ impl Gallery {
                 MenuFlyoutItem::new("Abrir ajustes")
                     .icon("\u{E713}")
                     .accelerator("Ctrl+,")
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         let _ = settings.update(cx, |this, cx| {
-                            this.show_page(Page::Settings, cx);
+                            this.show_page(Page::Settings, window, cx);
                         });
                     }),
             )
@@ -916,9 +978,9 @@ impl Gallery {
                 MenuFlyoutItem::new("Acerca de Vitral")
                     .icon("\u{E946}")
                     .accelerator("F1")
-                    .on_click(move |_, _, cx| {
+                    .on_click(move |_, window, cx| {
                         let _ = about.update(cx, |this, cx| {
-                            this.show_page(Page::About, cx);
+                            this.show_page(Page::About, window, cx);
                         });
                     }),
             )

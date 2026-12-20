@@ -93,6 +93,12 @@ impl Render for PhotosApp {
                 }
             })
             .child(
+                div().absolute().inset_0().child(
+                    GradientBackdrop::new("photos-gradient", self.palette, self.palette)
+                        .visible(self.photo.is_some()),
+                ),
+            )
+            .child(
                 TitleBar::new("photos-title-bar", title)
                     .centered_title(true)
                     .leading(leading),

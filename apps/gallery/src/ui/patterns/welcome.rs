@@ -40,14 +40,14 @@ pub(crate) fn welcome(theme: &Theme, cx: &mut Context<Gallery>) -> impl IntoElem
                 .child(
                     Button::new("welcome-controls", "Explorar controles")
                         .variant(ButtonVariant::Accent)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.show_page(Page::AllControls, cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_page(Page::AllControls, window, cx);
                         })),
                 )
                 .child(
                     Button::new("welcome-design", "Ver fundamentos")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.show_page(Page::Design, cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.show_page(Page::Design, window, cx);
                         })),
                 ),
         )

@@ -9,6 +9,7 @@ use vitral_ui::prelude::*;
 
 use crate::application::Gallery;
 use crate::domain::Page;
+use crate::ui::components::ALBUM_GRADIENTS;
 
 impl Render for Gallery {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -33,6 +34,11 @@ impl Render for Gallery {
             .right_header(menu)
             .nav(nav)
             .content(content);
+        let album = &ALBUM_GRADIENTS[self.gradient_palette];
+        root = root.background(
+            GradientBackdrop::new("gallery-gradient", album.dark, album.light)
+                .visible(self.page == Page::Gradient),
+        );
         {
             let primary = cx.entity().downgrade();
             let secondary = cx.entity().downgrade();
@@ -87,10 +93,10 @@ impl Render for Gallery {
                     MenuFlyoutItem::new("Abrir ajustes")
                         .icon("\u{E713}")
                         .accelerator("Ctrl+,")
-                        .on_click(move |_, _, cx| {
+                        .on_click(move |_, window, cx| {
                             let _ = settings.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
-                                this.show_page(Page::Settings, cx);
+                                this.show_page(Page::Settings, window, cx);
                             });
                         }),
                 )
@@ -110,10 +116,10 @@ impl Render for Gallery {
                     MenuFlyoutItem::new("Acerca de Vitral")
                         .icon("\u{E946}")
                         .accelerator("F1")
-                        .on_click(move |_, _, cx| {
+                        .on_click(move |_, window, cx| {
                             let _ = about.update(cx, |this, cx| {
                                 this.menu_flyout_open = false;
-                                this.show_page(Page::About, cx);
+                                this.show_page(Page::About, window, cx);
                             });
                         }),
                 )

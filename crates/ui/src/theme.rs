@@ -106,7 +106,7 @@ pub struct Theme {
     pub fill_disabled: Rgba,
     /// The recessed track segmented controls sit in.
     pub segment_track: Rgba,
-    /// The raised segment that is selected.
+    /// The selected segment; translucent so it tints over Mica and app backgrounds.
     pub segment_thumb: Rgba,
 }
 
@@ -164,7 +164,7 @@ impl Theme {
             warning: rgb(0x8a5300),
             fill_disabled: rgba(0x27344414),
             segment_track: rgba(0x2734440c),
-            segment_thumb: rgb(0xfffcfa),
+            segment_thumb: rgba(0xfffcfad9),
         }
     }
 
@@ -200,7 +200,7 @@ impl Theme {
             warning: rgb(0xf2c46d),
             fill_disabled: rgba(0xffffff14),
             segment_track: rgba(0x00000040),
-            segment_thumb: rgb(0x3a3a3a),
+            segment_thumb: rgba(0xffffff1f),
         }
     }
 }

@@ -46,8 +46,8 @@ fn control_tile(
         .bg(theme.card)
         .cursor_pointer()
         .hover(move |tile| tile.bg(theme.wash_strong).border_color(theme.line_strong))
-        .on_click(move |_, _, cx| {
-            let _ = gallery.update(cx, |this, cx| this.show_page(page, cx));
+        .on_click(move |_, window, cx| {
+            let _ = gallery.update(cx, |this, cx| this.show_page(page, window, cx));
         })
         .child(
             div()

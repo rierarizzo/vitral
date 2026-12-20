@@ -268,7 +268,14 @@ let _sub = cx.observe_window_appearance(window, |this, window, cx| {
 Paint the root with `window_state.base_color(&theme)` (transparent over Mica,
 the commanding layer over Mica Alt, opaque otherwise), or let `AppShell` paint
 it and own the content layer (`theme.layer`, rounded top-left and top/left
-border when a navigation pane is present). Call `window_state.apply(window, cx)` after
+border when a navigation pane is present). `AppShell::background(...)` paints a
+full-window layer (an animated gradient, image or video frame) over the root
+color and behind the transparent title bar and navigation pane, showing through
+the translucent content layer; keep the root color as the fallback for opaque
+or slow-to-load layers. `GradientBackdrop` is the built-in palette-driven
+choice (dark and light palettes, slow ambient drift, crossfade on change, static
+under reduced motion); pair an opaque background with `BackdropChoice::Solid`
+so Mica is not composed behind it and ClearType stays on. Call `window_state.apply(window, cx)` after
 `set_preference` / `set_backdrop`. `apply` sets the palette mode with
 `theme::set_mode`, keeps any custom `ThemeBuilder` installed, sets the window
 background and tells DWM whether the frame and Mica tint are light or dark, so

@@ -41,6 +41,7 @@ pub enum Page {
     SpinButton,
     Expander,
     PersonPicture,
+    Gradient,
 }
 
 impl Page {
@@ -172,6 +173,7 @@ impl Page {
             Page::SpinButton => "SpinButton",
             Page::Expander => "Expander",
             Page::PersonPicture => "PersonPicture",
+            Page::Gradient => "Fondo degradado",
         }
     }
 
@@ -217,6 +219,7 @@ impl Page {
             Page::SpinButton => "Un número con botones de paso.",
             Page::Expander => "Una sección plegable con contenido.",
             Page::PersonPicture => "Un avatar circular con iniciales.",
+            Page::Gradient => "Degradado animado que sigue al álbum.",
         }
     }
 
@@ -335,6 +338,9 @@ impl Page {
             Page::PersonPicture => {
                 "La imagen de persona resume una identidad con un avatar circular y sus iniciales."
             }
+            Page::Gradient => {
+                "Un fondo que toma los colores del álbum en reproducción y los cambia con un fundido suave."
+            }
         }
     }
 
@@ -379,6 +385,7 @@ impl Page {
             Page::SpinButton => "\u{E70E}",
             Page::Expander => "\u{E70D}",
             Page::PersonPicture => "\u{E77B}",
+            Page::Gradient => "\u{E790}",
         }
     }
 }

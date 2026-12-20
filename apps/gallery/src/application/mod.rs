@@ -58,6 +58,8 @@ pub struct Gallery {
     pub(crate) demo_nav_animation: SelectionIndicatorAnimation,
     pub(crate) demo_nav_compact: bool,
     pub(crate) dialog_open: bool,
+    pub(crate) gradient_palette: usize,
+    pub(crate) backdrop_choice: BackdropChoice,
     pub(crate) scroll: ScrollHandle,
     pub(crate) scroll_page: Page,
     #[cfg(feature = "profiler")]
@@ -111,9 +113,9 @@ impl Gallery {
                 .item(
                     MenuFlyoutItem::new("Ajustes")
                         .accelerator("Ctrl+,")
-                        .on_click(move |_, _, cx| {
+                        .on_click(move |_, window, cx| {
                             let _ = settings.update(cx, |this, cx| {
-                                this.show_page(Page::Settings, cx);
+                                this.show_page(Page::Settings, window, cx);
                             });
                         }),
                 )
@@ -121,9 +123,9 @@ impl Gallery {
                 .item(
                     MenuFlyoutItem::new("Acerca de Vitral")
                         .accelerator("F1")
-                        .on_click(move |_, _, cx| {
+                        .on_click(move |_, window, cx| {
                             let _ = about.update(cx, |this, cx| {
-                                this.show_page(Page::About, cx);
+                                this.show_page(Page::About, window, cx);
                             });
                         }),
                 )
@@ -262,6 +264,8 @@ impl Gallery {
             demo_nav_animation: SelectionIndicatorAnimation::Slide,
             demo_nav_compact: true,
             dialog_open: false,
+            gradient_palette: 0,
+            backdrop_choice: BackdropChoice::Solid,
             scroll: ScrollHandle::new(),
             scroll_page: Page::Home,
             #[cfg(feature = "profiler")]
@@ -307,16 +311,30 @@ impl Gallery {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.window_state
-            .set_backdrop(BackdropChoice::from_index(index));
-        self.window_state.apply(window, cx);
+        self.backdrop_choice = BackdropChoice::from_index(index);
+        self.sync_backdrop(window, cx);
         cx.notify();
     }
 
-    pub(crate) fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
+    /// An opaque gradient backdrop hides Mica, so the gradient page forces a
+    /// solid window; leaving it restores the user's backdrop choice.
+    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = if self.page == Page::Gradient {
+            BackdropChoice::Solid
+        } else {
+            self.backdrop_choice
+        };
+        if self.window_state.backdrop() != wanted {
+            self.window_state.set_backdrop(wanted);
+            self.window_state.apply(window, cx);
+        }
+    }
+
+    pub(crate) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.page = page;
         self.menu_flyout_open = false;
         self.flyout_open = false;
+        self.sync_backdrop(window, cx);
         cx.notify();
     }
 

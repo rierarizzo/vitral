@@ -12,9 +12,11 @@ use crate::window::WindowState;
 
 /// The root of a Vitral app: resolves the backdrop base color, paints the UI
 /// font and title bar, lays out an optional navigation pane beside the content
-/// layer and owns the content surface. `title_content()` places content
-/// centered in the title bar; extra children are appended after the content
-/// area (overlays).
+/// layer and owns the content surface. `background()` paints a full-window
+/// layer (a gradient or image) behind the transparent title bar and navigation
+/// pane, showing through the content layer's translucent theme fill.
+/// `title_content()` places content centered in the title bar; extra children are
+/// appended after the content area (overlays).
 ///
 /// ```no_run
 /// use vitral_ui::prelude::*;
@@ -35,6 +37,7 @@ pub struct AppShell {
     right_header: Option<AnyElement>,
     nav: Option<AnyElement>,
     content: Option<AnyElement>,
+    background: Option<AnyElement>,
     window_state: Option<WindowState>,
     children: Vec<AnyElement>,
 }
@@ -52,6 +55,7 @@ impl AppShell {
             right_header: None,
             nav: None,
             content: None,
+            background: None,
             window_state: None,
             children: Vec::new(),
         }
@@ -104,6 +108,18 @@ impl AppShell {
         self.content = Some(content.into_any_element());
         self
     }
+
+    /// A full-window layer painted over the root color and behind the title
+    /// bar, navigation pane and content: a gradient, a photo or a video frame.
+    ///
+    /// The chrome (`theme.surface`) is already transparent, so the layer shows
+    /// through it and through the translucent content layer (`theme.layer`);
+    /// cards and controls stay on their own theme fills. Keep the root color as
+    /// the fallback for opaque or slow-to-load layers.
+    pub fn background(mut self, background: impl IntoElement) -> Self {
+        self.background = Some(background.into_any_element());
+        self
+    }
 }
 
 impl ParentElement for AppShell {
@@ -125,6 +141,7 @@ impl RenderOnce for AppShell {
             right_header,
             nav,
             content,
+            background,
             window_state,
             children,
         } = self;
@@ -175,17 +192,18 @@ impl RenderOnce for AppShell {
             );
         }
 
-        div()
+        let mut root = div()
             .relative()
             .flex()
             .flex_col()
             .size_full()
             .bg(base)
             .text_color(theme.text)
-            .ui_font()
-            .child(title_bar)
-            .child(body)
-            .children(children)
+            .ui_font();
+        if let Some(background) = background {
+            root = root.child(div().absolute().inset_0().child(background));
+        }
+        root.child(title_bar).child(body).children(children)
     }
 }
 
@@ -207,7 +225,8 @@ mod tests {
             .title_content(div())
             .right_header(div())
             .nav(div())
-            .content(div());
+            .content(div())
+            .background(div());
         assert_eq!(shell.title.as_ref(), "Demo");
         assert_eq!(shell.subtitle.as_deref(), Some("Home"));
         assert_eq!(shell.window_state.unwrap().backdrop(), state.backdrop());
@@ -217,6 +236,7 @@ mod tests {
         assert!(shell.right_header.is_some());
         assert!(shell.nav.is_some());
         assert!(shell.content.is_some());
+        assert!(shell.background.is_some());
         assert!(shell.children.is_empty());
     }
 }

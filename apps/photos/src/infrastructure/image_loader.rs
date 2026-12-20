@@ -4,12 +4,15 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gpui::{Image, ImageFormat, RenderImage, SvgRenderer};
+use vitral_ui::prelude::*;
 
 use crate::domain::{ImageKind, PhotoInfo, validate_image_path};
+use crate::infrastructure::palette::palette_from_render;
 
 pub struct LoadedPhoto {
     pub info: PhotoInfo,
     pub image: Arc<RenderImage>,
+    pub palette: GradientPalette,
 }
 
 pub fn load_photo(path: &Path, svg_renderer: SvgRenderer) -> Result<LoadedPhoto, String> {
@@ -31,6 +34,7 @@ pub fn load_photo(path: &Path, svg_renderer: SvgRenderer) -> Result<LoadedPhoto,
         .to_image_data(svg_renderer)
         .map_err(|error| format!("No se pudo decodificar la imagen: {error}"))?;
     let dimensions = render.size(0);
+    let palette = palette_from_render(&render);
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -45,5 +49,6 @@ pub fn load_photo(path: &Path, svg_renderer: SvgRenderer) -> Result<LoadedPhoto,
             height: dimensions.height.0.max(1),
         },
         image: render,
+        palette,
     })
 }

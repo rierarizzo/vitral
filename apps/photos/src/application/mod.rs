@@ -10,6 +10,7 @@ use vitral_ui::prelude::*;
 
 use crate::domain::{MAX_SCALE, MIN_SCALE, fit_scale_for};
 use crate::infrastructure::image_loader::{LoadedPhoto, load_photo};
+use crate::infrastructure::palette::default_palette;
 use crate::infrastructure::system;
 use crate::ui::components::photo_canvas::canvas_rect;
 
@@ -25,6 +26,7 @@ pub struct PhotosApp {
     pub(crate) menu_open: bool,
     pub(crate) menu_bounds: Bounds<Pixels>,
     pub(crate) focus: FocusHandle,
+    pub(crate) palette: GradientPalette,
     pub(crate) window_state: WindowState,
     pub(crate) _window_appearance: Subscription,
     pub(crate) _window_bounds: Subscription,
@@ -32,7 +34,7 @@ pub struct PhotosApp {
 
 impl PhotosApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut window_state = WindowState::new(ThemePreference::System, BackdropChoice::MicaAlt);
+        let mut window_state = WindowState::new(ThemePreference::Dark, BackdropChoice::Solid);
         window_state.apply(window, cx);
         let window_appearance = cx.observe_window_appearance(window, |this, window, cx| {
             this.window_state.apply(window, cx);
@@ -58,6 +60,7 @@ impl PhotosApp {
             menu_open: false,
             menu_bounds: Bounds::default(),
             focus: focus.clone(),
+            palette: default_palette(),
             window_state,
             _window_appearance: window_appearance,
             _window_bounds: window_bounds,
@@ -105,6 +108,7 @@ impl PhotosApp {
                 }
                 match result {
                     Ok(photo) => {
+                        this.palette = photo.palette;
                         this.photo = Some(photo);
                         this.error = None;
                         this.fit = true;

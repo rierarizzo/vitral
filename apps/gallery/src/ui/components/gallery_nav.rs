@@ -15,7 +15,7 @@ pub(crate) fn gallery_nav(
         .open(open)
         .toggle_placement(PaneTogglePlacement::TitleBar);
 
-    for page in [Page::Home, Page::Design, Page::About] {
+    for page in [Page::Home, Page::Design, Page::Gradient, Page::About] {
         nav = nav.item(nav_item(page, selected == page, &gallery));
     }
 
@@ -56,7 +56,7 @@ fn nav_item(page: Page, selected: bool, gallery: &WeakEntity<Gallery>) -> Naviga
     NavigationViewItem::new(("gallery-nav", page.index()), page.title())
         .icon(FontIcon::new(page.icon()))
         .selected(selected)
-        .on_click(move |_, _, cx| {
-            let _ = gallery.update(cx, |this, cx| this.show_page(page, cx));
+        .on_click(move |_, window, cx| {
+            let _ = gallery.update(cx, |this, cx| this.show_page(page, window, cx));
         })
 }
