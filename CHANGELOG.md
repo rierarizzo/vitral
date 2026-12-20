@@ -6,6 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.21] - 2026-12-20
+
+### Added
+
+- `GradientBackdrop` and `GradientPalette` in `crates/ui`: a full-window
+  animated ambient gradient with a base fill and three drifting light washes.
+  It picks the active theme's dark or light palette, crossfades slowly on
+  palette or theme changes, fades in and out through `visible(bool)`, stops its
+  drift under reduced motion and caps animation at 24 fps.
+- `AppShell::background(...)` paints a full-window layer over the root color and
+  behind the title bar, navigation pane and translucent content layer.
+- Gallery's "Fondo degradado" page exercises the backdrop with sample album
+  palettes and forces a solid window backdrop while the opaque gradient is
+  active.
+- Photos derives a dark, muted `GradientPalette` from the open photo's pixels
+  and paints it across the window behind the title bar, canvas and status bar,
+  fading between photos and when a photo opens or closes. Photos now uses the
+  dark theme with a solid backdrop by default.
+
+### Changed
+
+- `theme.segment_thumb` is translucent in both themes so the selected
+  `SelectorBar` segment tints over Mica and app backgrounds instead of painting
+  an opaque gray.
+
 ## [0.1.0-alpha.20] - 2026-12-19
 
 ### Added
