@@ -12,10 +12,11 @@ use crate::domain::Page;
 use crate::ui::components::ALBUM_GRADIENTS;
 
 impl Render for Gallery {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(feature = "profiler")]
-        crate::infrastructure::profiling::log_profile(&mut self.profile_next, _window, cx);
+        crate::infrastructure::profiling::log_profile(&mut self.profile_next, window, cx);
         let theme = *Theme::global(cx);
+        self.tick_gradient_backdrop(window, &theme, cx.reduce_motion());
         let menu = self.menu.clone();
         let nav = components::gallery_nav(self.page, self.nav_open, cx.entity().downgrade());
         let subtitle = self.page.title();
@@ -37,7 +38,7 @@ impl Render for Gallery {
         let album = &ALBUM_GRADIENTS[self.gradient_palette];
         root = root.background(
             GradientBackdrop::new("gallery-gradient", album.dark, album.light)
-                .visible(self.page == Page::Gradient),
+                .visible(self.gradient_enabled),
         );
         {
             let primary = cx.entity().downgrade();

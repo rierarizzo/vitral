@@ -24,12 +24,31 @@ impl Gallery {
                 .description("Sigue a Windows o elige el tema claro u oscuro. El cambio se aplica al instante.")
                 .control(self.theme_combo.clone()),
         );
-        let backdrop = SettingsGroup::new("Fondo de ventana").child(
-            SettingsCard::new("settings-backdrop")
-                .title("Mica")
-                .description("«Usar ajuste del sistema» sigue la transparencia de Windows; Mica y Mica Alt requieren Windows 11 22H2 o posterior y desactivan ClearType.")
-                .control(self.backdrop_combo.clone()),
-        );
+        let backdrop = SettingsGroup::new("Fondo de ventana")
+            .child(
+                SettingsCard::new("settings-backdrop")
+                    .title("Mica")
+                    .description("«Usar ajuste del sistema» sigue la transparencia de Windows; Mica y Mica Alt requieren Windows 11 22H2 o posterior y desactivan ClearType.")
+                    .control(self.backdrop_combo.clone()),
+            )
+            .child(
+                SettingsCard::new("settings-gradient")
+                    .title("Gradiente ambiental")
+                    .description("Muestra el fondo degradado en toda la app. Se recuerda entre sesiones.")
+                    .control(
+                        ToggleSwitch::new("settings-gradient-toggle")
+                            .on(self.gradient_enabled)
+                            .accessibility_label("Gradiente ambiental")
+                            .on_change({
+                                let gallery = cx.entity();
+                                move |on, window, cx| {
+                                    gallery.update(cx, |this, cx| {
+                                        this.set_gradient_enabled(on, window, cx);
+                                    });
+                                }
+                            }),
+                    ),
+            );
         let motion = SettingsGroup::new("Movimiento").child(
             SettingsCard::new("settings-motion")
                 .title("Animaciones y transiciones")

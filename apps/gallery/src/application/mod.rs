@@ -1,12 +1,12 @@
 //! Gallery application state and state transitions.
 
-#[cfg(feature = "profiler")]
 use std::time::Instant;
 
 use gpui::{Bounds, Context, Entity, Pixels, ScrollHandle, Subscription, Window, px};
 use vitral_ui::prelude::*;
 
 use crate::domain::Page;
+use crate::infrastructure::settings::{load_gradient_enabled, save_gradient_enabled};
 
 pub struct Gallery {
     pub(crate) page: Page,
@@ -59,7 +59,9 @@ pub struct Gallery {
     pub(crate) demo_nav_compact: bool,
     pub(crate) dialog_open: bool,
     pub(crate) gradient_palette: usize,
+    pub(crate) gradient_enabled: bool,
     pub(crate) backdrop_choice: BackdropChoice,
+    gradient_pending: Option<GradientBackdropSwitch>,
     pub(crate) scroll: ScrollHandle,
     pub(crate) scroll_page: Page,
     #[cfg(feature = "profiler")]
@@ -265,7 +267,9 @@ impl Gallery {
             demo_nav_compact: true,
             dialog_open: false,
             gradient_palette: 0,
+            gradient_enabled: load_gradient_enabled(),
             backdrop_choice: BackdropChoice::Solid,
+            gradient_pending: None,
             scroll: ScrollHandle::new(),
             scroll_page: Page::Home,
             #[cfg(feature = "profiler")]
@@ -316,18 +320,79 @@ impl Gallery {
         cx.notify();
     }
 
-    /// An opaque gradient backdrop hides Mica, so the gradient page forces a
-    /// solid window; leaving it restores the user's backdrop choice.
-    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let wanted = if self.page == Page::Gradient {
-            BackdropChoice::Solid
-        } else {
-            self.backdrop_choice
-        };
-        if self.window_state.backdrop() != wanted {
-            self.window_state.set_backdrop(wanted);
+    fn apply_backdrop(
+        &mut self,
+        backdrop: BackdropChoice,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.window_state.backdrop() != backdrop {
+            self.window_state.set_backdrop(backdrop);
             self.window_state.apply(window, cx);
         }
+    }
+
+    /// Turns the ambient gradient on or off and remembers the choice for the next launch.
+    pub(crate) fn set_gradient_enabled(
+        &mut self,
+        enabled: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.gradient_enabled == enabled {
+            return;
+        }
+        self.gradient_enabled = enabled;
+        save_gradient_enabled(enabled);
+        self.sync_backdrop(window, cx);
+        cx.notify();
+    }
+
+    /// An opaque gradient backdrop hides Mica, so an enabled gradient switches
+    /// the window to solid once the gradient has faded in over the current
+    /// backdrop; cutting to solid first would flash the theme base. Disabling it
+    /// restores the user's backdrop choice while the gradient still covers it.
+    fn sync_backdrop(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.gradient_enabled {
+            self.gradient_pending = None;
+            self.apply_backdrop(self.backdrop_choice, window, cx);
+            return;
+        }
+        if self.window_state.backdrop() == BackdropChoice::Solid || cx.reduce_motion() {
+            self.gradient_pending = None;
+            self.apply_backdrop(BackdropChoice::Solid, window, cx);
+            return;
+        }
+        self.gradient_pending = Some(GradientBackdropSwitch {
+            mode: Theme::global(cx).mode,
+            since: None,
+        });
+    }
+
+    /// Runs during render while the gradient fades in: the animation requests a
+    /// frame each tick, so the switch to solid happens on the first frame where
+    /// the gradient is already fully opaque. A theme change restarts the fade,
+    /// which restarts the wait too; reduced motion snaps both at once.
+    pub(crate) fn tick_gradient_backdrop(
+        &mut self,
+        window: &mut Window,
+        theme: &Theme,
+        reduced: bool,
+    ) {
+        if !self.gradient_enabled {
+            self.gradient_pending = None;
+            return;
+        }
+        let now = Instant::now();
+        let Some(pending) = self.gradient_pending.as_mut() else {
+            return;
+        };
+        if !gradient_switch_ready(pending, theme.mode, now, reduced) {
+            return;
+        }
+        self.gradient_pending = None;
+        self.window_state.set_backdrop(BackdropChoice::Solid);
+        backdrop::apply(window, self.window_state.appearance(), theme.mode);
     }
 
     pub(crate) fn show_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
@@ -341,5 +406,112 @@ impl Gallery {
     pub(crate) fn toggle_nav(&mut self, cx: &mut Context<Self>) {
         self.nav_open = !self.nav_open;
         cx.notify();
+    }
+}
+
+struct GradientBackdropSwitch {
+    mode: ThemeMode,
+    since: Option<Instant>,
+}
+
+fn gradient_switch_ready(
+    pending: &mut GradientBackdropSwitch,
+    mode: ThemeMode,
+    now: Instant,
+    reduced: bool,
+) -> bool {
+    if reduced {
+        return true;
+    }
+    if pending.mode != mode || pending.since.is_none() {
+        pending.mode = mode;
+        pending.since = Some(now);
+        return false;
+    }
+    pending
+        .since
+        .is_some_and(|since| now.saturating_duration_since(since) >= GradientBackdrop::FADE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn pending(mode: ThemeMode) -> GradientBackdropSwitch {
+        GradientBackdropSwitch { mode, since: None }
+    }
+
+    #[test]
+    fn gradient_switch_waits_a_full_fade_after_the_first_frame() {
+        let mut switch = pending(ThemeMode::Dark);
+        let t0 = Instant::now();
+        assert!(!gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Dark,
+            t0,
+            false
+        ));
+        assert_eq!(switch.since, Some(t0));
+        let half = t0 + GradientBackdrop::FADE / 2;
+        assert!(!gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Dark,
+            half,
+            false
+        ));
+        let done = t0 + GradientBackdrop::FADE;
+        assert!(gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Dark,
+            done,
+            false
+        ));
+    }
+
+    #[test]
+    fn gradient_switch_waits_again_after_a_theme_change() {
+        let mut switch = pending(ThemeMode::Dark);
+        let t0 = Instant::now();
+        assert!(!gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Dark,
+            t0,
+            false
+        ));
+        let change = t0 + Duration::from_millis(400);
+        assert!(!gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Light,
+            change,
+            false
+        ));
+        assert_eq!(switch.since, Some(change));
+        let old_deadline = t0 + GradientBackdrop::FADE;
+        assert!(!gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Light,
+            old_deadline,
+            false
+        ));
+        let new_deadline = change + GradientBackdrop::FADE;
+        assert!(gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Light,
+            new_deadline,
+            false
+        ));
+    }
+
+    #[test]
+    fn reduced_motion_switches_without_waiting() {
+        let mut switch = pending(ThemeMode::Dark);
+        let t0 = Instant::now();
+        assert!(gradient_switch_ready(
+            &mut switch,
+            ThemeMode::Dark,
+            t0,
+            true
+        ));
     }
 }

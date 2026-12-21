@@ -1,6 +1,7 @@
 //! Platform adapters for Gallery.
 
 pub mod profiling;
+pub mod settings;
 
 use gpui::px;
 use vitral_ui::prelude::*;
