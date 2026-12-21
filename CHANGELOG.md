@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Pre-release versions may still change public APIs.
 
+## [0.1.0-alpha.22] - 2026-12-20
+
+### Added
+
+- Gallery's Settings page has a persistent "Gradiente ambiental" toggle that
+  shows or hides the backdrop across the whole app; the choice is stored under
+  the user's config directory.
+- `GradientBackdrop::FADE` exposes the fade duration so callers can coordinate
+  window backdrop changes with the gradient.
+
+### Changed
+
+- `GradientBackdrop` now snaps to the new palette and fades in from the theme
+  base on a dark/light theme switch instead of blending across both palettes.
+- Gradient light washes and the Gallery and Photos dark palettes are darker and
+  more muted.
+- Gallery waits until the gradient is fully opaque before switching the window
+  from Mica to solid, restarting the wait when the theme changes or the
+  gradient is toggled.
+- `Slider` thumbs and `PersonPicture` badge rings use the translucent
+  `segment_thumb` fill so they tint over Mica and gradients; the control-fill
+  rule is documented in `docs/design-system.md`.
+
 ## [0.1.0-alpha.21] - 2026-12-20
 
 ### Added
