@@ -106,7 +106,8 @@ pub struct Theme {
     pub fill_disabled: Rgba,
     /// The recessed track segmented controls sit in.
     pub segment_track: Rgba,
-    /// The selected segment; translucent so it tints over Mica and app backgrounds.
+    /// A raised control fill (selected segment, slider thumb, badge ring); translucent
+    /// so it tints over Mica and app backgrounds.
     pub segment_thumb: Rgba,
 }
 

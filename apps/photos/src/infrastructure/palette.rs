@@ -89,13 +89,13 @@ fn palette_from_bgra(width: usize, height: usize, bytes: &[u8]) -> GradientPalet
 }
 
 fn build_palette(hue: f32, saturation: f32) -> GradientPalette {
-    let s = (saturation * 0.55).clamp(0.16, 0.42);
+    let s = (saturation * 0.45).clamp(0.14, 0.34);
     GradientPalette {
-        base: hsl(hue, s * 0.75, 0.06),
+        base: hsl(hue, s * 0.75, 0.045),
         lights: [
-            hsl(hue - 24., s * 0.85, 0.24),
-            hsl(hue + 8., s, 0.27),
-            hsl(hue + 40., s * 0.8, 0.22),
+            hsl(hue - 24., s * 0.85, 0.17),
+            hsl(hue + 8., s, 0.19),
+            hsl(hue + 40., s * 0.8, 0.16),
         ],
     }
 }

@@ -19,7 +19,7 @@ use crate::motion;
 use crate::theme::{self, Theme, ThemeMode};
 
 /// How long palette changes and appear/disappear fades last.
-const FADE: Duration = Duration::from_millis(1200);
+const FADE_DURATION: Duration = Duration::from_millis(1200);
 
 /// A color set for [`GradientBackdrop`]: one base fill and three light colors.
 ///
@@ -85,28 +85,29 @@ const LIGHT_LAYERS: [LightLayer; 3] = [
         angle_drift: 14.,
         phase: 0.,
         duration: Duration::from_secs(19),
-        alpha_base: 0.42,
-        alpha_amp: 0.12,
+        alpha_base: 0.30,
+        alpha_amp: 0.08,
     },
     LightLayer {
         base_angle: 125.,
         angle_drift: 18.,
         phase: TAU / 3.,
         duration: Duration::from_secs(23),
-        alpha_base: 0.40,
-        alpha_amp: 0.14,
+        alpha_base: 0.28,
+        alpha_amp: 0.10,
     },
     LightLayer {
         base_angle: 245.,
         angle_drift: 16.,
         phase: 2. * TAU / 3.,
         duration: Duration::from_secs(29),
-        alpha_base: 0.38,
-        alpha_amp: 0.12,
+        alpha_base: 0.26,
+        alpha_amp: 0.08,
     },
 ];
 
 struct BackdropState {
+    mode: ThemeMode,
     from: GradientPalette,
     to: GradientPalette,
     fade: motion::Transition,
@@ -114,8 +115,9 @@ struct BackdropState {
 }
 
 impl BackdropState {
-    fn new(target: GradientPalette) -> Self {
+    fn new(mode: ThemeMode, target: GradientPalette) -> Self {
         Self {
+            mode,
             from: target,
             to: target,
             fade: motion::Transition::new(1.),
@@ -127,18 +129,30 @@ impl BackdropState {
         &mut self,
         now: Instant,
         target: GradientPalette,
+        mode: ThemeMode,
         visible: bool,
         reduced: bool,
     ) -> (GradientPalette, f32, bool) {
+        if mode != self.mode {
+            // Dark and light palettes sit on opposite ends of the lightness
+            // range; blending them across a live theme switch looks muddy
+            // behind the new content. Snap to the new palette and fade it back
+            // in from the theme base instead.
+            self.mode = mode;
+            self.from = target;
+            self.to = target;
+            self.fade.snap(1., now);
+            self.presence.snap(0., now);
+        }
         if self.to != target {
-            let shown = self.fade.value_at(now, FADE, motion::ease_in_out);
+            let shown = self.fade.value_at(now, FADE_DURATION, motion::ease_in_out);
             self.from = lerp_palette(self.from, self.to, shown);
             self.to = target;
             self.fade.restart(0., 1., now);
         }
         let (presence, presence_animating) = self.presence.update(
             if visible { 1. } else { 0. },
-            FADE,
+            FADE_DURATION,
             motion::ease_in_out,
             now,
             reduced,
@@ -146,11 +160,11 @@ impl BackdropState {
         if reduced {
             self.fade.snap(1., now);
         }
-        let t = self.fade.value_at(now, FADE, motion::ease_in_out);
+        let t = self.fade.value_at(now, FADE_DURATION, motion::ease_in_out);
         (
             lerp_palette(self.from, self.to, t),
             presence,
-            self.fade.animating(now, FADE) || presence_animating,
+            self.fade.animating(now, FADE_DURATION) || presence_animating,
         )
     }
 }
@@ -180,6 +194,10 @@ pub struct GradientBackdrop {
 }
 
 impl GradientBackdrop {
+    /// How long palette, theme and visibility fades last. Callers that coordinate
+    /// the window backdrop can wait for this long before switching it.
+    pub const FADE: Duration = FADE_DURATION;
+
     /// Creates the backdrop with one palette for the dark theme and one for the light.
     pub fn new(id: impl Into<ElementId>, dark: GradientPalette, light: GradientPalette) -> Self {
         Self {
@@ -215,17 +233,19 @@ impl RenderOnce for GradientBackdrop {
             visible,
             refine,
         } = self;
-        let target = match Theme::global(cx).mode {
+        let mode = Theme::global(cx).mode;
+        let target = match mode {
             ThemeMode::Light => light,
             ThemeMode::Dark => dark,
         };
         let m = motion::Motion::from_app(cx);
         let state = window.use_keyed_state((id.clone(), "gradient-backdrop"), cx, |_, _| {
-            BackdropState::new(target)
+            BackdropState::new(mode, target)
         });
         let now = Instant::now();
-        let (palette, presence, animating) =
-            state.update(cx, |state, _| state.step(now, target, visible, m.reduced));
+        let (palette, presence, animating) = state.update(cx, |state, _| {
+            state.step(now, target, mode, visible, m.reduced)
+        });
         motion::request_frame(window, animating);
 
         if !visible && presence <= 0.001 {
@@ -317,15 +337,17 @@ mod tests {
     #[test]
     fn first_show_fades_in() {
         let a = palette();
-        let mut state = BackdropState::new(a);
+        let mut state = BackdropState::new(ThemeMode::Dark, a);
         let t0 = Instant::now();
-        let (_, presence, animating) = state.step(t0, a, true, false);
+        let (_, presence, animating) = state.step(t0, a, ThemeMode::Dark, true, false);
         assert_eq!(presence, 0.);
         assert!(animating);
-        let (_, presence, animating) = state.step(t0 + FADE / 2, a, true, false);
+        let (_, presence, animating) =
+            state.step(t0 + FADE_DURATION / 2, a, ThemeMode::Dark, true, false);
         assert!(presence > 0. && presence < 1.);
         assert!(animating);
-        let (_, presence, animating) = state.step(t0 + FADE, a, true, false);
+        let (_, presence, animating) =
+            state.step(t0 + FADE_DURATION, a, ThemeMode::Dark, true, false);
         assert_eq!(presence, 1.);
         assert!(!animating);
     }
@@ -333,22 +355,23 @@ mod tests {
     #[test]
     fn hide_mid_fade_reverses_and_show_resumes_from_current_value() {
         let a = palette();
-        let mut state = BackdropState::new(a);
+        let mut state = BackdropState::new(ThemeMode::Dark, a);
         let t0 = Instant::now();
-        state.step(t0, a, true, false);
-        state.step(t0 + FADE, a, true, false);
-        let t1 = t0 + FADE;
-        let (_, presence, animating) = state.step(t1, a, false, false);
+        state.step(t0, a, ThemeMode::Dark, true, false);
+        state.step(t0 + FADE_DURATION, a, ThemeMode::Dark, true, false);
+        let t1 = t0 + FADE_DURATION;
+        let (_, presence, animating) = state.step(t1, a, ThemeMode::Dark, false, false);
         assert_eq!(presence, 1.);
         assert!(animating);
-        let t2 = t1 + FADE / 2;
-        let (_, hidden, animating) = state.step(t2, a, false, false);
+        let t2 = t1 + FADE_DURATION / 2;
+        let (_, hidden, animating) = state.step(t2, a, ThemeMode::Dark, false, false);
         assert!(hidden > 0. && hidden < 1.);
         assert!(animating);
-        let (_, shown, animating) = state.step(t2, a, true, false);
+        let (_, shown, animating) = state.step(t2, a, ThemeMode::Dark, true, false);
         assert!((shown - hidden).abs() < 1e-5);
         assert!(animating);
-        let (_, presence, animating) = state.step(t2 + FADE, a, true, false);
+        let (_, presence, animating) =
+            state.step(t2 + FADE_DURATION, a, ThemeMode::Dark, true, false);
         assert_eq!(presence, 1.);
         assert!(!animating);
     }
@@ -358,18 +381,18 @@ mod tests {
         let a = palette();
         let b = lit_palette();
         let c = GradientPalette::from_hex(0x000000, [0x000000, 0x000000, 0x000000]);
-        let mut state = BackdropState::new(a);
+        let mut state = BackdropState::new(ThemeMode::Dark, a);
         let t0 = Instant::now();
-        state.step(t0, a, true, false);
-        state.step(t0 + FADE, b, true, false);
-        let mid_time = t0 + FADE + FADE / 2;
-        let (mid, _, animating) = state.step(mid_time, b, true, false);
+        state.step(t0, a, ThemeMode::Dark, true, false);
+        state.step(t0 + FADE_DURATION, b, ThemeMode::Dark, true, false);
+        let mid_time = t0 + FADE_DURATION + FADE_DURATION / 2;
+        let (mid, _, animating) = state.step(mid_time, b, ThemeMode::Dark, true, false);
         assert!(animating);
-        let (retargeted, _, animating) = state.step(mid_time, c, true, false);
+        let (retargeted, _, animating) = state.step(mid_time, c, ThemeMode::Dark, true, false);
         assert!(animating);
         assert!((retargeted.base.r - mid.base.r).abs() < 1e-5);
         assert!((retargeted.lights[1].g - mid.lights[1].g).abs() < 1e-5);
-        let (done, _, _) = state.step(mid_time + FADE, c, true, false);
+        let (done, _, _) = state.step(mid_time + FADE_DURATION, c, ThemeMode::Dark, true, false);
         assert_eq!(done, c);
     }
 
@@ -377,15 +400,38 @@ mod tests {
     fn reduced_motion_snaps_palette_and_visibility() {
         let a = palette();
         let b = lit_palette();
-        let mut state = BackdropState::new(a);
+        let mut state = BackdropState::new(ThemeMode::Dark, a);
         let t0 = Instant::now();
-        let (palette, presence, animating) = state.step(t0, b, true, true);
+        let (palette, presence, animating) = state.step(t0, b, ThemeMode::Dark, true, true);
         assert_eq!(presence, 1.);
         assert_eq!(palette, b);
         assert!(!animating);
-        let (palette, presence, animating) = state.step(t0, a, false, true);
+        let (palette, presence, animating) = state.step(t0, a, ThemeMode::Dark, false, true);
         assert_eq!(presence, 0.);
         assert_eq!(palette, a);
+        assert!(!animating);
+    }
+
+    #[test]
+    fn theme_switch_snaps_palette_and_fades_in_from_base() {
+        let dark = palette();
+        let light = lit_palette();
+        let mut state = BackdropState::new(ThemeMode::Dark, dark);
+        let t0 = Instant::now();
+        state.step(t0, dark, ThemeMode::Dark, true, false);
+        state.step(t0 + FADE_DURATION, dark, ThemeMode::Dark, true, false);
+        let t1 = t0 + FADE_DURATION;
+        let (palette, presence, animating) = state.step(t1, light, ThemeMode::Light, true, false);
+        assert_eq!(palette, light);
+        assert_eq!(presence, 0.);
+        assert!(animating);
+        let (_, presence, animating) =
+            state.step(t1 + FADE_DURATION / 2, light, ThemeMode::Light, true, false);
+        assert!(presence > 0. && presence < 1.);
+        assert!(animating);
+        let (_, presence, animating) =
+            state.step(t1 + FADE_DURATION, light, ThemeMode::Light, true, false);
+        assert_eq!(presence, 1.);
         assert!(!animating);
     }
 }

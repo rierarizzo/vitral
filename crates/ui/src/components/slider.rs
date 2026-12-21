@@ -134,7 +134,7 @@ impl RenderOnce for Slider {
         let mut el = RangeBase::new(self.id, self.value)
             .track_color(self.track_color.unwrap_or(theme.wash_strong))
             .fill_color(self.fill_color.unwrap_or(theme.accent))
-            .thumb_color(self.thumb_color.unwrap_or(theme.overlay))
+            .thumb_color(self.thumb_color.unwrap_or(theme.segment_thumb))
             .thumb_border_color(self.thumb_border_color.unwrap_or(theme.line_strong))
             .dot_color(self.dot_color.unwrap_or(theme.accent))
             .focus_ring(theme::focus_ring(&theme))

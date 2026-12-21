@@ -25,7 +25,7 @@ fields directly.
 | Lines and washes | `line`, `line_strong`, `wash`, `wash_strong` |
 | Accent | `accent`, `accent_hover`, `accent_pressed`, `on_accent`, `signal_line` |
 | Status | `success`, `warning`, `danger`, `danger_hover`, `danger_pressed`, `danger_text`, `on_danger` |
-| Disabled and segmented | `fill_disabled`, `segment_track`, `segment_thumb` |
+| Control fills | `fill_disabled`, `segment_track`, `segment_thumb` |
 
 Use `TextColor` (`Primary`, `Muted`, `Subtle`, `Disabled`, `Accent`) with
 `TextBlock`. Use `Surface` with `Border`:
@@ -41,6 +41,13 @@ Use `TextColor` (`Primary`, `Muted`, `Subtle`, `Disabled`, `Accent`) with
 `Card` is a higher-level card with title/description; `Border` is the general
 panel container. Theme helpers `theme::accent_soft(&theme)` and
 `theme::focus_ring(&theme)` belong to components or derived styling.
+
+Control fills inside the page layer (`wash`, `wash_strong`, `card`, `layer`,
+`fill_disabled`, `segment_thumb`) are translucent so they tint over Mica and an
+app gradient. `overlay` is opaque and reserved for floating surfaces (menus,
+flyouts, dialogs, tooltips, ComboBox drop-downs). Opaque semantic fills
+(`accent`, `danger`, `success`) are for state and actions, never for neutral
+control surfaces.
 
 ## Typography
 

@@ -103,7 +103,7 @@ impl RenderOnce for PersonPicture {
                     .size(badge_size)
                     .rounded(radius::PILL)
                     .border_1()
-                    .border_color(theme.overlay)
+                    .border_color(theme.segment_thumb)
                     .bg(theme.accent)
                     .text_color(theme.on_accent)
                     .flex()
